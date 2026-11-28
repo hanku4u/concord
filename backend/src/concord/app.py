@@ -106,6 +106,13 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
     app.state.config = config
     app.state.unavailable = None
     app.state.ledger_mode = None
+    from concord.client_source import networks
+    from concord.clock import SystemClock
+    from concord.ratelimit import RateLimits
+
+    if config is not None:  # the schema export builds the app without a configuration
+        app.state.trusted_proxies = networks(config.settings.http.trusted_proxies)
+        app.state.rate_limits = RateLimits(config.settings.rate_limits, SystemClock())
 
     @app.middleware("http")
     async def refuse_when_unavailable(request: Request, call_next: Callable[[Request], Awaitable[Response]]

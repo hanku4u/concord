@@ -909,6 +909,19 @@ documented process. No amendments to earlier specs are required.
    `setup` command `06` stage 5 lists; that stage adds the other operator commands.
 2. Rate limits and the proxy source, needed before any endpoint that hashes: the P50 parse, the three domains with
    bounded, admitted-attempt counters, and secret-free authentication logs (P33–P37, P50, P51; T23, T24, T45, T62).
+   **Completed 2026-11-28.** Delegated choices (DOC-2): every domain is a sliding window of admitted-attempt times
+   per key, held in an ordered table so pruning stops at the first live key, and one lock serializes each
+   check-then-admit; at the cap the key with the oldest last attempt is evicted, and the 1st, 2nd, 4th, 8th, and so
+   on eviction is logged with only the domain; every username that fails `01`'s format, or is reserved, shares one
+   key; a refusal's `Retry-After` is the seconds until the oldest counted attempt drains, the larger when both
+   sign-in counters refuse, and an admitted sign-in counts in both; an IPv4-mapped IPv6 address, forwarded or the
+   peer's own, is read as IPv4; a fallback to the socket peer is logged as `source_fallback` with cause
+   `forwarded_missing`, `forwarded_malformed`, or `forwarded_all_trusted`; the authentication log takes a fixed
+   event and cause vocabulary, an opaque account identifier, and the source, logging a source that is not an IP
+   address as `unparsed`. The windows for invitation issuance (refused with `InvitationIssuanceLimitReached`, `01`
+   Q7i) and conversation start (`01`'s domains) live here too. Still to come: T23's and T24's endpoint parts
+   (registration at stage 3, sign-in at stage 4) use these counters and this log; T45's startup refusal without a
+   trusted proxy was tested at `06` stage 2.
 3. Registration: setup-gated with `SetupRequired`, atomic, case-insensitive uniqueness at commit, policy, no email
    (P1, P3–P6; T1–T5, T27, T41).
 4. Sign-in and session issuance: `Origin` check, cheap checks before hashing, dummy verification, rehash, the
