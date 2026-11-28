@@ -73,12 +73,12 @@ only that resource, a rate-limit source established through the trusted proxy ch
 high-entropy invitation codes stored as digests, an independently protected and verifiable deletion ledger,
 delegated engineering choices within approved constraints, a versioned manifest and one navigation contribution
 point as the extension v1 floor, and correction of documentation contradictions without changing approved policy.
-ADR `0015` records five more approved bundles, covering server-administrator appointment, with demotion bounded by
-the zero-administrator invariant, instance-administrator appointment and removal by an operator command, a
+ADR `0015` records five more approved bundles: server-administrator appointment and demotion bounded by the
+zero-administrator invariant, and instance-administrator appointment and removal by an operator command; the
 known-password change ending the account's other sessions while the current one stays, administrator session ending
-without any password reset, audit records written with their action and failing the action when they cannot be
-written, the restore pre-exposure steps with the unresolved post-backup credential loss, the restricted Markdown
-subset and delegated renderer choice, and the delegated invitation encoding and rate-limit defaults. It also
+without password reset, and audit records written with their action and failing the action when the record cannot be
+written; the restore pre-exposure steps with the unresolved post-backup credential loss; the restricted Markdown
+subset with the delegated renderer choice; and the delegated invitation encoding and rate-limit defaults. It also
 delegates the generator, migration tool, cursor encoding, and counter serialization within each specification's
 constraints. A coordinated pass to correct previously reported objective contradictions is complete; it changed no product
 policy and followed ADR `0014`'s correction direction. The independent whole-set coherence and security reviews have
