@@ -1,6 +1,6 @@
 # 0006 Handshake-time authentication and explicit subdomain approval
 
-- **Status:** accepted, 2026-11-27
+- **Status:** superseded by 0016 (accepted 2026-11-27; kept for rationale)
 - **Supersedes:** none
 
 ## Context

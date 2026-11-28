@@ -1,6 +1,6 @@
 # 0014 Hardening directions and delegated engineering choices
 
-- **Status:** accepted, 2026-11-28
+- **Status:** superseded by 0016 (accepted 2026-11-28; kept for rationale)
 - **Supersedes:** none
 
 ## Context
