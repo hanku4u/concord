@@ -12,9 +12,11 @@ is still not implementation approval.
 - `README.md` — this file; conventions for every document here.
 - `NN-short-description.md` — specification documents, directly in this directory.
 - `adr/NNNN-short-title.md` — architecture and approved domain decision records.
+- `open-decisions.md` — every open item across the set, classified as needing the user or delegated to the
+  implementer.
 
-`README.md` and the files under `adr/` are not specification documents; the frontmatter rules below apply to
-`NN-short-description.md` files.
+`README.md`, `open-decisions.md`, and the files under `adr/` are not specification documents; the frontmatter
+rules below apply to `NN-short-description.md` files.
 
 ## Specification files
 
@@ -28,77 +30,36 @@ is still not implementation approval.
 
 ## Architecture decision records
 
-- ADRs live in `docs/adr/` as `NNNN-short-title.md`, four digits starting at `0001`.
-- `0001-first-release-architecture.md`, `0002-product-domain-decisions.md`,
-  `0003-authentication-security.md`, `0004-session-credential-origin-and-cookie-hardening.md`,
-  `0005-credential-transport-origin-strictness-and-csrf.md`,
-  `0006-handshake-time-authentication-and-subdomain-approval.md`,
-  `0007-highest-server-role-counts-as-administrator.md`,
-  `0008-two-role-ladder-instance-administrators-and-channel-grants.md`,
-  `0009-instance-administrator-server-recovery.md`,
-  `0010-instance-administrator-membership-deletion-ledger-and-delivery-time-authorization.md`,
-  `0011-invitation-secrecy-administrator-accountability-and-safe-markdown.md`,
-  `0012-first-release-defaults-sessions-authority-messaging-and-extensibility.md`,
-  `0013-known-password-change-and-administrator-channel-access.md`,
-  `0014-hardening-directions-and-delegated-engineering-choices.md`, and
-  `0015-administrator-lifecycle-restore-safety-markdown-and-invitation-defaults.md` are accepted; the next ADR is
-  `0016`.
-- Read `0001`, `0002`, `0003`, `0004`, `0005`, `0006`, `0007`, `0008`, `0009`, `0010`, `0011`, `0012`, `0013`,
-  `0014`, and `0015` before drafting; a spec must not contradict an accepted ADR.
-- An ADR records a user-approved architecture decision, or a product/domain decision the user wants later
-  specifications to treat as fixed; it is written after approval, not before. It carries `Status` and
-  `Supersedes` lines under its title, as `0001` does, rather than the frontmatter used by spec docs.
-- A decision that replaces an accepted ADR is recorded as a new ADR that supersedes the old one; do not rewrite
-  the accepted record's decision in place. A decision that changes one clause while the rest of the record stands
-  states the change in full, names the clause and the record, keeps the earlier record's status and wording, and
-  supersedes nothing; `0010` and `0012` do this, and a reader must apply the records together. An ADR that only
-  narrows settings an earlier record left open, without changing what that record decided, does not supersede it:
-  name the earlier record in the new ADR, keep the earlier record's status `accepted`, and leave its wording
-  alone. `0004` refines `0003` this way, `0005` refines both `0003` and `0004`, `0006` refines `0003`, `0004`,
-  and `0005`, `0007` refines `0002`, and `0008` refines `0002` and `0007`. `0009` adds a recovery guarantee beside
-  `0002`, `0007`, and `0008` without changing what any of them decided and supersedes none of them. `0010` narrows
-  open items in `0002`, `0008`, and `0009`, and changes one clause of `0001`: the rule that PostgreSQL holds all
-  durable state and that anything kept elsewhere is reconstructible from it now admits one exception, the deletion
-  ledger. `0010` states that exception and its scope in full, keeps `0001`'s status and wording, and supersedes
-  nothing; no other external durable store is approved. `0011` narrows open items in `0002` and `0003` — invitation
-  code
-  secrecy, a separate acceptance rate-limit domain, the audit rule for administrator content access and
-  recovery, and safe Markdown rendering — and adds audit coverage beside the powers `0002`, `0009`, and `0010`
-  already grant. It supersedes nothing, and `0005`'s exclusion of session credentials and handshake tickets from
-  URLs is unchanged; an invitation code is not one of those values. `0012` narrows open items across `0001` to
-  `0011` — session lifetime, cookie and CSRF settings, password hashing and policy, deployment setup, handshake
-  presentation and revalidation, instance-administrator representation, appointment, event ordering and delivery,
-  event payloads, pagination, the Markdown scheme and image policy, API versioning, generated types, deployment
-  topology, migrations, and the frontend extension interface. It changes two stated clauses rather than narrowing
-  them: `0002`'s private-channel creator-revocation power no longer applies while the creator counts as a server
-  administrator, and `0001`'s versioned extension interface is the frontend's, with backend extensibility
-  source-level only. It keeps both records' status and wording and supersedes nothing, following `0010`'s
-  treatment of the clause of `0001` it changed; a reader must apply the records together. `0013` narrows ADR
-  0003's open self-service password change item — a signed-in account may change a password it knows in v1, while
-  self-service reset and recovery stay excluded, and the operation, confirmation, audit, and remaining session
-  behaviour were left open — and confirms that ADR 0012's exclusion of creator revocation covers a member
-  instance administrator.
-  It supersedes nothing. `0014` narrows open items in `0003`, `0010`, `0011`, and `0012`. It closes a revoked
-  session's WebSocket connection without waiting for revalidation, while a lost resource authorization keeps
-  filtering only that resource; establishes the source a rate limit counts through the deployment's trusted proxy
-  chain; requires durable audit records, high-entropy invitation codes stored as digests, an independently
-  protected and verifiable deletion ledger, and a frontend extension v1 with a versioned manifest and at least one
-  navigation contribution point. It also delegates enumerated engineering choices to the implementer within
-  approved constraints and permits reported documentation contradictions to be corrected without changing approved
-  policy. Every numerical value and mechanism those items name stays open, and every earlier record keeps its
-  status and wording. `0015` narrows open items in `0002`, `0003`, `0011`, `0012`, `0013`, and `0014`, and applies
-  the zero-administrator invariant and restore gate recorded in `0009` and `0010`: server administrators may
-  appoint and demote members, with demotion bounded by the zero-administrator invariant; further instance
-  administrators are appointed and removed by an operator-run command-line action; a known-password change ends
-  the account's other sessions while the current one stays; an instance administrator may end a session but may
-  never reset a password; an audit record is written with the audited action and the action fails if the record
-  cannot be written; a restore enforces expired edit-history retention and invalidates every session and
-  outstanding invitation before exposure, while a password changed after the backup may be lost and safe recovery
-  is unresolved; the Markdown subset is restricted to ordinary
-  formatting, lists, quotes, code, and links, with disallowed links inert and images not loaded; and the invitation
-  encoding with the safe default rate-limit thresholds is the implementer's choice. It delegates the generator,
-  migration tool, cursor encoding, and counter serialization within the covering specification's constraints. It
-  supersedes nothing and every earlier record keeps its status and wording.
+- ADRs live in `docs/adr/` as `NNNN-short-title.md`, four digits starting at `0001`. Each carries `Status` and
+  `Supersedes` lines under its title rather than the frontmatter used by spec docs.
+- `0016-consolidated-first-release-decisions.md` is the single accepted record of current decisions. Each decision
+  has a stable ID (`ARCH-3`, `AUTH-6`, `ADM-9`, …). Read it before drafting; a spec must not contradict it.
+- `0001` to `0015` are superseded by `0016` and kept unchanged apart from their status line, as the rationale for
+  the decisions `0016` lists. Read them for why a decision was made, never for what it is.
+- An ADR records a user-approved decision and is written after approval, not before. ADRs `0017` to `0021` amend
+  `0016`: `0020` answers the remaining spec questions by question ID, and `0021` records the pre-implementation
+  review's decisions. The next ADR is `0022`.
+- A new decision names the `0016` IDs it adds or changes. In the same change, `0016` is updated: an added decision
+  gets a new ID; a changed one is marked superseded by the new record, with its replacement stated in full. IDs are
+  never reused or renumbered. `open-decisions.md` and the affected specs are updated in the same change.
+- Specs cite decision IDs. They do not restate a decision's text or narrate how a decision was reached; that
+  history belongs in the ADR.
+
+## Open decisions
+
+`open-decisions.md` lists every open item, keyed by the question ID the owning spec uses (`Q7a`, `A8`, `R1`, …),
+in two groups:
+
+- **Needs the user** — product, policy, security, and authority questions. Only the user answers them.
+- **Delegated to the implementer** — choices delegated under DOC-2 (by ADR 0016 or a later amending record), each
+  with the constraint it must meet.
+
+A spec may make a mechanism or naming choice that DOC-2's general rule covers. It marks the choice "(delegated,
+DOC-2)" where it is made, and reviewers check it with the spec. A choice that touches product, security, or
+authority policy is never made this way: it goes to the user and is recorded in an ADR.
+
+A spec's "Open questions" section uses the same groups and IDs. When the user answers a question, the answer
+is recorded as an ADR, and the item is removed from `open-decisions.md` and from the spec in the same change.
 
 ## Frontmatter and status
 
@@ -129,7 +90,9 @@ Missing frontmatter defaults to `proposed`, but a review flags it. An unknown st
 
 Keep unresolved questions in an "Open questions" section. A document with any unanswered question stays
 `proposed`; do not flip it to `active` to get past the question. Only the user may mark a question resolved or
-answered, and only the user decides the answer.
+answered, and only the user decides the answer. The section uses the groups described under "Open
+decisions". A delegated item is not an unanswered question: it is closed when the implementation records its
+choice, which it does in the stage that makes it.
 
 ## Review process
 
@@ -192,14 +155,8 @@ drafting starts. Status is documentation progress only; nothing here authorizes 
 | 6 | Packaging and operations | proposed — `06-packaging-deployment-and-operations.md` |
 | 7 | Frontend extensibility | proposed — `07-frontend-extensibility.md` |
 | 8 | Federation boundaries and coherence | proposed — `08-federation-boundaries-and-coherence.md` |
+| 9 | Backend agents (added 2026-11-28, ADR 0018) | proposed — `09-backend-agents.md` |
 
-The conventions stage is complete with this file. Each area has a `proposed` spec doc that keeps its open
-questions until the user resolves them. Every doc above was drafted before ADR `0012`, ADR `0013`, ADR `0014`,
-and ADR `0015`; reconciliation passes have aligned all eight with all four, and reconciliation with `0015` is
-complete. Each has had an individual review, and the independent whole-set coherence and security reviews have
-run: their objective findings were corrected in three verified passes with targeted stale-phrase checks, and both
-reviews confirm the ADR `0015` security properties are consistently reflected. Alignment is not approval: those
-reviews raised minor concerns that stay unapplied until the user asks, and substantive implementation decisions
-remain open. The table's statuses stay `proposed` until the user's resolutions are done, so this page authorizes
-no code; implementation begins only when the user asks separately, after the documented process flips a doc to
-`active`.
+Every area has a `proposed` spec. On 2026-11-28 the specs were condensed against ADR 0016, and ADRs 0020 and 0021
+then answered every first-release question. A spec stays `proposed` until its implementation stages are complete and
+its tests pass, and the documented process then flips it to `active`.

@@ -1,0 +1,49 @@
+[project]
+name = "concord-server"
+dynamic = ["version"]
+description = "Concord chat server: FastAPI backend"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
+    "click>=8.5.1",
+    "fastapi>=0.165.0",
+    "idna>=3.20",
+    "packaging>=26.4",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.4",
+    "sqlalchemy>=2.1.9",
+    "uvicorn>=0.55.0",
+]
+
+[project.scripts]
+concord = "concord.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/concord/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/concord"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/concord", "README.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "build: builds packages from a clean copy (slow)",
+  "db: needs the local PostgreSQL container (Docker and the postgres:17 image)",
+]
+
+[dependency-groups]
+dev = [
+    "hatchling>=1.33.0",
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]

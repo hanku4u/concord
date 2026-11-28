@@ -1,6 +1,6 @@
 # 0013 Signed-in known-password change and administrator private-channel access
 
-- **Status:** accepted, 2026-11-28
+- **Status:** superseded by 0016 (accepted 2026-11-28; kept for rationale)
 - **Supersedes:** none
 
 ## Context

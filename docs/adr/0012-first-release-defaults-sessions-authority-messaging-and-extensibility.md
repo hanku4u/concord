@@ -1,6 +1,6 @@
 # 0012 First-release defaults: sessions, server authority, messaging, contract, and extensibility
 
-- **Status:** accepted, 2026-11-27
+- **Status:** superseded by 0016 (accepted 2026-11-27; kept for rationale)
 - **Supersedes:** none
 
 ## Context

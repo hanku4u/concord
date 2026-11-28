@@ -1,6 +1,6 @@
 # 0007 The highest server role counts as a server administrator
 
-- **Status:** accepted, 2026-11-27
+- **Status:** superseded by 0016 (accepted 2026-11-27; kept for rationale)
 - **Supersedes:** none
 
 ## Context
