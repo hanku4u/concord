@@ -1,7 +1,7 @@
 # 0019 Backend agent details
 
 - **Status:** accepted, 2026-11-28
-- **Supersedes:** AGT-5 in ADR 0016 (ADR 0018), which AGT-7 replaces. Adds AGT-8 to AGT-19.
+- **Supersedes:** AGT-5 in ADR 0016 (ADR 0018), which AGT-7 replaces. Adds AGT-7 (replacing AGT-5) and AGT-8 to AGT-19.
 
 ## Context
 

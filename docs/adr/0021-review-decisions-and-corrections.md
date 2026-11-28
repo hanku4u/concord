@@ -2,8 +2,11 @@
 
 - **Status:** accepted, 2026-11-28
 - **Supersedes:**
-  - from ADR 0020: A1d's token storage, M4b's write-order and cancellation rules, and M4c's anchoring;
-  - nothing else. It adds MSG-13, SRV-14, ADM-15, and AGT-20 to ADR 0016.
+  - from ADR 0020: A1d's token storage; Q9c's channel deletion; M4b's write order, cancellation rules, and list of
+    recorded actions; M4c's anchoring; and M4i's statement that password changes are the only addition to the
+    ledger's scope;
+  - from ADR 0016: it narrows AUTH-11 (session replacement on password change) and MSG-1 (R7a);
+  - it adds MSG-13, SRV-14, ADM-15 (including ADM-15a), and AGT-20 to ADR 0016.
 
 ## Context
 
@@ -26,8 +29,8 @@ decisions and the corrected mechanisms.
   - account deletion;
   - operator deactivation and reactivation;
   - granting or revoking instance-administrator authority;
-  - removing an agent from a channel (AG15, decided in this pass on the user's standing delegation, so that a restore
-    cannot bring back an agent an administrator removed).
+  - removing an agent from a channel (AG15, decided in this pass on the user's standing delegation, so that a
+    restore cannot bring back an agent an administrator removed).
 
   A restore reapplies all of them, so none of these changes is undone by restoring an older backup.
 - **Q9c (revised) — Deleting a channel.** Deleting a channel deletes every message in it under MSG-4, removes its
@@ -73,8 +76,8 @@ These were decided in this pass on the user's standing delegation. They govern s
   lock file serializes every ledger writer, whether it is the backend, the CLI, `prune`, or `restore`.
 - **Restore without the live database.** When `concord restore` cannot reach the live database, a pending entry is
   treated as committed and reapplied. That is the safe direction: content is deleted rather than revealed.
-- **Pruning.** `concord ledger prune` keeps the newest entry older than the cutoff and every entry after it, so every
-  anchor a retained backup could carry survives a quiet period.
+- **Pruning.** `concord ledger prune` keeps the newest entry older than the cutoff and every entry after it, so
+  every anchor a retained backup could carry survives a quiet period.
 - **Interrupted setup.** A setup interrupted after its genesis append but before its commit leaves no anchor in the
   database. The backend refuses to serve with `SetupRequired`, not restore-required mode. The next `concord setup`
   cancels the pending genesis entry and starts again.
@@ -124,10 +127,10 @@ These were decided in this pass on the user's standing delegation. They govern s
 
 ### Accounts
 
-- **R7a — Authors act only on messages they can still see.** An author who has left the server, been removed, or lost
-  access to a private channel cannot edit or delete their messages there. They get `NotFound` until their access
-  returns, which follows from SRV-9: messages are retained when a member leaves. This narrows MSG-1 to messages the
-  author can currently see. Decided in this pass on the user's standing delegation.
+- **R7a — Authors act only on messages they can still see.** An author who has left the server, been removed, or
+  lost access to a private channel cannot edit or delete their messages there. They get `NotFound` until their
+  access returns, which follows from SRV-9: messages are retained when a member leaves. This narrows MSG-1 to
+  messages the author can currently see. Decided in this pass on the user's standing delegation.
 
 - **Q15d — A DM with a deleted account is read-only.** When one participant deletes their account, the other keeps
   the conversation's history but can no longer post in it. A send is refused with `ConversationReadOnly`. Decided in
@@ -153,5 +156,5 @@ These were decided in this pass on the user's standing delegation. They govern s
 
 ## Consequences
 
-- ADR 0020's A1d, M4b, and M4c are read together with this record, and this record wins where they differ.
+- ADR 0020's A1d, Q9c, M4b, M4c, and M4i are read together with this record, and this record wins where they differ.
 - Specs 01–09 are updated to these decisions and to the review's text findings, and the review is re-run.

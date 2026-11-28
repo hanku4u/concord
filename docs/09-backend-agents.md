@@ -12,9 +12,10 @@ and its main job is to fetch data and work with other services. A server adminis
 channel, and the agent answers only when a message tags it. This document specifies the design. It builds on
 ADR 0016 as amended by ADRs 0018, 0019, and 0021, and it authorizes no implementation (DOC-1).
 
-Statements are **decided** (an ADR 0016 ID), **proposed** (`P<n>`; the user may accept, replace, or reject each),
-or **open** (`AG<n>`; ADR 0019 answered AG1 to AG14, and ADR 0021 answered AG15). A choice marked "(delegated, DOC-2)" is a
-mechanism or name no ADR fixes; the implementer may replace it within the same constraints and records the change.
+Statements are **decided** (an ADR 0016 ID), **proposed** (`P<n>`; the user may accept, replace, or reject each), or
+**open** (`AG<n>`; ADR 0019 answered AG1 to AG14 (AGT-7 to AGT-19), and ADR 0021 answered AG15). A choice marked
+"(delegated, DOC-2)" is a mechanism or name no ADR fixes; the implementer may replace it within the same constraints
+and records the change.
 
 ## Governing decisions
 
@@ -370,7 +371,7 @@ Key names are delegated (`06` O2a).
 ## Additional dependencies
 
 - `pydantic-ai` (AGT-1), with its version pinned by the implementer (DOC-2). Provider client libraries are added
-  only for the providers the build supports; the list is tracked in `open-decisions.md`.
+  only for the providers the build supports; they are delegated (DOC-2; see `open-decisions.md`).
 
 ## Testing
 
@@ -432,8 +433,8 @@ Every test is hermetic:
     *Determinable* (AGT-12; MSG-6; AUD-4; P13).
 16. **T16 — The working indicator carries no content.** During a run, members who can see the channel receive
     `agent.working`, and others do not. The frame holds no text, no counter, and no event-log row, and its expiry is
-    at most the run's timeout deadline under the injected clock. When the run ends, with or without a reply, the same
-    connections receive `agent.idle` naming the agent and the tagging message, with no content, counter, or
+    at most the run's timeout deadline under the injected clock. When the run ends, with or without a reply, the
+    same connections receive `agent.idle` naming the agent and the tagging message, with no content, counter, or
     event-log row; a client given no `agent.idle` clears the indicator at the expiry. *Determinable* (AGT-18; P14).
 17. **T17 — Failures go to the tagging user only.** A provider error, a usage-limit refusal, a run timeout and a
     service-call timeout under an injected clock, a tool exception, and a 4,001-code-point output each give the
@@ -443,10 +444,11 @@ Every test is hermetic:
     marked failed at startup, the model is not called again, and a connected tagging user receives
     `agent.failed` with reason `interrupted`. *Determinable* (AGT-16).
 19. **T19 — The disclosure gate is enforced by the backend.** A message tagging an external agent from a user who
-    has not acknowledged its notice fails with `AgentDisclosureNotAcknowledged` and writes nothing, even when it also
-    tags an acknowledged agent; after acknowledgement the tag succeeds. A change of provider, and an added external
-    service destination, each require a new acknowledgement. Internal agents, and tags of unassigned agents, need
-    none. An agent with only an external service destination is external. *Determinable* (AGT-13, AGT-20; P16).
+    has not acknowledged its notice fails with `AgentDisclosureNotAcknowledged` and writes nothing, even when it
+    also tags an acknowledged agent; after acknowledgement the tag succeeds. A change of provider, and an added
+    external service destination, each require a new acknowledgement. Internal agents, and tags of unassigned
+    agents, need none. An agent with only an external service destination is external. *Determinable* (AGT-13,
+    AGT-20; P16).
 20. **T20 — Run records are content-free and scoped.** After runs with tool calls, the records hold only the
     AGT-17 fields. An instance administrator, including a non-member, can read all of them. A server administrator
     can read only their own server's records. A member gets `Forbidden`. Records older than the retention period are
@@ -498,7 +500,7 @@ Every test is hermetic:
 
 ### Needs the user
 
-None. ADR 0019 answered AG1–AG14, and ADR 0021 answered AG15 (assignment removals are ledgered).
+None. ADR 0019 answered AG1–AG14 (AGT-7 to AGT-19). ADR 0021 answered AG15 (assignment removals are ledgered).
 
 ### Delegated to the implementer
 
@@ -544,10 +546,11 @@ Until dev-plan stage 1, the amended documents keep their current text and status
   acknowledge an external agent's notice (and report acknowledgements in the current-account read), and read run
   records; agent details naming the provider and service destinations with their marks (P16); the author
   representation for agent messages and the reply link; the AGT-12 authority on the message-delete row and
-  `AgentReplyNotEditable` on the edit row; the `agent.working`, `agent.idle`, and `agent.failed` frames; the agent error
-  identifiers in the errors table; and `concord agents list` in the out-of-band list.
-- **`06`:** add `AgentRegistrationInvalid` among startup failures; network egress to external providers and services; the run log rule and library-logger and tracing
-  configuration (P18); and backups and restore of run requests, run records, and acknowledgements (P23).
+  `AgentReplyNotEditable` on the edit row; the `agent.working`, `agent.idle`, and `agent.failed` frames; the agent
+  error identifiers in the errors table; and `concord agents list` in the out-of-band list.
+- **`06`:** add `AgentRegistrationInvalid` among startup failures; network egress to external providers and
+  services; the run log rule and library-logger and tracing configuration (P18); and backups and restore of run
+  requests, run records, and acknowledgements (P23).
 - **`07`:** show agent replies with the "Agent" badge (and a "removed" marker), the "External" badge in agent lists,
   the channel's agent list, and tag suggestions, the provider and destination names in agent details, the
   first-use notice, the working indicator with its expiry, and failure notices.

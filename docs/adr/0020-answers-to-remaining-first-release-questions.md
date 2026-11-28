@@ -3,7 +3,7 @@
 - **Status:** accepted, 2026-11-28
 - **Supersedes:** none. It answers the questions listed as "Needs the user" in `docs/open-decisions.md` (topics G1–G20)
   and defers the post-release items. It narrows ADR 0016's ADM-5, ADM-11 (through ADM-14), MSG-9 (through MSG-12), and
-  AUTH-12, which ADR 0016 marks in place. ADR 0021 revises its A1d, M4b, and M4c.
+  AUTH-12, which ADR 0016 marks in place. ADR 0021 revises its A1d, Q9c, M4b, M4c, and M4i.
 
 ## Context
 

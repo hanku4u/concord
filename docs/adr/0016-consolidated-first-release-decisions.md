@@ -5,7 +5,7 @@
 - **Amended by:** 0017 (adds AUTH-16, RT-8, AUD-5; extends DOC-2); 0018 (adds AGT-1 to AGT-6, MSG-11; EXT-4
   superseded by EXT-5); 0019 (adds AGT-7 to AGT-19; AGT-5 superseded by
   AGT-7); 0020 (answers the remaining spec questions by question ID; adds ADM-14, MSG-12); 0021 (adds MSG-13,
-  SRV-14, ADM-15, AGT-20; revises ADR 0020 A1d, M4b, M4c)
+  SRV-14, ADM-15 including ADM-15a, AGT-20; narrows AUTH-11 and MSG-1; revises ADR 0020 A1d, Q9c, M4b, M4c, M4i)
 
 ## Context
 
@@ -13,10 +13,11 @@ ADRs 0001 to 0015 were written as a chain: each later record narrowed items an e
 changed a clause of an earlier one. To know what was decided, a reader had to apply fifteen records together. The
 user approved merging them into this one record.
 
-This record lists the end state of every decision in those fifteen records, grouped by topic. It **changes no
-policy and resolves no open question**. It holds the decisions only. The superseded records are kept unchanged
-apart from their status line; their context, options considered, and consequences remain the rationale for the
-decisions here, and the source tag after each decision names the record to read for it.
+This record lists the end state of every decision in those fifteen records, grouped by topic. As first written it
+**changed no policy and resolved no open question**. Later records (0017–0021) amend it in place, and each amended
+or added entry carries that record's number in its source tag. It holds the decisions only. The superseded records
+are kept unchanged apart from their status line; their context, options considered, and consequences remain the
+rationale for the decisions here, and the source tag after each decision names the record to read for it.
 
 Open items are not listed here. They are in `docs/open-decisions.md`, split into decisions that need the user and
 choices delegated to the implementer.
@@ -98,7 +99,8 @@ later decision that changes one of them supersedes this record or the affected I
 - **AUTH-11** A signed-in account may change a password it knows. The new password must meet AUTH-9. This is not
   a reset or recovery path. On success every other session of the account is revoked, and the session that made
   the change stays valid; the account is not signed out and does not have to sign in again. Each revoked
-  session's WebSocket closes under WS-8. (0013; 0015)
+  session's WebSocket closes under WS-8. *Narrowed by 0021:* the changing session continues under a replaced
+  session row and cookie, and its own WebSockets close with "session renewed" and reconnect. (0013; 0015; 0021)
 - **AUTH-12** An instance administrator may end an account's session. An instance administrator may never set,
   reset, or recover an account's password, and the first release has no in-product administrator credential
   reset. The operator-run reset command outside the product (ADR 0020 A9a) is a separate path. Ending a
@@ -195,21 +197,23 @@ later decision that changes one of them supersedes this record or the affected I
   belong to. The capability belongs to instance-administrator authority, not to server-administrator status. No
   prerequisite may make recovery unavailable, and the route cannot require an existing server administrator to
   act. Recovering a server does not by itself give the actor content access, membership, or server-administrator
-  status there, except in the no-members case ADM-14 allows. Recovery is a safety net beside ADM-9, not a relaxation of it: refusal checks stay, and a
-  zero-administrator state is never acceptable. Recovery is audited (AUD-1). (0009; 0010; 0011)
-- **ADM-14** Recovery can grant the Administrator position to a current member the acting instance administrator
-  picks. When a server has no members at all, the acting instance administrator may make themselves its member and
-  Administrator. That is the only case in which recovery confers membership, and it is audited. (0020 R2c)
-- **ADM-15** A deactivated or restore-locked member administrator does not count when deciding whether a server needs
-  recovery. ADM-9's refusal rule still counts every member administrator. Recovery's precondition, that no usable
-  member administrator exists, is read from current state and re-checked inside the recovery transaction. Recovery
-  cannot grant Administrator to an unusable member; when no member is usable, the actor may self-join as under
-  ADM-14. (0021)
+  status there, except in the self-join cases ADM-14 and ADM-15 allow. Recovery is a safety net beside ADM-9, not
+  a relaxation of it: refusal checks stay, and a zero-administrator state is never acceptable. Recovery is audited
+  (AUD-1). (0009; 0010; 0011)
 - **ADM-12** Only server administrators may remove members, and they need give no reason. Removal is subject to
   ADM-9, and one server administrator may remove another while at least one remains. Leaving is separate from
   removal. (0002)
 - **ADM-13** An account that loses server-administrator status stops receiving events for private channels it
   is no longer authorized to see, and its connection stays open (RT-6; WS-9). (0015)
+- **ADM-14** Recovery can grant the Administrator position to a current member the acting instance administrator
+  picks. When a server has no members at all, the acting instance administrator may make themselves its member and
+  Administrator. *Widened by ADM-15 (0021):* the same self-join is allowed when members exist but none is usable.
+  Those are the only cases in which recovery confers membership, and they are audited. (0020 R2c; 0021)
+- **ADM-15** A deactivated or restore-locked member administrator does not count when deciding whether a server
+  needs recovery. ADM-9's refusal rule still counts every member administrator. Recovery's precondition, that no
+  usable member administrator exists, is read from current state and re-checked inside the recovery transaction.
+  Recovery cannot grant Administrator to an unusable member; when no member is usable, the actor may self-join as
+  under ADM-14; this clause is ADR 0021's ADM-15a. (0021)
 
 ### SRV — Servers, channels, membership, and invitations
 
@@ -258,7 +262,7 @@ later decision that changes one of them supersedes this record or the affected I
 
 - **MSG-1** Authors may edit and delete their own messages. An edit is allowed only before 24 hours after
   creation; at that instant and afterwards the UI hides the edit control and the API returns an error. Each edit
-  keeps the previous version. (0002) An author acts only on messages they can currently see (ADR 0021 R7a).
+  keeps the previous version. An author acts only on messages they can currently see (ADR 0021 R7a). (0002; 0021)
 - **MSG-2** Previous versions are visible only to server administrators, for server messages, and to instance
   administrators, for direct messages. An author who is not an administrator cannot see their own previous
   versions. Each view of a previous version is audited (AUD-1). Seeing previous versions gives no other access,
@@ -291,15 +295,6 @@ later decision that changes one of them supersedes this record or the affected I
 - **MSG-9** *Narrowed by MSG-12 (0020).* A restore rolls back any password changed after the backup, because the
   earlier hash comes back. MSG-12 settles how that is handled: affected accounts are locked until an operator reset
   (ADR 0020 A9a, M4i). No other reset, notification, or re-authentication mechanism is approved. (0015; 0020)
-- **MSG-11** Content sent to a model provider outside the deployment (AGT-6) is outside Concord's control and
-  outside the deletion guarantee in MSG-4 and MSG-8, like copies that recipients save themselves (MSG-5). This
-  approves no other retention by Concord. (0018)
-- **MSG-12** The deletion ledger also records password-change events, by account and time only and never with a
-  hash. A restore uses them to lock every account whose password changed after the backup, until an operator resets
-  it. (0020 M4i)
-- **MSG-13** The ledger also records channel deletion, account deletion, operator deactivation and reactivation, and
-  instance-administrator grants and revokes, and agent removals from channels, with identifiers and times only. A restore reapplies them all. Ledger
-  writes, cancellation, anchoring, and restore-required mode follow ADR 0021. (0021)
 - **MSG-10** Message bodies may be Markdown or plain text. Rendering is safe by construction everywhere the
   product renders a body, including direct messages and previous versions, and on the server as well as the
   client:
@@ -312,6 +307,16 @@ later decision that changes one of them supersedes this record or the affected I
     on the obligation to apply its security updates.
 
   (0002; 0011; 0012; 0015)
+- **MSG-11** Content sent to a model provider outside the deployment (AGT-6) is outside Concord's control and
+  outside the deletion guarantee in MSG-4 and MSG-8, like copies that recipients save themselves (MSG-5). This
+  approves no other retention by Concord. (0018)
+- **MSG-12** The deletion ledger also records password-change events, by account and time only and never with a
+  hash. A restore uses them to lock every account whose password changed after the backup, until an operator resets
+  it. (0020 M4i)
+- **MSG-13** The ledger also records channel deletion, account deletion, operator deactivation and reactivation, and
+  instance-administrator grants and revokes, and agent removals from channels, with identifiers and times only. A
+  restore reapplies them all. Ledger writes, cancellation, anchoring, and restore-required mode follow ADR 0021.
+  (0021)
 
 ### DM — Direct messages
 
@@ -430,9 +435,9 @@ later decision that changes one of them supersedes this record or the affected I
   may remove it. In the first release, agents cannot be added to direct-message conversations. (0018)
 - **AGT-4** An agent added to a channel acts only on a message in that channel that specifically tags it. It never
   responds to a message that does not tag it, and it never posts unprompted. (0018)
-- **AGT-5** *Superseded by AGT-7 (0019).* When tagged, an agent sees only content the tagging user can currently see in that channel. Its tools
-  can never do more than the tagging user could, and an agent's toolset may narrow that further but never widen
-  it. (0018)
+- **AGT-5** *Superseded by AGT-7 (0019).* When tagged, an agent sees only content the tagging user can currently see
+  in that channel. Its tools can never do more than the tagging user could, and an agent's toolset may narrow that
+  further but never widen it. (0018)
 - **AGT-6** An agent may use any PydanticAI model provider the operator configures, including services outside
   the deployment. Users are shown which agents send content outside the deployment. (0018)
 - **AGT-7** When tagged, an agent sees only content the tagging user can currently see in that channel. Its tools
@@ -446,8 +451,8 @@ later decision that changes one of them supersedes this record or the affected I
 - **AGT-9** An agent is not an account. It cannot sign in, has no session, membership, or ladder position, and never
   counts toward ADM-9. It is shown by display name with an "Agent" badge. Agent identifiers are unique among
   agents and reserved, so no username may equal one. (0019)
-- **AGT-10** An agent is tagged with `@identifier`. Only a newly created message starts a run, and editing a tag into
-  a message never does. A message may tag several agents, and each runs once for that message. (0019)
+- **AGT-10** An agent is tagged with `@identifier`. Only a newly created message starts a run, and editing a tag
+  into a message never does. A message may tag several agents, and each runs once for that message. (0019)
 - **AGT-11** A run sees the tagging message plus the last N messages in that channel that the tagging user can see.
   N is operator-configurable, defaults to 20, and an agent may ask for fewer. Previous versions are never
   included. (0019)
