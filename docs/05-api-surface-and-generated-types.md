@@ -77,7 +77,7 @@ leans on, and record what this area adds.
     issuance; a session it opens may only complete the change (P31).
   - A22a–c: origin schemes and normalized exact comparison; invalid configuration stops startup.
   - A23a: an expiry-only session's WebSocket closes within 30 seconds with the revoked-session close code.
-- Delegated (ADR 0017): the cookie name suffix (A1a), the token's header name (A1c), and the close code (A23c).
+- Delegated (ADR 0017): the cookie name suffix (A1a), and the close code (A23c). The token's header (A1c) is `X-CSRF-Token`, chosen at stage 1.
 
 ### Authorization
 
@@ -518,8 +518,8 @@ current-account read of a session returns the same token in its body, so every t
 `PATCH`, and `DELETE` carries it in a request header, sign-out and password change included; safe reads do not.
 Validation recomputes it and compares in constant time. A new session gets a new token, so it rotates at sign-in
 and at a password change; rotating the server secret invalidates every token, and the next read issues fresh ones.
-Registration and sign-in instead require an `Origin` exactly matching the approved origin. The header name (A1c)
-and error identifier (A1e) are delegated.
+Registration and sign-in instead require an `Origin` exactly matching the approved origin. The header is `X-CSRF-Token` (A1c)
+and the refusal is `CsrfTokenInvalid` (403; A1e), both chosen at stage 1.
 
 **P9 — The first release defines no client-supplied idempotency key.** A client must not automatically retry a
 write whose outcome it did not observe, because a retry may create a duplicate. This is a recorded limitation, not
@@ -567,7 +567,7 @@ both fail cleanly, or that one always wins.
 | `details` | Optional structured context, such as the failing field. It never contains a secret. |
 | `request_id` | An opaque correlation identifier. It is not an authorization value. |
 
-The names are proposals. S2a (delegated) fixes the final envelope. A refused handshake happens before any frame
+These names are final (S2a, closed at stage 1). A refused handshake happens before any frame
 exists and carries one undifferentiated refusal (ADR 0020 S5d).
 
 ### Categories
@@ -579,11 +579,11 @@ exists and carries one undifferentiated refusal (ADR 0020 S5d).
 | `not_found` | Absent, or not visible to the caller (ADR 0020 R6h) | A non-member acting on a server, an unadded member on a private channel, a non-participant on a conversation |
 | `conflict` | Conflicts with current state or an invariant | `ServerRequiresAdministrator`, `LastChannelDeletionForbidden`, `InvitationAlreadyUsed`, `InvitationExpired`, `AlreadyMember`, `UsernameAlreadyTaken`, `RecoveryNotRequired`, `RecoveryTargetUnusable` |
 | `validation_failed` | Malformed, or violates a confirmed input rule | Unknown field, bad identifier, invalid body, a name or body outside its ADR 0020 limits, a rejected password |
-| `rate_limited` | A registration, sign-in, invitation-acceptance, invitation-issuance, or conversation-start limit was reached, including a current-password re-entry counted against the sign-in limit and a peer resolution counted against the conversation-start limit (30 per account per hour, configurable; AUTH-14; ADR 0020 Q7i; ADR 0021) | Source from `X-Forwarded-For` through trusted proxies (A8c); the refusal identifier and retry guidance are delegated (A8g) |
+| `rate_limited` | A registration, sign-in, invitation-acceptance, invitation-issuance, or conversation-start limit was reached, including a current-password re-entry counted against the sign-in limit and a peer resolution counted against the conversation-start limit (30 per account per hour, configurable; AUTH-14; ADR 0020 Q7i; ADR 0021) | Source from `X-Forwarded-For` through trusted proxies (A8c); the refusal is `RateLimited` with a `Retry-After` header (A8g, chosen at stage 1), and invitation issuance keeps `InvitationIssuanceLimitReached` |
 | `replay_unavailable` | A WebSocket cursor is outside retention or otherwise unusable | A cursor older than the 7-day retention (ADR 0020 M3a); the name is delegated (M2e) |
 | `internal` | A server failure with no safe detail | Database or event-log failure, or `AuditWriteFailed` (AUD-4). No stack trace is returned |
 | `handshake_refused` | A handshake refused before the upgrade | Missing or invalid session, unapproved origin, missing or malformed `Origin`, all undifferentiated (ADR 0020 S5d); wire form delegated (S5c) |
-| `unavailable` | The backend refuses with `503` because serving would be unsafe: restore mode, restore-required mode, or a deletion ledger that a ledgered action cannot append to (ADR 0020 M4d; ADR 0021) | Three distinct identifiers: `RestoreInProgress` while `concord restore` runs; `RestoreRequired` after a start that found a persisted restore-in-progress flag or a ledger ahead of the database's anchor (including after a manual `pg_restore`), or after a failed restore, until `concord restore` succeeds; `DeletionLedgerUnavailable` for a ledgered action whose append fails or whose writer lock cannot be taken (`06`) |
+| `unavailable` | The backend refuses with `503` because serving would be unsafe: restore mode, restore-required mode, a schema it cannot serve, or a deletion ledger that a ledgered action cannot append to (ADR 0020 M4d, O4e; ADR 0021) | `SchemaVersionMismatch` for an older, newer, or modified schema (`06` P29); and three distinct identifiers: `RestoreInProgress` while `concord restore` runs; `RestoreRequired` after a start that found a persisted restore-in-progress flag or a ledger ahead of the database's anchor (including after a manual `pg_restore`), or after a failed restore, until `concord restore` succeeds; `DeletionLedgerUnavailable` for a ledgered action whose append fails or whose writer lock cannot be taken (`06`) |
 
 ### Confirmed and proposed domain identifiers
 
@@ -622,13 +622,16 @@ exists and carries one undifferentiated refusal (ADR 0020 S5d).
 | `InvalidCredentials` | `02`; one generic sign-in refusal for every cause (ADR 0020 A5) | `unauthenticated` |
 | `SessionRequired` | `02`; the single outcome for a missing, expired, or revoked session (ADR 0020 A11). `SessionExpired` and `SessionRevoked` are retired | `unauthenticated` |
 | `PasswordTooShort`, `PasswordTooLong`, `PasswordTooCommon` | `02` (ADR 0020 A7d) | `validation_failed` |
-| `CurrentPasswordIncorrect` | `02` (ADR 0020 A15a) | `forbidden` or `validation_failed` (S2b) |
+| `CurrentPasswordIncorrect` | `02` (ADR 0020 A15a) | `forbidden` (S2b) |
 | `PasswordChangeRequired` | `02` (ADR 0020 A9a) | `forbidden` (S2b) |
 | `OriginNotApproved` | `02` (ADR 0020 A1d) | `forbidden` (S2b) |
 | `SetupRequired` | `06` (AUTH-13); registration before setup completes | `conflict` (S2b) |
+| `CsrfTokenInvalid` | `02` A1e (delegated, chosen at stage 1); a state-changing request without the right `X-CSRF-Token` | `forbidden` |
+| `RateLimited` | `02` A8g (delegated, chosen at stage 1); any AUTH-14 or conversation-start limit, with a `Retry-After` header | `rate_limited` |
 | `SetupAlreadyCompleted` | `02` (ADR 0020 A10c); a CLI refusal, not an HTTP response | — |
 | `ReplayUnavailable` | `04`; name delegated (M2e) | `replay_unavailable` |
 | `DeletionLedgerUnavailable` | `06` (MSG-7; ADR 0021 ledger write order); a ledgered action's append fails or the writer lock cannot be taken, so the action fails and nothing commits | `unavailable` |
+| `SchemaVersionMismatch` | `06` (P29; ADR 0020 O4e); the schema is older, newer, never migrated, edited, or unrecorded | `unavailable` |
 | `RestoreInProgress` | `06` (ADR 0020 M4d); any user request while `concord restore` runs | `unavailable` |
 | `RestoreRequired` | `06` (P55; ADR 0021); any user request in restore-required mode, entered at a start that finds the ledger ahead of the anchor or a restore-in-progress flag set, or after a failed restore | `unavailable` |
 
@@ -750,7 +753,7 @@ check (P14).
 
 - the base URL;
 - the fetch credentials mode needed to attach the `HttpOnly` cookie;
-- the synchronizer token's request header (ADR 0020 A1d; name delegated, A1c);
+- the synchronizer token's request header, `X-CSRF-Token` (ADR 0020 A1d; A1c, chosen at stage 1);
 - JSON serialization;
 - error-envelope decoding;
 - pagination cursors.
@@ -1482,7 +1485,7 @@ DOC-2's.
 | # | Question | Status |
 | --- | --- | --- |
 | S1 | Version retirement, WebSocket versioning, and skew handling | S1a deferred; S1b delegated; S1c answered (ADR 0020 O8d) |
-| S2 | Error transport: the envelope and status mapping | Delegated (S2a, S2b), within R6h |
+| S2 | Error transport: the envelope and status mapping | Closed at stage 1 (S2a, S2b), within R6h |
 | S3 | Pagination and list-ordering details | Delegated (S3a–S3d) |
 | S4 | Generation workflow details | Delegated (S4a–S4d) |
 | S5 | WebSocket protocol schema and refusal reporting | S5d answered (ADR 0020 A11); S5a–S5c delegated |
@@ -1516,18 +1519,24 @@ implementation's pinned dependencies.
 - **S1b — WebSocket endpoint versioning and protocol negotiation.** Whether the endpoint path is versioned, and how
   the protocol version is signalled: a `hello` frame, a subprotocol, a header, or `event_version` alone. It is
   constrained by P15 and API-2.
-- **S2a — Error envelope field names and shape.** Constrained by P10: there is a category, an optional
-  `domain_error`, and no secrets.
-- **S2b — HTTP status mapping.** The status for each category and confirmed identifier: for example,
-  `InvalidCredentials` and `InvitationExpired`, and malformed versus semantic validation failures. It is
-  constrained by ADR 0020 R6h, A5, and A11, and by the `503` of restore mode (M4d).
-- **S3a — Page-size default and cap, and whether they are configurable.** Bounded, never unlimited (P11).
-- **S3b — Message-history paging direction.** Older-only, newer-only, or bidirectional, with a default, over the
-  RT-2 order.
-- **S3c — Order and tie-break for lists without a confirmed order.** Servers, members, and invitations. The order
-  must be stable (P12).
-- **S3d — Invalid or expired cursor response.** For a non-message list, and whether the event-resume position
-  reuses the list cursor form. Refusal, never a silent restart (P12).
+- **S2a — closed at stage 1.** The envelope is the P10 table as written: `category`, `domain_error` (only for a
+  named identifier), `message`, `details` (field locations and rule names, never input values; an unknown key is
+  reported as `(unknown field)`, not by its name), and `request_id`, which every response, a `500` included, also
+  returns as the `X-Request-ID` header.
+- **S2b — closed at stage 1.** `unauthenticated` 401, `forbidden` 403, `not_found` 404 (also for an unrouted path
+  or method), `conflict` 409, `validation_failed` 422 (malformed JSON included), `rate_limited` 429, `internal`
+  500, `unavailable` 503. `replay_unavailable` and `handshake_refused` are WebSocket outcomes (S5). Each confirmed
+  identifier keeps the category in the identifier table.
+- **S3a — closed at `06` stage 2:** 50 by default, capped at 200 (`lists.page_size`, `lists.page_size_max`).
+- **S3b — closed at stage 1.** Message history pages both ways over the RT-2 order: `before` a cursor (older) and
+  `after` a cursor (newer). With no cursor, a read returns the newest page.
+- **S3c — closed at stage 1.** Servers by case-folded name, members by join time, invitations by creation time,
+  sessions newest first, and audit records newest first; each list breaks ties by identifier. Channels are
+  alphabetical (ADR 0020 Q9a).
+- **S3d — closed at stage 1.** An invalid or unresolvable cursor on a non-message list is `validation_failed` with
+  `details` naming the `cursor` field and no domain identifier; the client fetches the first page again. The
+  event-resume position is a per-stream `(stream, sequence)` pair, separate from list cursors, and one outside
+  retention is `ReplayUnavailable` (P12).
 - **S4a — Whether a typed fetch helper sits on top of the generated types.** The generated output is types only
   (chosen at `06` stage 1; P21). Within D1 and P19.
 - **S4b — Closed at `06` stage 1.** The schema artifact is `backend/src/concord/openapi.json`, the generated output
@@ -1554,7 +1563,13 @@ with the agent operations before stage 1 here begins, so the skeleton enumerates
 1. **Error and input conventions.** Record S2a, S2b, and the S3 choices first, because every later stage maps to
    them. Implement the envelope and status mapping, P5 to P8 with the ADR 0021 A1d derived token, P31, and the
    ADR 0020 input limits. Map the confirmed identifiers, apply R6h (`NotFound` versus `Forbidden`), and leave
-   unnamed denials unnamed. Tests T6 to T14, T55, T56.
+   unnamed denials unnamed. Tests T6 to T14, T55, T56. **Completed 2026-11-28.** The envelope, handlers, request
+   models, input rules, derived token, and `Origin` rule are built and tested against a test-only router
+   (`backend/tests/test_conventions.py`). Tested here: T8, T9, T11, and T13 in full; T12's internal-failure case;
+   T14's token derivation, refusal, and `Origin` mechanics. Deferred to the stage that adds each endpoint (`02`
+   stages 3 to 9, `03`, `04`): T6, T7, T10, T12's sign-in and validation cases, T14's rotation at sign-in and
+   password change and its no-storage check, T55, and T56. P31's gate is `02` stage 9, and `AgentAssignmentForbidden`
+   joins the identifier table with `09`'s endpoints.
 2. **Contract skeleton and schema generation.** Enumerate every inventory row as an OpenAPI operation, with a
    stable `operationId`, explicit request and response models, the security scheme, and the envelope, and commit
    the row-to-operation table. Emit the artifact deterministically, without a database or network. Every path sits

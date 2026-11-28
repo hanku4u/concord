@@ -65,8 +65,7 @@ apply.
 
 - **`01`:** Q4a identifier form (ID-1); Q7k invitation rate-limit key names; Q7l invitation error identifiers; Q9d
   concurrency for last-channel deletion (SRV-2); Q13a transport of `EditWindowExpired`; Q16a retention key name.
-- **`02`:** A1a cookie name suffix; A1c CSRF token field or header name; A1e CSRF error identifier; A7e stored hash
-  encoding; A8g rate-limit configuration keys, ranges, and refusal identifier; A14 session read path and cleanup;
+- **`02`:** A1a cookie name suffix; A7e stored hash encoding; A14 session read path and cleanup;
   A15f password-change HTTP shape; A18f atomic coupling of audit record and action (AUD-4); A19d end-session
   refusal identifier; A20a credential length and encoding (at least 128 bits); A21a whether revocation deletes or
   marks the row; A22d origin configuration keys and malformed-origin reporting; A23b revocation propagation and
@@ -80,11 +79,11 @@ apply.
   `ReplayUnavailable` name; M2g handling of unknown event types (API-2); M2h dispatcher poll interval; M4h how a
   restore carries out MSG-8 steps 2–5 (the evidence it produces stays with `06` O6g); M5e push invalidation beyond
   RT-5; M6h renderer proof tests.
-- **`05`:** S1b WebSocket version signalling; S2a error envelope shape; S2b status mapping; S3a page size; S3b
-  history paging direction; S3c list order and tie-break; S3d invalid-cursor response; S4a a typed fetch helper over
-  the types-only output (S4b is closed at `06` stage 1); S4c schema hash recorded in the output; S4d a separate
-  schema for WebSocket frames; S5a frame names; S5b close codes after the upgrade; S5c wire form of a handshake
-  refusal; S6e proxy timeouts. (S6d and S6f are decided by ADR 0020 O3a and O7b.)
+- **`05`:** S1b WebSocket version signalling; S4a a typed fetch helper over the types-only output; S4c schema hash
+  recorded in the output; S4d a separate schema for WebSocket frames; S5a frame names; S5b close codes after the
+  upgrade; S5c wire form of a handshake refusal; S6e proxy timeouts. (S6d and S6f are decided by ADR 0020 O3a and
+  O7b.) Closed so far: S2a, S2b, S3b to S3d at `05` stage 1; S3a at `06` stage 2; S4b at `06` stage 1; and `02` A1c,
+  A1e, and A8g at `05` stage 1 and `06` stage 2.
 - **`06`:** O2d operational error identifiers; O3c proxy timeouts; O4d non-transactional migrations; O4f extension
   migrations; O7a log format and sink; O7c metrics; O7g audit coupling (same as A18f); O7h access-log configuration
   that keeps invitation codes out of logs (SRV-13); O8c shutdown drain bound. O2a and O2b are closed at `06` stage

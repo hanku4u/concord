@@ -416,12 +416,12 @@ Transport representation, status codes, and payload shape belong to area 5. Doma
 | `OriginNotApproved` | registration or sign-in carries no `Origin` or one not exactly approved | decided check (ADR 0020 A1d); proposed name |
 
 There is no `AccountLocked` identifier: a restore-locked account gets `InvalidCredentials` (P8). `SessionExpired`
-and `SessionRevoked` are retired as client-visible identifiers: the cause is recorded only in the
-server log (ADR 0020 A11). Names are identifiers, not API field names. A refused WebSocket handshake (no usable
-session, unapproved origin, or unusable `Origin`) is refused before the upgrade with one undifferentiated refusal
-(WS-1, WS-5; ADR 0020 A11); its transport representation is area 5's. The CSRF and rate-limit refusal identifiers
-are delegated (A1e, A8g); a handshake from a password-change-required session gets the same undifferentiated
-refusal (P38).
+and `SessionRevoked` are retired as client-visible identifiers: the cause is recorded only in the server log (ADR
+0020 A11). Names are identifiers, not API field names. A refused WebSocket handshake (no usable session, unapproved
+origin, or unusable `Origin`) is refused before the upgrade with one undifferentiated refusal (WS-1, WS-5; ADR 0020
+A11); its transport representation is area 5's. The CSRF and rate-limit refusals are `CsrfTokenInvalid` and
+`RateLimited` with `Retry-After` (A1e, A8g, chosen at `05` stage 1); a handshake from a password-change-required
+session gets the same undifferentiated refusal (P38).
 
 ## Configuration
 
@@ -569,7 +569,7 @@ otherwise. Each case is **determinable** or **deferred**.
     registration limit for a source is exhausted within 1 hour, registration is refused while an existing account
     still signs in, and the reverse holds; a sign-in limit reached for one username within 15 minutes refuses that
     username from any source, and one reached for a source refuses any username from it. *Determinable* (AUTH-14;
-    ADR 0020 A8b); keys and refusal are delegated (A8g). The third domain is T39.
+    ADR 0020 A8b); the keys are `06`'s `rate_limits.*` and the refusal is `RateLimited` (A8g). The third domain is T39.
 24. **T24 — Authentication logs contain no secrets.** Given successful and failed sign-ins, when the authentication
     log is read, then it records event, time, account when known, and established client source, and contains no
     password, hash, session credential, CSRF token, or digest; a failed sign-in for a username no account holds
@@ -641,8 +641,8 @@ otherwise. Each case is **determinable** or **deferred**.
 39. **T39 — Invitation acceptance has its own rate-limit domain.** Given test-supplied thresholds for all three
     domains, when acceptance is exhausted for a source or an account within 15 minutes, registration and sign-in
     still succeed and the refused attempt does not consume the code; when either other domain is exhausted,
-    acceptance still succeeds within its budget. *Determinable* (AUTH-14; ADR 0020 A8b, Q7f); keys and refusal are
-    delegated (A8g).
+    acceptance still succeeds within its budget. *Determinable* (AUTH-14; ADR 0020 A8b, Q7f); the keys are `06`'s
+    `rate_limits.*` and the refusal is `RateLimited` (A8g).
 40. **T40 — The password policy applies at registration and change only.** When registration or a password change
     submits fewer than 12 or more than 128 code points after NFC normalization, or a password on the bundled
     common-password list, it is refused with `PasswordTooShort`, `PasswordTooLong`, or `PasswordTooCommon`; a
@@ -852,12 +852,15 @@ Delegated under DOC-2 (ADR 0017). Each choice must meet the constraint stated wi
 implementation's pinned dependencies.
 
 - **A1a — Session cookie name suffix.** The literal name after `__Host-`, within AUTH-7.
-- **A1c — CSRF token name.** The header name and the session-read response field, within AUTH-8 and ADR 0021 A1d.
-- **A1e — CSRF refusal identifier.** The error identifier and representation for a missing or invalid token.
+- **A1c — closed at `05` stage 1:** the header is `X-CSRF-Token`, and the session read returns the token in a
+  `csrf_token` field.
+- **A1e — closed at `05` stage 1:** `CsrfTokenInvalid`, category `forbidden` (403).
 - **A7e — Password hash storage format.** Settled as a PHC string by ADR 0020 A7c; only the library's exact
   encoding remains.
 - **A8g — Rate-limit configuration keys, accepted ranges, and refusal response.** Key names, permitted value ranges,
-  and the refusal's error identifier and retry hint, within AUTH-14 and area 6's naming rules.
+  and the refusal's error identifier and retry hint, within AUTH-14 and area 6's naming rules. Keys and ranges
+  are closed at `06` stage 2; the refusal is `RateLimited` (`rate_limited`, 429) with a `Retry-After` header,
+  chosen at `05` stage 1.
 - **A14 — Session cleanup.** How expired or revoked rows are removed; every request reads PostgreSQL (P18; ADR 0020
   A21b).
 - **A15f — Known-password change operation shape.** The HTTP operation and request fields (with area 5), within

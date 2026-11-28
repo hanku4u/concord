@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request, Response
 
 from concord.api import health
 from concord.contract import API_PREFIX, CONTRACT_VERSION
+from concord import errors
 from concord.errors import error_response
 
 if TYPE_CHECKING:
@@ -82,8 +83,9 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
                                       ) -> Response:
         reason = request.app.state.unavailable
         if reason is not None and request.url.path != LIVENESS_PATH:
-            return error_response("unavailable", "The service is not ready to serve requests.", reason)
+            return error_response("unavailable", None, reason, request_id=errors.request_id_of(request))
         return await call_next(request)
 
+    errors.install(app)
     app.include_router(health.router, prefix=API_PREFIX)
     return app
