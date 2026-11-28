@@ -16,7 +16,7 @@ Decisions are cited by ADR 0016 ID. `P<n>` is this document's proposal, not appr
 question listed under "Open questions". `Q`, `A`, `R`, `M`, `S`, `O`, and `D` identifiers belong to `01` to `06`.
 
 This document defines no backend extension interface and adds no HTTP operation, WebSocket event, role,
-permission, migration, or server-side hook (EXT-4).
+permission, migration, or server-side hook (EXT-5).
 
 ## Confirmed requirements
 
@@ -27,7 +27,8 @@ permission, migration, or server-side hook (EXT-4).
   targeted interface version plus at least one documented navigation contribution point.
 - EXT-3 — an extension cannot bypass backend authorization, the generated contract, CSRF, the handshake and
   origin check, or the rendering policy.
-- EXT-4 — backend extensibility is source-level only, with no compatibility promise.
+- EXT-5 — backend extensibility is source-level only, with no compatibility promise, apart from the agent
+  interface (AGT-2), which frontend extensions cannot use to define agents.
 - ARCH-1, OPS-1 — separate frontend build artifact; Vue frontend as an extendable npm package.
 - API-1, API-2 — generated, committed, CI-checked TypeScript; `/api/v1` with additive changes only, so builds
   not produced together stay compatible within one contract version (`05`, "Versioning and compatibility").
@@ -89,7 +90,7 @@ may decide whether any exist; none is proposed).
 
 | Area | Confirmed | Proposed | Delegated (DOC-2) | Open |
 | --- | --- | --- | --- | --- |
-| Extension model | EXT-1, EXT-2, EXT-4 | Build is the only composition point; rebuild required (P6, P7) | — | E1, E2, E6 |
+| Extension model | EXT-1, EXT-2, EXT-5 | Build is the only composition point; rebuild required (P6, P7) | — | E1, E2, E6 |
 | Trust | EXT-1, EXT-3 | No isolation claimed; provenance recorded (P1, P2) | — | E5 |
 | Distribution | OPS-1 | Extendable path needs source or scaffold (P10) | — | E1; `06` O1 |
 | API boundary | API-1, API-2, EXT-3 | Generated client only; no new operations or events (P36, P37) | Generator (API-1) | E2, E6, E8; `05` S1, S2, S4, S5 |
@@ -273,7 +274,7 @@ events in the first release is not decided here.
 
 ### No backend extension API
 
-EXT-4 governs. This document defines no backend hook, contributed route, permission, role, or event type,
+EXT-5 governs. This document defines no backend hook, contributed route, permission, role, or event type,
 extension migration, plugin registry, or backend-read manifest. Source-level backend changes are neither
 specified nor authorized here; any such interface needs its own specification and decision.
 
@@ -508,7 +509,7 @@ clearly marked, unpackaged fixture. Each case is **determinable** or **blocked b
   is claimed; no runtime loading, remote script, registry install, or in-product installer exists.
 - [ ] The EXT-2 floor is implemented; interface or contract incompatibility is refused before serving, a schema
   identifier difference alone is not, and the build records the P12 provenance (T10, T18, T26, T29).
-- [ ] No backend extension surface is implied (EXT-4); an extension adds no operation, event, role, permission,
+- [ ] No backend extension surface is implied (EXT-5); an extension adds no operation, event, role, permission,
   migration, or hook, has no separate identity, and cannot supply authority fields (T16, T27).
 - [ ] Extensions use the generated `/api/v1` client from one origin (API-1, API-2, OPS-2; T17, T25).
 - [ ] Client controls are affordances and backend refusals are surfaced (T11).

@@ -2,7 +2,9 @@
 
 - **Status:** accepted, 2026-11-28
 - **Supersedes:** 0001, 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015
-- **Amended by:** 0017 (adds AUTH-16, RT-8, AUD-5; extends DOC-2)
+- **Amended by:** 0017 (adds AUTH-16, RT-8, AUD-5; extends DOC-2); 0018 (adds AGT-1 to AGT-6, MSG-11; EXT-4
+  superseded by EXT-5); 0019 (adds AGT-7 to AGT-19; AGT-5 superseded by
+  AGT-7)
 
 ## Context
 
@@ -276,6 +278,9 @@ later decision that changes one of them supersedes this record or the affected I
 - **MSG-9** A restore rolls back any password changed after the backup, because the earlier hash comes back. How to
   handle that safely is unresolved, and no mechanism for it is approved: no reset, forced change, notification,
   or re-authentication. (0015)
+- **MSG-11** Content sent to a model provider outside the deployment (AGT-6) is outside Concord's control and
+  outside the deletion guarantee in MSG-4 and MSG-8, like copies that recipients save themselves (MSG-5). This
+  approves no other retention by Concord. (0018)
 - **MSG-10** Message bodies may be Markdown or plain text. Rendering is safe by construction everywhere the
   product renders a body, including direct messages and previous versions, and on the server as well as the
   client:
@@ -381,11 +386,71 @@ later decision that changes one of them supersedes this record or the affected I
   extension declares that version, and at least one documented navigation contribution point. (0012; 0014)
 - **EXT-3** A frontend extension cannot bypass backend authorization, the generated contract, the CSRF defence,
   the WebSocket handshake and origin check, or the rendering policy. (0012)
-- **EXT-4** The backend has none of the following: a plugin API, hook registry, manifest, dynamic loader,
+- **EXT-4** *Superseded by EXT-5 (0018), which adds the agent interface as the one exception.* The backend has
+  none of the following: a plugin API, hook registry, manifest, dynamic loader,
   contributed routes, permissions, roles, or event types, or a stable internal module API. Its internals carry no
   compatibility promise. Operators extend the backend by changing or adding source, including migrations, in
   their own build of the backend package, and they maintain that change themselves. A later backend interface
   would need its own decision. (0001; 0012)
+
+- **EXT-5** Except for the agent interface in AGT-2, the backend has none of the following: a plugin API, a hook
+  registry, a manifest, a dynamic loader, contributed routes, permissions, roles, or event types, or a stable
+  internal module API. Its internals carry no compatibility promise. Operators extend the backend by changing or
+  adding source, including migrations, in their own build of the backend package, and they maintain those changes
+  themselves. Any further backend interface needs its own decision. (0018)
+
+### AGT — Backend agents
+
+- **AGT-1** A developer defines an agent in the backend source with PydanticAI, giving it its own purpose,
+  instructions, model, and toolset. Agents are part of the trusted, build-time backend build (EXT-1); the runtime
+  loads no agent code from outside the build. (0018)
+- **AGT-2** The backend provides a defined, documented in-code interface, an agent contract plus a registration
+  point, through which a developer adds a new agent without changing Concord's own code. It is the only formal
+  backend extension interface. (0018)
+- **AGT-3** A server administrator may add an agent to any channel of the server, private channels included, and
+  may remove it. In the first release, agents cannot be added to direct-message conversations. (0018)
+- **AGT-4** An agent added to a channel acts only on a message in that channel that specifically tags it. It never
+  responds to a message that does not tag it, and it never posts unprompted. (0018)
+- **AGT-5** *Superseded by AGT-7 (0019).* When tagged, an agent sees only content the tagging user can currently see in that channel. Its tools
+  can never do more than the tagging user could, and an agent's toolset may narrow that further but never widen
+  it. (0018)
+- **AGT-6** An agent may use any PydanticAI model provider the operator configures, including services outside
+  the deployment. Users are shown which agents send content outside the deployment. (0018)
+- **AGT-7** When tagged, an agent sees only content the tagging user can currently see in that channel. Its tools
+  may read Concord data only within that same view, and never write Concord state; the reply is the agent's only
+  post. Tools may call outside services, reading and writing there with the agent's own operator-configured
+  credentials, supplied through the secret channel. Anyone who can tag the agent in a channel it has been added to
+  can trigger those calls, so administrators control that access through assignment (AGT-3). An agent's toolset may
+  narrow all of this further. (0019)
+- **AGT-8** The agent interface starts at v1, and changes within v1 are additive only. A breaking change needs a new
+  interface version and release notes. (0019)
+- **AGT-9** An agent is not an account. It cannot sign in, has no session, membership, or ladder position, and never
+  counts toward ADM-9. It is shown by display name with an "Agent" badge. Agent identifiers are unique among
+  agents and reserved, so no username may equal one. (0019)
+- **AGT-10** An agent is tagged with `@identifier`. Only a newly created message starts a run, and editing a tag into
+  a message never does. A message may tag several agents, and each runs once for that message. (0019)
+- **AGT-11** A run sees the tagging message plus the last N messages in that channel that the tagging user can see.
+  N is operator-configurable, defaults to 20, and an agent may ask for fewer. Previous versions are never
+  included. (0019)
+- **AGT-12** A server administrator or the tagging user may delete an agent's reply. A reply is never edited, and
+  otherwise follows the same retention and deletion rules as other messages. (0019)
+- **AGT-13** An external agent carries an "External" badge wherever it is listed or suggested, and its details name
+  the provider. Before a user first tags a given external agent, they must acknowledge a notice that names the
+  provider and says that copies sent there are not deleted when messages are deleted in Concord. (0019)
+- **AGT-14** A failed run produces a transient notice for the tagging user only. Nothing is posted in the channel.
+  (0019)
+- **AGT-15** The first release has no Concord-side rate limit or usage budget for agent runs. The model provider
+  enforces usage limits, and a provider refusal because of a limit is a failed run. (0019)
+- **AGT-16** A run a crash interrupts is marked failed at startup and never retried. (0019)
+- **AGT-17** Each run, and each tool call within it, gets a durable, content-free record in PostgreSQL: the agent,
+  the tagging user, the channel, the tool name, the outcome, the time, and the token usage. Records are kept for 90
+  days by default, and the operator can change that. Instance administrators may view every record; a server
+  administrator may view the records for that server's channels. No confirmation step comes before a tool call.
+  (0019)
+- **AGT-18** A reply is posted only when complete. While a run is in progress, the channel shows a transient,
+  content-free "working" indicator. (0019)
+- **AGT-19** The run concurrency cap and timeout defaults, and the in-process queueing, are delegated under DOC-2.
+  (0019)
 
 ### DOC — How decisions and documents are handled
 
@@ -421,5 +486,5 @@ later decision that changes one of them supersedes this record or the affected I
 - The superseded records remain as rationale. Read them for why a decision was made, never for what it is.
 - Every open item lives in `docs/open-decisions.md`, so the questions that need the user are no longer scattered
   across sixteen records and eight specifications.
-- A future decision is recorded as ADR 0018 or later. It names the decision IDs it adds or changes, and it updates
+- A future decision is recorded as ADR 0020 or later. It names the decision IDs it adds or changes, and it updates
   this record's IDs only by superseding them explicitly.

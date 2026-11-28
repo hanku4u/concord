@@ -36,7 +36,7 @@ rules below apply to `NN-short-description.md` files.
   has a stable ID (`ARCH-3`, `AUTH-6`, `ADM-9`, …). Read it before drafting; a spec must not contradict it.
 - `0001` to `0015` are superseded by `0016` and kept unchanged apart from their status line, as the rationale for
   the decisions `0016` lists. Read them for why a decision was made, never for what it is.
-- An ADR records a user-approved decision and is written after approval, not before. `0017` amends `0016`. The next ADR is `0018`.
+- An ADR records a user-approved decision and is written after approval, not before. `0017` to `0019` amend `0016`. The next ADR is `0020`.
 - A new decision names the `0016` IDs it adds or changes. In the same change, `0016` is updated: an added decision
   gets a new ID; a changed one is marked superseded by the new record, with its replacement stated in full. IDs are
   never reused or renumbered. `open-decisions.md` and the affected specs are updated in the same change.
@@ -152,6 +152,7 @@ drafting starts. Status is documentation progress only; nothing here authorizes 
 | 6 | Packaging and operations | proposed — `06-packaging-deployment-and-operations.md` |
 | 7 | Frontend extensibility | proposed — `07-frontend-extensibility.md` |
 | 8 | Federation boundaries and coherence | proposed — `08-federation-boundaries-and-coherence.md` |
+| 9 | Backend agents (added 2026-11-28, ADR 0018) | proposed — `09-backend-agents.md` |
 
 Every area has a `proposed` spec. On 2026-11-28 the specs were condensed against ADR 0016; that changed no policy
 and resolved no question. A spec stays `proposed` until its open questions are answered and the documented process

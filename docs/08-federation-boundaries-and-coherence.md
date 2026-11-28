@@ -28,7 +28,7 @@ sessions, no URL credentials, SSO linking proof, handshake and revocation); ADM-
 instance-administrator authority, invariant, recovery); SRV-11 to SRV-13 (invitation secrecy); MSG-4 to MSG-10
 (deletion, ledger, restore, rendering); DM-1, DM-2 (instance-local DMs, admin access disclosed); RT-1 to RT-6
 (local event log, ordering, delivery-time authorization); AUD-1 to AUD-4 (audit); API-1 to API-3 (local contract);
-OPS-2, OPS-3 (deployment shape, forward-only migrations); EXT-1 to EXT-4 (extension boundary); DOC-2 (delegation).
+OPS-2, OPS-3 (deployment shape, forward-only migrations); EXT-1 to EXT-5 (extension boundary); DOC-2 (delegation).
 
 ## Scope
 
@@ -39,7 +39,7 @@ Out of scope: a federation protocol, wire format, transport, discovery or trust 
 management, remote-entity schema, cross-instance HTTP operations, WebSocket events, error identifiers, or generated
 types; remote membership, roles, or authorization; data migration, instance merge, multi-tenancy, or splitting an
 instance; horizontal scaling, replicas, brokers, shared caches, Dragonfly or Ceph S3 (ARCH-2); GitLab SSO (AUTH-15;
-`02` A24); runtime plugins and backend extension interfaces (EXT-4); file uploads, voice, and video (ARCH-6);
+`02` A24); runtime plugins and backend extension interfaces other than the agent interface (EXT-5; AGT-2); file uploads, voice, and video (ARCH-6);
 privacy, data-residency, and legal policy beyond the product's stated retention defaults.
 
 ## Terms
@@ -87,7 +87,7 @@ is disputed, the cited decision governs.
 - [ ] **FDN-12 The `/api/v1` contract is local.** No federation operation or cross-instance delivery exists; the
   additive rule and drift check version no federation interface (API-1, API-2).
 - [ ] **FDN-13 Extensions see opaque identifiers.** No extension adds an operation, event, role, permission, or
-  cross-instance call (EXT-2 to EXT-4; `05` P3; `07` T21).
+  cross-instance call (EXT-2 to EXT-5; `05` P3; `07` T21).
 - [ ] **FDN-14 Delivery-time authorization.** A lost access filters only that resource; unrelated streams continue
   (RT-5, RT-6, WS-9).
 - [ ] **FDN-15 Local audit and DM disclosure are never removed.** A federation layer may extend them to

@@ -66,7 +66,7 @@ out-of-scope list is under "Out of scope".
 - Architecture: ARCH-1 (repository split), ARCH-2 (one process, no broker or cache), ARCH-3 (PostgreSQL plus the
   ledger exception), ARCH-4, ARCH-5, ARCH-6 (scope), ARCH-7 (later work).
 - Packaging and contract: OPS-1 (PyPI and npm), API-1 (generated TypeScript, CI drift), API-2 (`/api/v1`
-  additive), API-3 (cursor pagination), EXT-1 to EXT-4 (build-time extensibility, frontend v1 floor, no backend
+  additive), API-3 (cursor pagination), EXT-1 to EXT-5 (build-time extensibility, frontend v1 floor, no backend
   plugin API).
 - Sessions and credentials: AUTH-2 to AUTH-8 (sessions, digest, entropy, no URL credentials, lifetime, cookie,
   CSRF), AUTH-10 to AUTH-13 (no reset, known-password change, administrator session ending, setup), AUTH-14
@@ -129,7 +129,7 @@ the additive rule is `05` S1's.
 credentials are supplied by the publisher and never committed. The mechanism is `O1d`.
 
 **P6 — Build-time extensions are included where the operator builds, not loaded later.** Trusted code is added to
-the build inputs (EXT-1, EXT-4); frontend extensions use the v1 manifest and navigation point (EXT-2). The
+the build inputs (EXT-1, EXT-5); frontend extensions use the v1 manifest and navigation point (EXT-2). The
 deployment refuses to run a frontend extension built against an incompatible interface version. Manifest format,
 the point's contract, further points, compatibility within v1, build and verification, CSP interaction, and
 distribution are area 7's.
@@ -252,7 +252,7 @@ the operator accepts an irreversible step. Policy is `O4c`.
 **P31 — Rollback is a restore (OPS-3).** It loses writes after the pre-upgrade backup and must pass MSG-8. Recording
 and serialization are `O4`'s; rollback authority and downtime are `O8`'s.
 
-**P32 — Extension schema changes join the same chain** and are subject to `P25` to `P31` (EXT-4). The interface
+**P32 — Extension schema changes join the same chain** and are subject to `P25` to `P31` (EXT-5). The interface
 version is checked at build or startup (`P6`). How extensions declare migrations is `O4f` with area 7.
 
 ### Observability
@@ -955,7 +955,7 @@ implementation's pinned dependencies.
 - **O4a** — How the applied migration version and checksums are recorded, within `P25`.
 - **O4b** — The migration serialization lock, within `P27`.
 - **O4d** — How a non-transactional migration is declared, within `P28` (partial state requires restore).
-- **O4f** — How build-time extension migrations join the chain, within `P32` and EXT-4.
+- **O4f** — How build-time extension migrations join the chain, within `P32` and EXT-5.
 - **O7a** — Log format, sink, and the redacted configuration-inspection output, within `P13`, `P33`.
 - **O7c** — Whether a metrics backend is integrated, and metric names and units, within `P36`, `P37`.
 - **O7g** — The mechanism coupling an audit record to its action (one transaction or coordinated write), within

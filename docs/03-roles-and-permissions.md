@@ -35,7 +35,7 @@ Authentication, session validity, handshake origin, and session-revocation mecha
 - DM-1, DM-2 direct messages and administrator access disclosure.
 - RT-5 per-event delivery authorization; RT-6 lost access filters one resource; RT-7 sender must see target.
 - AUD-1 to AUD-4 audited actions, fields, durability, write-with-action.
-- EXT-3, EXT-4 extensions cannot bypass authorization; no backend permissions or roles from extensions.
+- EXT-3, EXT-5 extensions cannot bypass authorization; no backend permissions or roles from extensions.
 - DOC-2 delegated engineering choices.
 
 ## Applied rules
@@ -300,7 +300,7 @@ An account already a member cannot gain a second membership (SRV-11); what that 
 | `04-messaging-and-realtime.md` | The requirement that delivered events are authorized | Event log, ordering, replay, delivery guarantees, refusal transport |
 | `05-api-surface-and-generated-types.md` | Confirmed domain error identifiers | Status codes, payloads, generated types, identifiers left unnamed here |
 | `06-packaging-deployment-and-operations.md` | Nothing directly | Configuration surface, audit storage operations, topology |
-| `07-frontend-extensibility.md` | EXT-3 | Extension points; extensions add no backend permissions or roles (EXT-4) |
+| `07-frontend-extensibility.md` | EXT-3 | Extension points; extensions add no backend permissions or roles (EXT-5) |
 | `08-federation-boundaries-and-coherence.md` | Instance-qualified authority | Cross-instance identity, trust, and authority |
 
 ## Errors
@@ -633,7 +633,7 @@ Each case is **determinable** or **blocked by** the named question.
 - Real-time delivery semantics, event log, ordering, replay, and guarantees (area 4).
 - API shapes, status codes, error payloads, and generated types (area 5).
 - Packaging, configuration keys, defaults, audit storage operations, retention, readers, and topology (area 6).
-- Frontend extension points (area 7); extensions add no backend permissions or roles (EXT-4).
+- Frontend extension points (area 7); extensions add no backend permissions or roles (EXT-5).
 - Federation protocol, discovery, identity mapping, and cross-instance authority (area 8).
 - Channel naming, ordering, first-channel visibility, and non-last rename or delete (`01-product-domain.md` Q9,
   Q10).
@@ -651,7 +651,7 @@ Only the user resolves these. The `R` prefix is local and independent of `01-pro
 `02-authentication-and-sessions.md`'s `A` numbers. Sub-IDs (R2a …) split the six groups other documents cite as
 R1–R6. This document stays `proposed` while any remains.
 
-Answered by ADR 0016 and removed: R1 whether extensions add permissions (EXT-4); R1 adding a third position
+Answered by ADR 0016 and removed: R1 whether extensions add permissions (EXT-5); R1 adding a third position
 (ADM-2); R3 whether overrides may remove a first-release floor, grant an administrator-only power to a
 non-administrator, or affect the invariant (ADM-4, ADM-9, derived floors); R4 widening private-channel
 visibility beyond the set (SRV-5), removing a server administrator from a private channel (SRV-5, SRV-7),

@@ -35,7 +35,7 @@ Three distinctions run through the whole document:
 ## Confirmed requirements
 
 Governing decisions: ARCH-1 to ARCH-4, ID-1 to ID-3, AUTH-1 to AUTH-14, WS-1 to WS-9, ADM-1 to ADM-13, SRV-1 to
-SRV-13, MSG-1 to MSG-10, DM-1, DM-2, RT-1 to RT-7, AUD-1 to AUD-4, API-1 to API-3, OPS-1 to OPS-3, EXT-1 to EXT-4,
+SRV-13, MSG-1 to MSG-10, DM-1, DM-2, RT-1 to RT-7, AUD-1 to AUD-4, API-1 to API-3, OPS-1 to OPS-3, EXT-1 to EXT-5,
 DOC-1 to DOC-3. The subsections below name the IDs each part of the contract leans on, and record what this area
 adds or leaves open.
 
@@ -206,7 +206,7 @@ administrative field, or a frontend control that offers the action. The backend 
 same server-side rule (`03`, "Current state and denial").
 
 The backend exposes no extension surface that could add an operation, route, permission, role, or event type
-(EXT-4). The frontend extension API v1 has the floor EXT-2 sets, and an extension cannot bypass the protections in
+(EXT-5). The frontend extension API v1 has the floor EXT-2 sets, and an extension cannot bypass the protections in
 EXT-3. The manifest format, the navigation point's contract, and any further points are area 7's.
 
 ## Confirmed action inventory
@@ -1136,7 +1136,7 @@ with the answer.
 - [ ] Rendering meets MSG-10, with the renderer chosen under D3. M6's items stay open.
 - [ ] Lists paginate by cursor (API-3), with the encoding chosen under D2. Message order follows RT-2, with
   serialization chosen under D6. S3's items stay open. Pagination tests assume no snapshot isolation.
-- [ ] The extension floor is stated as EXT-2. No extension adds a backend operation (EXT-4).
+- [ ] The extension floor is stated as EXT-2. No extension adds a backend operation (EXT-5).
 - [ ] The recovery-identification and peer-resolution reads stay proposed and open, not approved endpoints or
   disclosure rules.
 - [ ] S1 to S6 are recorded and classified under "Open questions", and D1 to D6 as delegated.

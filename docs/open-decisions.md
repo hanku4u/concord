@@ -2,7 +2,8 @@
 
 This file lists every open item in the specification set. Decisions already made are in
 `adr/0016-consolidated-first-release-decisions.md`. Each item carries the question ID its owning spec uses:
-`Q` = `01`, `A` = `02`, `R` = `03`, `M` = `04`, `S` = `05`, `O` = `06`, `E` = `07`, `F` = `08`. The spec holds
+`Q` = `01`, `A` = `02`, `R` = `03`, `M` = `04`, `S` = `05`, `O` = `06`, `E` = `07`, `F` = `08`,
+`AG` = `09`. The spec holds
 the detail. Where several specs ask the same question, the owning spec's ID comes first and the others are given
 as "also".
 
@@ -221,6 +222,8 @@ mechanism for ADM-9 and SRV-2 is delegated.
 - E9a — How is a broken extension disabled? E9b — Is there a performance budget? E9c — How are failures
   surfaced? E9d — What support is promised?
 
+**G21 Backend agents** — none open. ADRs 0018 and 0019 decided the feature (AGT-1 to AGT-19).
+
 ### Can wait until after the first release
 
 - A24 — Which method proves account control before GitLab SSO linking, and what happens on a username match
@@ -242,6 +245,8 @@ mechanism for ADM-9 and SRV-2 is delegated.
 - The Markdown renderer and its pinned version (MSG-10).
 - The invitation code encoding (SRV-12).
 - Safe default rate-limit thresholds, which the operator can override (AUTH-14; `02` A8a).
+- Agent run concurrency cap and timeout defaults, and in-process run queueing (AGT-19; `09`); the pinned
+  `pydantic-ai` version.
 
 ### Mechanism and naming choices (ADR 0017)
 

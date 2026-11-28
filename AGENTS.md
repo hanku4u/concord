@@ -2,7 +2,8 @@
 
 Concord is a web application for about 500 users, not necessarily all at once: private, invitation-only chat
 servers with channels, 1:1 direct messages, and real-time text chat. It is a single repository with a FastAPI
-backend (distributed on PyPI), a Vue frontend (published on npm), and PostgreSQL.
+backend (distributed on PyPI), a Vue frontend (published on npm), and PostgreSQL. Developers can plug
+PydanticAI agents into the backend, and server administrators add them to channels, where they answer when tagged.
 
 The user requires the full specification set to be completed and reviewed before any implementation code is
 written. Write specifications; wait for the user to ask for implementation after that set is complete.
@@ -11,9 +12,9 @@ written. Write specifications; wait for the user to ask for implementation after
 
 | File | Holds |
 | --- | --- |
-| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADR 0017 added AUTH-16, RT-8, AUD-5 and extended DOC-2. These are the user's requirements; do not contradict them. |
+| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADRs 0017 to 0019 amend it (0018 and 0019 add backend agents, AGT-1 to AGT-19). These are the user's requirements; do not contradict them. |
 | `docs/open-decisions.md` | Every open item: decisions that need the user, and choices delegated to the implementer. |
-| `docs/01`–`08-*.md` | The proposed specifications. They cite decision IDs instead of restating decisions. |
+| `docs/01`–`09-*.md` | The proposed specifications. They cite decision IDs instead of restating decisions. |
 | `docs/adr/0001`–`0015-*.md` | Superseded by 0016. Kept unchanged as the rationale for each decision; read them for *why*, never for *what*. |
 | `docs/README.md` | Specification and ADR conventions: filenames, numbering, frontmatter, status, review, testing, dev plans. |
 
@@ -28,7 +29,7 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 - **Open items.** Anything under "Needs the user" in `docs/open-decisions.md` is the user's to decide: ask before
   settling it in a specification. Items under "Delegated to the implementer" are the implementer's choice within
   the stated constraint (DOC-2), recorded with the implementation's pinned dependencies.
-- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0018
+- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0020
   is next). Name the ADR 0016 IDs it adds or changes, and update ADR 0016 (superseding the affected IDs
   explicitly), `docs/open-decisions.md`, and the affected specifications in the same change.
 - **No duplication.** Specifications and this file cite decision IDs; they do not copy decision text. Keep each
@@ -39,7 +40,8 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 ## Current state: planning, no code
 
 The repository contains documentation only: this file, `docs/README.md`, the decision record ADR 0016 with the
-superseded ADRs 0001–0015 kept for rationale, `docs/open-decisions.md`, and eight `proposed` specifications:
+superseded ADRs 0001–0015 kept for rationale, the amending ADRs 0017 to 0019, `docs/open-decisions.md`, and nine
+`proposed` specifications:
 
 1. `01-product-domain.md` — product and domain model
 2. `02-authentication-and-sessions.md` — registration, sign-in, sessions, setup, abuse prevention, recovery
@@ -49,6 +51,7 @@ superseded ADRs 0001–0015 kept for rationale, `docs/open-decisions.md`, and ei
 6. `06-packaging-deployment-and-operations.md` — packaging, configuration, topology, migrations, backup, restore
 7. `07-frontend-extensibility.md` — the trusted build-time frontend extension API v1
 8. `08-federation-boundaries-and-coherence.md` — constraints that keep later federation possible
+9. `09-backend-agents.md` — PydanticAI agents plugged in through a backend interface, tagged in channels
 
 On 2026-11-28 the ADRs were merged into ADR 0016 and the specifications were condensed against it. That pass
 changed no policy and resolved no open question. Every specification stays `proposed`; none is approved for
