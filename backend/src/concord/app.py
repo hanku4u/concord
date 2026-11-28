@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, Request, Response
 
-from concord.api import health
+from concord.api import health, registration, signin
 from concord.contract import API_PREFIX, CONTRACT_VERSION
 from concord import errors
 from concord.errors import error_response
@@ -90,10 +90,17 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if config is not None:
             _check_database(app, config)
+            from concord.passwords import PasswordHashing
+
+            app.state.hashing = PasswordHashing(config.settings.passwords)
         yield
         engine = getattr(app.state, "engine", None)
         if engine is not None:
             engine.dispose()
+        hashing = getattr(app.state, "hashing", None)
+        if hashing is not None:
+            hashing.close()
+            app.state.hashing = None
 
     app = FastAPI(
         title="Concord",
@@ -106,6 +113,14 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
     app.state.config = config
     app.state.unavailable = None
     app.state.ledger_mode = None
+    from concord.client_source import networks
+    from concord.clock import SystemClock
+    from concord.ratelimit import RateLimits
+
+    if config is not None:  # the schema export builds the app without a configuration
+        app.state.clock = SystemClock()
+        app.state.trusted_proxies = networks(config.settings.http.trusted_proxies)
+        app.state.rate_limits = RateLimits(config.settings.rate_limits, app.state.clock)
 
     @app.middleware("http")
     async def refuse_when_unavailable(request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -117,4 +132,6 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
 
     errors.install(app)
     app.include_router(health.router, prefix=API_PREFIX)
+    app.include_router(registration.router, prefix=API_PREFIX)
+    app.include_router(signin.router, prefix=API_PREFIX)
     return app

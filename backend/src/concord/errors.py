@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger("concord.errors")
@@ -91,6 +92,25 @@ GENERIC_MESSAGES: dict[str, str] = {
     "internal": "Something went wrong.",
     "unavailable": "The service is not ready to serve requests.",
 }
+
+
+class ErrorEnvelope(BaseModel):
+    """The S2a error body every refusal carries (`05` P5), published in the schema for each operation's refusals."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    category: str
+    message: str
+    request_id: str
+    domain_error: str | None = None
+    details: dict[str, Any] | None = None
+
+
+def error_responses(*categories: str) -> dict[int | str, dict[str, Any]]:
+    """The ``responses=`` entry for a route's refusal categories; always includes 422 so FastAPI's own validation
+    body, which the backend never returns, is not published."""
+    wanted = set(categories) | {"validation_failed"}
+    return {STATUS[c]: {"model": ErrorEnvelope, "description": c} for c in STATUS if c in wanted}
 
 
 class DomainError(Exception):

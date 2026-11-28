@@ -8,11 +8,12 @@ that identifier are delegated choices (DOC-2): the CPU count capped at 4, 10 sec
 from __future__ import annotations
 
 import os
+import secrets
 import threading
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
-from argon2 import PasswordHasher, Type
+from argon2 import PasswordHasher, Type, extract_parameters
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 from concord.config import PasswordsConfig
@@ -39,6 +40,8 @@ class PasswordHashing:
         self._slots = threading.BoundedSemaphore(size)
         self._pool = ThreadPoolExecutor(max_workers=size, thread_name_prefix="argon2")
         self._wait = wait_seconds
+        self._config = config
+        self._dummy = self._hasher.hash(secrets.token_urlsafe(24))  # no password can be known to match it
 
     def _run(self, fn, *args):  # noqa: ANN001, ANN202
         if not self._slots.acquire(timeout=self._wait):
@@ -52,9 +55,14 @@ class PasswordHashing:
         """Hash an already-validated password (``inputs.password`` normalizes it to NFC)."""
         return self._run(self._hasher.hash, unicodedata.normalize("NFC", password))
 
+    @staticmethod
+    def too_long(password: str) -> bool:
+        """After NFC (cheap, no hashing): longer than any stored password can be, so it cannot match (P45)."""
+        return len(unicodedata.normalize("NFC", password).encode("utf-8")) > MAX_VERIFY_BYTES
+
     def verify(self, stored: str, password: str) -> bool:
         normalized = unicodedata.normalize("NFC", password)
-        if len(normalized.encode("utf-8")) > MAX_VERIFY_BYTES:
+        if self.too_long(normalized):
             return False
 
         def check() -> bool:
@@ -65,8 +73,22 @@ class PasswordHashing:
 
         return self._run(check)
 
+    def dummy_verify(self, password: str) -> None:
+        """One verification against a fixed hash at the configured parameters, so a refusal that has not verified
+        against an account's hash costs the same (P8)."""
+        self.verify(self._dummy, password)
+
     def needs_rehash(self, stored: str) -> bool:
-        return self._hasher.check_needs_rehash(stored)
+        """Only a weaker hash is rehashed (A7c, P43): less memory, fewer iterations, or a shorter salt or output than
+        configured. A stronger one is kept even if the operator lowers the cost. Parallelism is not a strength
+        measure here and never triggers a rehash (delegated, DOC-2)."""
+        try:
+            p = extract_parameters(stored)
+        except InvalidHashError:
+            return True
+        return (p.type is not Type.ID or p.memory_cost < self._config.argon2_memory_kib
+                or p.time_cost < self._config.argon2_iterations or p.salt_len < SALT_BYTES
+                or p.hash_len < HASH_BYTES)
 
     def close(self) -> None:
         self._pool.shutdown(wait=True)
