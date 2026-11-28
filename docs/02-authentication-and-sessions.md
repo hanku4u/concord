@@ -842,7 +842,8 @@ writes.
 ### Delegated to the implementer (DOC-2)
 
 - **A8a — Default rate-limit thresholds.** Safe defaults for registration, sign-in, and invitation acceptance
-  within the ADR 0020 A8b windows, operator-overridable (AUTH-14).
+  within the ADR 0020 A8b windows, operator-overridable (AUTH-14). Chosen at `06` stage 2 and recorded in `06`
+  "Configuration".
 - Invitation code encoding (SRV-12), within ADR 0020 Q7b's 128 bits and Q7c's SHA-256 digest.
 
 ### Delegated by ADR 0017

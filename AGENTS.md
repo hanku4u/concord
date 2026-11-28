@@ -76,6 +76,10 @@ complete and their tests pass.
 - Generated TypeScript: `cd frontend && npm run api:generate`, checked with `npm run api:check`. Both read the
   committed schema artifact. Regenerate both whenever an HTTP operation or model changes, and commit both.
 - Frontend build: `cd frontend && npm run build` (type check, then Vite build with `dist/build-manifest.json`).
+- Configuration: one TOML file passed as `--config PATH` or `$CONCORD_CONFIG`. `uv run concord config check` validates
+  it, and `uv run concord config show` prints the values in effect with secrets redacted. `uv run concord serve`
+  validates, then serves. Secrets are only ever references (`{ file = ... }` or `{ env = ... }`). The key names are
+  listed in `docs/06-packaging-deployment-and-operations.md`, "Configuration".
 - Both packages share one release version: `backend/src/concord/_version.py` and `frontend/package.json` must
   match. The `-m build` tests check this.
 

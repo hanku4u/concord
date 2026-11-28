@@ -20,8 +20,8 @@ proposed `01` to `05` and `09`. It authorizes no implementation or deployment (D
 The operator commands named here (`concord setup`, `concord admin grant|revoke`, `concord account …`,
 `concord restore`, `concord ledger prune`) come from ADR 0020; `concord agents list` is this area's (`P57`,
 delegated, DOC-2). Taking, encrypting, storing, and expiring backups is external operator tooling, not a `concord`
-command (`P39`). No registry account, image, or configuration key is selected here; key names are delegated
-(`O2a`). The dependency manifests, lockfiles, and pins are listed under "Additional dependencies".
+command (`P39`). No registry account or image is selected here. The configuration keys, chosen at stage 2 (`O2a`), are
+recorded in "Configuration", and the dependency manifests, lockfiles, and pins in "Additional dependencies".
 
 ### How statements are classified
 
@@ -172,7 +172,7 @@ secret channel is the only source for a secret (`O2a`; `P14`).
 
 **P12 — Keys are named with their policy.** The "Configuration" table lists each property, its default, and its
 accepted range from ADR 0020. The implementation names the keys under `O2a` and records them in this table in the
-same change, checked against keys in use. No key is in use today.
+same change, checked against keys in use. Stage 2 named them; they are listed in "Configuration".
 
 **P13 — The surface is inspectable without exposing secrets.** An operator can see the values in effect and which
 defaults applied, with secrets redacted. It never prints a secret, session value, password hash, or digest.
@@ -650,46 +650,55 @@ Risks the decided mechanisms must still be shown to meet. None is a guarantee.
 
 ## Configuration
 
-Key names are delegated (`O2a`, `P12`) and recorded here in the change that names them. Defaults and ranges are
-fixed by the cited decisions.
+Key names were chosen at stage 2 (`O2a`, delegated, DOC-2) and are recorded below. Defaults and ranges are fixed by
+the cited decisions.
+
+- **Source and precedence (`O2a`, `P11`).** One TOML file, named by `concord … --config PATH` or else
+  `$CONCORD_CONFIG`, is the only source of non-secret settings. A secret is a reference,
+  `{ file = "/path" }` or `{ env = "VARIABLE" }`, never a value. An inline secret, including a password inside a
+  database URL, is `ConfigurationInvalid` (`P14`).
+- **Unknown keys and invalid values (`O2b`).** Both stop the process with `ConfigurationInvalid`. Every problem is
+  reported at once, and a report never contains an input value (`P10`, `P13`).
+- **Inspection (`P13`).** `concord config show` prints the values in effect, marks defaults, and shows each secret
+  only by its source. `concord config check` validates and exits with status 2 on any problem.
 
 | Property | Policy owner | Top-level key | Default when missing | Accepted values / status |
 | --- | --- | --- | --- | --- |
-| Approved origin | `02` A22 | not named (`O2a`) | none; handshakes refused | one `https` origin, normalized and compared exactly; invalid stops the process (ADR 0020 A22a–c) |
-| Trusted proxies | `02` A8 | not named (`O2a`) | none; startup refused outside development mode | list of IP addresses or CIDR ranges; only `X-Forwarded-For` (ADR 0020 A8c, A8d) |
-| Development mode | this area | not named (`O2a`) | off | explicit on; loopback bind only, else startup refused (ADR 0020 O3d) |
-| Registration rate limit | `02` A8 | not named (`O2a`) | safe default per client source, 1-hour window | configurable, never unlimited (AUTH-14; ADR 0020 A8b) |
-| Sign-in rate limit | `02` A8 | not named (`O2a`) | safe defaults per client source and per username, 15-minute window | as above |
-| Invitation acceptance rate limit | `01` Q7, `02` A8 | not named (`O2a`) | safe defaults per client source and per account, 15-minute window | as above |
-| Invitation issuance limit | `01` Q7 | not named (`O2a`) | 20 per account per hour | configurable (ADR 0020 Q7i) |
-| Conversation-start limit (starting a conversation or resolving a peer) | this area (configuration owner); policy ADR 0021, `01` | not named (`O2a`) | 30 per account per hour | configurable, never unlimited; over the limit is `rate_limited` (ADR 0021) |
+| Approved origin | `02` A22 | `http.origins` | none; handshakes refused | a list of explicit `https` origins (the supported deployment has one), normalized and compared exactly; invalid stops the process (ADR 0020 A22a–c) |
+| Trusted proxies | `02` A8 | `http.trusted_proxies` | none; startup refused outside development mode | list of IP addresses or CIDR ranges; only `X-Forwarded-For` (ADR 0020 A8c, A8d) |
+| Development mode | this area | `development.enabled` (bind: `http.bind_host`, `http.bind_port`) | off | explicit on; loopback bind only, else startup refused (ADR 0020 O3d) |
+| Registration rate limit | `02` A8 | `rate_limits.registration_per_source` (default 10) | safe default per client source, 1-hour window | configurable, never unlimited (AUTH-14; ADR 0020 A8b) |
+| Sign-in rate limit | `02` A8 | `rate_limits.sign_in_per_source` (20), `rate_limits.sign_in_per_username` (10) | safe defaults per client source and per username, 15-minute window | as above |
+| Invitation acceptance rate limit | `01` Q7, `02` A8 | `rate_limits.invitation_acceptance_per_source` (20), `…_per_account` (10) | safe defaults per client source and per account, 15-minute window | as above |
+| Invitation issuance limit | `01` Q7 | `rate_limits.invitation_issuance_per_account` | 20 per account per hour | configurable (ADR 0020 Q7i) |
+| Conversation-start limit (starting a conversation or resolving a peer) | this area (configuration owner); policy ADR 0021, `01` | `rate_limits.conversation_start_per_account` | 30 per account per hour | configurable, never unlimited; over the limit is `rate_limited` (ADR 0021) |
 | Session lifetime | `02` A1 | fixed | 30-day absolute, 7-day idle | AUTH-6 (not configurable) |
 | Concurrent sessions per account | `02` A6 | fixed | 10; the 11th sign-in revokes the oldest | not configurable (ADR 0020 A6a) |
-| Argon2id parameters | `02` A7 | not named (`O2a`) | 64 MiB, 3 iterations, parallelism 1 | never below 19 MiB and 2 iterations, never above 1 GiB, 10 iterations, or parallelism 4 (upper bounds delegated, DOC-2, as `02`); out of range stops startup (ADR 0020 A7c) |
-| Previous-version retention | `01` Q16 | not named (`O2a`) | 90 days | 1–3,650 days (MSG-3; ADR 0020 Q16b) |
-| Backup retention | `01` Q16 | not named (`O2a`) | 90 days | 7–365 days (MSG-5; ADR 0020 O5f, Q16c) |
+| Argon2id parameters | `02` A7 | `passwords.argon2_memory_kib`, `passwords.argon2_iterations`, `passwords.argon2_parallelism` | 64 MiB, 3 iterations, parallelism 1 | never below 19 MiB and 2 iterations, never above 1 GiB, 10 iterations, or parallelism 4 (upper bounds delegated, DOC-2, as `02`); out of range stops startup (ADR 0020 A7c) |
+| Previous-version retention | `01` Q16 | `retention.edit_history_days` | 90 days | 1–3,650 days (MSG-3; ADR 0020 Q16b) |
+| Backup retention | `01` Q16 | `retention.backup_days` | 90 days | 7–365 days (MSG-5; ADR 0020 O5f, Q16c) |
 | Backup schedule and type | this area | external operator tooling, not Concord configuration | daily `pg_dump`, custom format | or PITR meeting the same rules (ADR 0020 O5a; `P39`) |
 | Backup encryption key and location | this area | external operator tooling; Concord holds no backup key | none; required | operator-managed key; off the database host (ADR 0020 O5b; `P40`) |
-| Deletion ledger location | this area | not named (`O2a`) | none; startup refused | separate volume or host, or write-once object storage (ADR 0020 M4b; `P53`) |
-| Deletion ledger variant | this area | not named (`O2a`) | none; startup refused | `file` or `object` (`P53`; delegated, DOC-2) |
+| Deletion ledger location | this area | `ledger.path` | none; startup refused | separate volume or host, or write-once object storage (ADR 0020 M4b; `P53`) |
+| Deletion ledger variant | this area | `ledger.variant` | none; startup refused | `file` or `object` (`P53`; delegated, DOC-2) |
 | CSRF secret | `02` A1 | secret channel | none; required | HMAC-SHA256 key; rotation invalidates every token (ADR 0021 A1d) |
 | Ledger retention | this area | derived | backup retention plus 7 days | not separately configurable (ADR 0020 M4b) |
-| Event-log retention | `04` M3 | not named (`O2a`) | 7 days | at least 1 day (ADR 0020 M3a) |
-| Per-connection queue bound | `04` M2 | not named (`O2a`) | delegated | overflow closes with "resync required" (ADR 0020 M2c) |
+| Event-log retention | `04` M3 | `retention.event_log_days` | 7 days | at least 1 day (ADR 0020 M3a) |
+| Per-connection queue bound | `04` M2 | `websocket.queue_bound` (default 1000) | delegated | overflow closes with "resync required" (ADR 0020 M2c) |
 | WebSocket session revalidation interval | `02` A23 | fixed | at least every 30 seconds | WS-8; ADR 0020 A23a |
-| Ordinary log retention | this area | not named (`O2a`) | 30 days | configurable (ADR 0020 O7d) |
-| Audit retention | `02` A18 | not named (`O2a`) | 1 year | at least 90 days (ADR 0020 A18c); storage PostgreSQL (AUD-5) |
-| Database connection and pool | this area | not named (`O2a`) | none; required | runtime and migration roles (ADR 0020 O9c) |
+| Ordinary log retention | this area | `retention.log_days` | 30 days | configurable (ADR 0020 O7d) |
+| Audit retention | `02` A18 | `retention.audit_days` | 1 year | at least 90 days (ADR 0020 A18c); storage PostgreSQL (AUD-5) |
+| Database connection and pool | this area | `database.url`, `database.password`, `database.migration_url`, `database.migration_password`, `database.pool_size` | none; required | runtime and migration roles (ADR 0020 O9c) |
 | Secrets (database passwords, provider and agent credentials, keys) | this area | file path or variable name | none; required where used | mounted file or environment variable only (ADR 0020 O2c) |
-| Instance display name | `01` Q1 | not named (`O2a`) | the instance identity | ADR 0020 Q1b |
-| Model providers | `09` | not named (`O2a`) | none; an agent naming one refuses startup | kind, model, inside or external mark (required); credentials from the secret channel (AGT-6, AGT-13) |
-| Agent service-tool destinations | `09` | not named (`O2a`) | none; a tool naming one refuses startup | endpoint, inside or external mark (required, no default); tools call only these (AGT-20) |
-| Agent context size N | `09` | not named (`O2a`) | 20 | integer from 0 upwards; an agent may ask for fewer (AGT-11) |
-| Agent run-record retention | `09` | not named (`O2a`) | 90 days | positive duration (AGT-17) |
-| Agent run concurrency cap | `09` | not named (`O2a`) | 4 | positive integer (AGT-19; delegated, DOC-2) |
-| Agent per-run timeout | `09` | not named (`O2a`) | 120 seconds | positive duration (AGT-19; delegated, DOC-2) |
-| Agent per-service-call timeout | `09` | not named (`O2a`) | 30 seconds | positive duration, at most the per-run timeout (`09` P9; delegated, DOC-2) |
-| List page size and cap | `05` S3 | not named (`O2a`) | S3's | — |
+| Instance display name | `01` Q1 | `instance.display_name` | the instance identity | ADR 0020 Q1b |
+| Model providers | `09` | `agents.providers.<name>` (`kind`, `model`, `location`, `credential`) | none; an agent naming one refuses startup | kind, model, inside or external mark (required); credentials from the secret channel (AGT-6, AGT-13) |
+| Agent service-tool destinations | `09` | `agents.destinations.<name>` (`endpoint`, `location`, `credential`) | none; a tool naming one refuses startup | endpoint, inside or external mark (required, no default); tools call only these (AGT-20) |
+| Agent context size N | `09` | `agents.context_size` | 20 | integer from 0 upwards; an agent may ask for fewer (AGT-11) |
+| Agent run-record retention | `09` | `agents.run_record_retention_days` | 90 days | positive duration (AGT-17) |
+| Agent run concurrency cap | `09` | `agents.concurrency` | 4 | positive integer (AGT-19; delegated, DOC-2) |
+| Agent per-run timeout | `09` | `agents.run_timeout_seconds` | 120 seconds | positive duration (AGT-19; delegated, DOC-2) |
+| Agent per-service-call timeout | `09` | `agents.service_call_timeout_seconds` | 30 seconds | positive duration, at most the per-run timeout (`09` P9; delegated, DOC-2) |
+| List page size and cap | `05` S3 | `lists.page_size` (default 50), `lists.page_size_max` (default 200) | S3's | — |
 
 Two requirements follow:
 
@@ -732,7 +741,7 @@ one.
 ## Additional dependencies
 
 The dependency manifests are `backend/pyproject.toml` with `backend/uv.lock`, and `frontend/package.json` with
-`frontend/package-lock.json`. The lockfiles pin every transitive version. Stage 1 added these (versions as resolved):
+`frontend/package-lock.json`. The lockfiles pin every transitive version. Stages 1 and 2 added these (versions as resolved):
 
 | Package | Version | Purpose |
 | --- | --- | --- |
@@ -745,6 +754,9 @@ The dependency manifests are `backend/pyproject.toml` with `backend/uv.lock`, an
 | `@vue/tsconfig`, `@types/node` | 0.9.1, 26.6.11 | Shared TypeScript configuration and Node types for build scripts (dev) |
 | `typescript` | 5.9.3 | Pinned to 5.x because `openapi-typescript` 7.13 requires TypeScript 5 (dev) |
 | `openapi-typescript` | 7.13.0, exact pin | The `D1` generator (dev) |
+| `pydantic` | 2.14.4 | Configuration validation (stage 2; also FastAPI's model layer) |
+| `uvicorn` | 0.55.0 | ASGI server for `concord serve` (stage 2), run with forwarded-header rewriting off |
+| `idna` | 3.20 | UTS 46 (IDNA 2008) origin host mapping, matching browsers rather than Python's IDNA 2003 codec (stage 2) |
 
 This document also names PostgreSQL's `pg_dump` (custom format) as the minimum backup tool and nginx only as a
 shipped sample configuration (ADR 0020 O5a, O3a). `D2`, the migration tool, is recorded with stage 3.
@@ -1128,9 +1140,10 @@ None of this document's questions is deferred. ADR 0020's deferred items (A24, S
 Delegated under DOC-2 (ADR 0017). Each choice must meet the constraint stated with it and is recorded with the
 implementation's pinned dependencies.
 
-- **O2a** — Configuration file format, top-level key names, and source precedence, within `P8`, `P11`, `P13`.
-- **O2b** — Whether an unknown key or invalid non-origin value stops the process or refuses only the affected
-  feature, within `P8`–`P10` (reported and fail-closed either way).
+- **O2a** — closed at stage 2: one TOML file (`--config` or `$CONCORD_CONFIG`) as the only non-secret source,
+  secrets as file or environment references, and the key names in "Configuration".
+- **O2b** — closed at stage 2: an unknown key or invalid value stops the process with `ConfigurationInvalid`, and
+  every problem is reported at once.
 - **O2d** — Operational error identifier names in "Errors".
 - **O3c** — Proxy WebSocket idle-timeout and keepalive values, within `P21` and area 4's keepalive decision.
 - **O4a** — How the applied migration version and checksums are recorded, within `P25`.
@@ -1160,7 +1173,10 @@ Stages are sequential; each states its tests.
    inline-secret refusal, precedence and unknown-key rules, redacted inspection, origin normalization and process stop,
    the trusted-proxy list and startup refusal, development mode, rate-limit defaults, fixed values, agent
    configuration rows, and required values; keys recorded in "Configuration". Tests T4 to T6, T9, T33, T45, T52
-   (configuration part).
+   (configuration part). **Completed 2026-11-28.** File and environment secret sources and the rejection of fixed values as unknown keys
+   are tested. T4 checks the origin policy the handshake will consult; the handshake itself is `02` stage 6. T33's
+   counting by trusted-proxy source is `02` stage 2; here only its defaults are checked. T52's `concord agents list`
+   is stage 5, and its refusal of an unconfigured endpoint is `09`'s.
 3. **Database roles and migration chain.** Runtime and migration roles, restart-based rotation, the ordered chain,
    recorded version, serialization, failure behaviour, the mismatch refusal, the expand-and-contract check, and the
    separate migration step; tool and mode recorded (`D2`). Tests T11 to T14, T25, T26, T53.

@@ -981,7 +981,7 @@ This document names no configuration key; keys are area 6's. The values the cont
 | The `/api/v1` prefix and the additive rule | Fixed | API-2 |
 | Version retirement | Deferred until a `v2` exists | ADR 0020 S1a |
 | Frontend/backend skew | Banner only, nothing refused | ADR 0020 O8d |
-| Page-size default and cap | Bounded, never unlimited; delegated | S3a |
+| Page-size default and cap | Bounded, never unlimited; chosen at `06` stage 2 as 50 and 200 (`lists.page_size`, `lists.page_size_max`, at most 500) | S3a |
 | Session lifetimes and cookie attributes | Fixed and not configurable; cookie expires at the 30-day absolute deadline | AUTH-6, AUTH-7, AUTH-16; ADR 0020 A1b |
 | Concurrent sessions per account | 10; the 11th sign-in revokes the oldest | ADR 0020 A6a |
 | CSRF token | `HMAC-SHA256(server CSRF secret, session id)`, stored nowhere, same on every read of a session, header on every state-changing request, new with every new session (sign-in, password change); the secret comes from the secret channel | ADR 0021 A1d; ADR 0020 O2c |
