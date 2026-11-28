@@ -437,10 +437,11 @@ account is locked until `concord account reset-password` (ADR 0020 M4i).
   holds that sequence, a commit marker is appended; if not, a cancellation. Reconciliation runs only when the
   database's anchor is the pending entry or the committed entry immediately before it, and no restore-in-progress
   flag is set; otherwise the backend enters restore-required mode and `concord restore` resolves it (`P55`). The one
-  exception is an interrupted setup: with no anchor in the database and a pending genesis entry as the ledger's only
-  entry, the backend does not reconcile, refuses with `SetupRequired`, and the next `concord setup` appends the
-  genesis cancellation and starts again (ADR 0021). A cancellation or
-  marker naming any other entry is not accepted: verification ignores it, applies the entry, and reports it.
+  exception is an interrupted setup: with no anchor in the database and no committed entry in the ledger (only
+  genesis entries, each pending or cancelled, after a setup was interrupted once or more), the backend does not
+  reconcile, refuses with `SetupRequired`, and the next `concord setup` appends the genesis cancellation and starts
+  again (ADR 0021). A cancellation or marker naming any other entry is not accepted: verification ignores it,
+  applies the entry, and reports it.
 - **Reapply:** each committed entry after the anchored sequence is applied to the restored data in sequence order:
   - message deletion removes content and versions and leaves the tombstone with the recorded deleter kind (MSG-4;
     `04` P11a);
@@ -491,10 +492,10 @@ flags and compares the tail with the database's anchor. It enters restore-requir
 committed entry after the anchor, the anchor does not appear in the ledger, the database has an anchor and the
 ledger is empty, a pending entry cannot be reconciled under `P53`, or either flag is set; a failed restore also
 leaves it in this mode (`P43`). In that mode every user HTTP request and WebSocket upgrade gets `503` with
-`RestoreRequired`, readiness is false, and only a successful `concord restore` clears it. A manual `pg_restore` or any
-other replacement of the database is therefore gated. A database before setup with an empty ledger is not in this
-mode, and neither is an interrupted setup (no anchor, a pending genesis entry as the only entry); `SetupRequired`
-applies to both (AUTH-13; ADR 0021).
+`RestoreRequired`, readiness is false, and only a successful `concord restore` clears it. A manual `pg_restore` or
+any other replacement of the database is therefore gated. A database before setup with an empty ledger is not in
+this mode, and neither is an interrupted setup (no anchor, no committed entry: only pending or cancelled genesis
+entries); `SetupRequired` applies to both (AUTH-13; ADR 0021).
 
 `RestoreInProgress` and `RestoreRequired` stay distinct: `RestoreInProgress` answers user traffic only while a
 `concord restore` run is executing (restore mode, `P43`); `RestoreRequired` answers it whenever the deployment needs a
@@ -723,7 +724,7 @@ restore mode and restore-required mode answer user traffic with `503` (ADR 0020 
 | `SchemaVersionMismatch` | The schema is older or newer than the package expects, was never migrated, has a shipped migration edited after shipping, or lacks a migration record (re-run `concord migrate up`) | serving refused with `503`, readiness false (`P29`; ADR 0020 O4e) |
 | `DatabaseUnavailable` | The database cannot be reached when the backend starts | startup refused, so a supervisor restarts it (stage 3) |
 | `MigrationIncomplete` | A migration run stopped before the chain's head; names the failed migration and the recorded version | `concord migrate up` exits 1 (`P28`) |
-| `SetupRequired` | An operation is attempted before deployment setup completed, including after an interrupted setup (no anchor, a pending genesis entry as the ledger's only entry), which the backend does not reconcile and the next `concord setup` cancels | AUTH-13; not restore-required mode (`P53`, `P55`; ADR 0021); transport is area 5's |
+| `SetupRequired` | An operation is attempted before deployment setup completed, including after an interrupted setup (no anchor, no committed entry: only pending or cancelled genesis entries), which the backend does not reconcile and the next `concord setup` cancels | AUTH-13; not restore-required mode (`P53`, `P55`; ADR 0021); transport is area 5's |
 | `SetupAlreadyCompleted` | `concord setup` runs after setup completed | refused (ADR 0020 A10c) |
 | `InstanceIdentityInvalid` | `concord setup --instance-identity` is not a valid lowercase DNS name | refused, no change (ADR 0020 Q1a; name shared with `01`) |
 | `AccountNotFound` | A `concord admin` or `concord account` command names no existing username | refused, no change |
@@ -1023,13 +1024,14 @@ Every case below is *determinable*.
     carries `Strict-Transport-Security: max-age=31536000` and `X-Content-Type-Options: nosniff`, the built frontend
     contains no `data:` font, and the sample configuration enables no body logging (ADR 0020 O3e; ADR 0021; `P22`).
 47. **T47 — Restore-required mode is entered at every start.** In an isolated PostgreSQL: given a database replaced
-    by a manual `pg_restore` of a backup older than the ledger's committed head, then on start every HTTP request and
-    WebSocket upgrade gets `503` with `RestoreRequired`, readiness is false, and no reconciliation cancels any entry;
-    the same holds when either restore-in-progress flag is set, when the database's anchor is absent from the ledger,
-    and when the database has an anchor and the ledger is empty; given a database before setup and an empty ledger, or
-    no anchor and a ledger whose only entry is a pending genesis entry, it starts, appends nothing, and refuses
-    registration with `SetupRequired`; given no ledger location, it refuses to start with
-    `DeletionLedgerUnavailable`; after `concord restore` succeeds, the next start serves (ADR 0021; `P55`).
+    by a manual `pg_restore` of a backup older than the ledger's committed head, then on start every HTTP request
+    and WebSocket upgrade gets `503` with `RestoreRequired`, readiness is false, and no reconciliation cancels any
+    entry; the same holds when either restore-in-progress flag is set, when the database's anchor is absent from the
+    ledger, and when the database has an anchor and the ledger is empty; given a database before setup and an empty
+    ledger, or no anchor and a ledger with no committed entry (a pending genesis entry, earlier cancelled genesis
+    entries, or both), it starts, appends nothing, and refuses registration with `SetupRequired`; given no ledger
+    location, it refuses to start with `DeletionLedgerUnavailable`; after `concord restore` succeeds, the next start
+    serves (ADR 0021; `P55`).
 48. **T48 — The backend and the CLI serialize ledger writes.** Given the backend deleting messages and
     `concord account reset-password` running concurrently against one ledger, when both append, then sequences are
     contiguous, the chain verifies, each writer re-read the tail after taking the lock, and each database anchor names
@@ -1200,13 +1202,35 @@ Stages are sequential; each states its tests.
 4. **Deletion ledger writer.** Segments, file and object adapters, the ADR 0021 write order with commit markers and
    cancellation, the shared writer lock and tail re-read, startup reconciliation, per-transaction anchoring, the
    ledger location startup check, restore-required mode at every start, and prune. Tests T15, T27, T44, T47, T48.
+   **Completed 2026-11-28.** Delegated choices (DOC-2): a segment is `YYYY-MM-DD.jsonl`, one canonical JSON object
+   per line, and the chain hashes each line's bytes; the writer lock is `.writer.lock` and the file flag is
+   `restore-in-progress`, both in the ledger directory, and the lock is taken on a read-only descriptor so the
+   ledger operator account can share a lock file the backend created; the database's anchor and its
+   restore-in-progress flag are single-row tables, the anchor writable by the runtime role and the flag only by the
+   migration credential. The object adapter is built and tested against a test client, but no object-store client
+   binding ships yet, so `ledger.variant = "object"` is refused with `ConfigurationInvalid` until stage 6 adds one
+   (M4b unchanged). Still to come:
+   - stage 8: T15's restore of a retained backup, T44's reporting of an ignored marker, and T47's clearing after
+     `concord restore`;
+   - `04`'s message deletion: T44's refused deletion writing no entry and the message remaining after a failed
+     append, and T47's WebSocket upgrade refusal; `02` stage 3: T47's `SetupRequired` registration refusal; `02`'s
+     password change: T44's password change killed after commit (here the writer and reconciliation are tested on
+     the anchor alone);
+   - stage 5: T48's `reset-password` as the CLI writer, simulated here by a second writer;
+   - stage 9: T27's check that the database credentials grant no access to the ledger, a property of the
+     deployment's OS accounts and storage;
+   - the backend's process exit after an unreachable database follows a lost commit joins the ledgered endpoints;
+     here the writer refuses every further write.
 5. **Operator commands.** The `concord` CLI with `setup` (genesis anchor), `admin grant|revoke`,
    `account reset-password|deactivate|reactivate`, and `agents list`, each ledgered through stage 4's writer where
    MSG-12 or MSG-13 applies. Tests T10, T32, T42, T51, T52.
 6. **Deployment topology and proxy contract.** The published contract and nginx sample, single public origin, no
    backend TLS, CSP, HSTS and `nosniff`, no body logging, upgrade and `Origin` pass-through, `X-Forwarded-For`
    handling, idle-timeout rule, fragment-only invitation links in access logs, prompt closure of revoked and expired
-   sessions' connections, and the ledgered password change. Tests T7, T8, T29, T30, T34, T37, T38, T46.
+   sessions' connections, the ledgered password change, and the object-store ledger client: an S3-compatible
+   binding for stage 4's object adapter that writes with compliance-mode Object Lock retention (`P53`), its pinned
+   dependency recorded under "Additional dependencies", after which `ledger.variant = "object"` is accepted. Tests
+   T7, T8, T27 (object variant), T29, T30, T34, T37, T38, T46.
 7. **Observability.** Structured correlated logs and their retention, `concord audit prune` for audit retention, the
    operational event set, status-only liveness and readiness, delivery-lag and queue signals, the no-content metric
    rule, and audit records with the A18e fields and retention. Tests T20, T21, T43.
@@ -1215,7 +1239,9 @@ Stages are sequential; each states its tests.
    `--verify-only`, and rollback-as-restore. Tests T16 to T19, T28, T31, T35, T36, T39 to T41, T49, T50.
 9. **Capacity, upgrades, and acceptance.** Measurements against O8a and O5d, the joint frontend-and-backend upgrade
    with a verified backup, the version-mismatch banner, WebSocket draining and overflow closure, and the full
-   acceptance pass. Tests T22 to T24 and the acceptance criteria.
+   acceptance pass, including the ledger's OS-account separation (the database credentials and the backend's account
+   cannot truncate, rewrite, or delete the ledger). Tests T22 to T24, T27 (OS accounts and credentials), and the
+   acceptance criteria.
 
 Only the user's separate request starts implementation, and this document becomes `active` only when its stages are
 complete and its tests pass.

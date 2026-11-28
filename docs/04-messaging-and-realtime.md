@@ -533,12 +533,12 @@ Each step names the decision it depends on.
 1. The process stops with committed events in PostgreSQL; the in-memory dispatcher position is lost. On start,
    before serving traffic, the backend compares the ledger's committed tail with the database's anchor and checks
    the restore-in-progress flag (in the database and beside the ledger). If the ledger is ahead or the flag is set,
-   it enters restore-required mode: `503` with `RestoreRequired` to all user traffic and not-ready until
-   `concord restore` completes (ADR 0021; the full list of conditions is `06` P55). Otherwise it resolves the pending
-   entry, if any (at most one: the trailing entry with neither a commit marker nor a cancellation), by its sequence
-   (P15a). A database with no anchor whose ledger holds only a pending genesis entry is an interrupted setup, not a
-   restore case: the backend refuses with `SetupRequired` and the next `concord setup` cancels the entry (ADR 0021;
-   `06` P55).
+   it enters restore-required mode: `503` with `RestoreRequired` to all user traffic and not-ready until `concord
+   restore` completes (ADR 0021; the full list of conditions is `06` P55). Otherwise it resolves the pending entry,
+   if any (at most one: the trailing entry with neither a commit marker nor a cancellation), by its sequence (P15a).
+   A database with no anchor whose ledger holds no committed entry (only pending or cancelled genesis entries) is an
+   interrupted setup, not a restore case: the backend refuses with `SetupRequired` and the next `concord setup`
+   cancels any pending genesis entry (ADR 0021; `06` P55).
 2. On restart the dispatcher reads the committed log again (RT-1). It does not replay the whole log to every
    client; clients reconnect and use F5.
 3. Connected clients reconnect and re-authenticate. Their client-held cursors stay valid within retention; the

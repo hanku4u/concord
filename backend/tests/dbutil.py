@@ -16,6 +16,7 @@ def write_config(tmp_path: Path, server: postgres.PostgresServer, dbname: str) -
     for role in (postgres.RUNTIME, postgres.MIGRATOR):
         files[role] = tmp_path / f"{role}.pw"
         files[role].write_text(server.passwords[role] + "\n")
+    (tmp_path / "ledger").mkdir(exist_ok=True)
     csrf = tmp_path / "csrf"
     csrf.write_text("x" * 64)
     path = tmp_path / "concord.toml"

@@ -300,3 +300,16 @@ def test_unreadable_configuration_is_reported_not_raised(tmp_path: Path) -> None
 def test_development_loopback_name_is_case_insensitive(tmp_path: Path) -> None:
     path = write_config(tmp_path, "[development]\nenabled = true", extra_http='bind_host = "LOCALHOST"', proxies="[]")
     assert load(path).settings.development.enabled
+
+
+@pytest.mark.parametrize("days", [6, 366])
+def test_t15_backup_retention_outside_bounds_is_rejected(tmp_path: Path, days: int) -> None:
+    code, found = problems(write_config(tmp_path, f"\n[retention]\nbackup_days = {days}\n"))
+    assert code == "ConfigurationInvalid" and any("backup_days" in p for p in found)
+
+
+def test_object_ledger_variant_is_refused_until_it_has_a_binding(tmp_path: Path) -> None:
+    path = write_config(tmp_path)
+    path.write_text(path.read_text().replace('variant = "file"', 'variant = "object"'))
+    code, found = problems(path)
+    assert code == "ConfigurationInvalid" and any("ledger.variant" in p for p in found)

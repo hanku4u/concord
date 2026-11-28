@@ -122,6 +122,54 @@ def serve(config_path: Path | None) -> None:
 
 
 @main.group()
+def ledger() -> None:
+    """Operate the deletion ledger."""
+
+
+@ledger.command("prune")
+@config_option
+def ledger_prune(config_path: Path | None) -> None:
+    """Remove whole segments older than the ledger retention, keeping every anchor a retained backup could carry."""
+    from datetime import timedelta
+
+    from sqlalchemy import text as sql
+
+    import sqlalchemy.exc
+
+    from concord.clock import SystemClock
+    from concord.db.engine import make_engine
+    from concord.errors import DomainError
+    from concord.ledger import make_writer
+    from concord.ledger.prune import prune
+    from concord.ledger.storage import LedgerCorrupt
+
+    loaded = _load_or_exit(config_path)
+    clock = SystemClock()
+    writer = make_writer(loaded.settings.ledger, clock)
+    engine = make_engine(loaded.settings.database, "runtime")
+
+    def read_anchor() -> int | None:
+        with engine.connect() as connection:
+            return connection.execute(sql("SELECT sequence FROM ledger_anchor WHERE id = 1")).scalar_one()
+
+    cutoff = clock.now() - timedelta(days=loaded.settings.retention.ledger_days)
+    try:
+        removed = prune(writer, cutoff, read_anchor)
+    except DomainError as exc:
+        click.echo(f"{exc.domain_error}: the ledger lock or location is unavailable", err=True)
+        sys.exit(1)
+    except LedgerCorrupt:
+        click.echo("DeletionLedgerUnavailable: a ledger entry cannot be decoded; nothing was removed", err=True)
+        sys.exit(1)
+    except sqlalchemy.exc.SQLAlchemyError:
+        click.echo("DatabaseUnavailable: cannot read the database's ledger anchor", err=True)
+        sys.exit(1)
+    finally:
+        engine.dispose()
+    click.echo(f"removed {len(removed)} segment(s)" + (": " + ", ".join(removed) if removed else ""))
+
+
+@main.group()
 def migrate() -> None:
     """Apply and inspect the forward-only migration chain (an explicit operator step; `06` P26)."""
 

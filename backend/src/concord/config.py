@@ -319,6 +319,9 @@ def _startup_checks(settings: Settings, path: Path, explicit: frozenset[str]) ->
             problems.append(f"{name}: secret file not found: {ref.file}")
         if ref.env is not None and ref.env not in os.environ:
             problems.append(f"{name}: secret environment variable is not set: {ref.env}")
+    if settings.ledger.variant == "object":
+        problems.append(
+            "ledger.variant: the object-storage ledger has no client binding yet (`06` stage 6); use `file`")
     if problems:
         raise ConfigurationError("ConfigurationInvalid", problems)
 

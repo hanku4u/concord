@@ -32,6 +32,8 @@ LOCK_KEY = 0x636F6E636F7264  # "concord"
 LOG_TABLE = "concord_migration_log"
 VERSION_TABLE = "alembic_version"
 APPEND_ONLY_TABLES = frozenset({"audit_records"})
+UPDATE_ONLY_TABLES = frozenset({"ledger_anchor"})
+READ_ONLY_TABLES = frozenset({"deployment_state"})
 
 
 class MigrationIncomplete(Exception):
@@ -113,6 +115,12 @@ def _grant_runtime(connection: Connection, runtime_role: str) -> None:
     for table in APPEND_ONLY_TABLES & existing:
         # The application only appends audit records; retention pruning runs under the migration credential.
         connection.execute(text(f"REVOKE UPDATE, DELETE, TRUNCATE ON {table} FROM {role}"))
+    for table in UPDATE_ONLY_TABLES & existing:
+        # Single-row state the serving process updates but never creates or removes.
+        connection.execute(text(f"REVOKE INSERT, DELETE, TRUNCATE ON {table} FROM {role}"))
+    for table in READ_ONLY_TABLES & existing:
+        # Only operator commands (migration credential) change these, e.g. the restore-in-progress flag.
+        connection.execute(text(f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON {table} FROM {role}"))
 
 
 def migrate(connection: Connection, runtime_role: str) -> str:

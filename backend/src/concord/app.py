@@ -26,6 +26,10 @@ class DatabaseUnavailable(RuntimeError):
     """The database cannot be reached at startup; the process refuses to start (`06` "Errors")."""
 
 
+class DeletionLedgerUnavailable(RuntimeError):
+    """The ledger location is missing or unreadable at startup; the process refuses to start (`06` P53)."""
+
+
 def _check_database(app: FastAPI, config: LoadedConfig) -> None:
     """Refuse to serve an older, newer, or modified schema (ADR 0020 O4e; `06` P29), and record the serving role."""
     from sqlalchemy import text
@@ -48,6 +52,30 @@ def _check_database(app: FastAPI, config: LoadedConfig) -> None:
         log.error("schema version mismatch: %s (recorded %s, expected %s)", status.status, status.recorded,
                   status.expected)
         app.state.unavailable = "SchemaVersionMismatch"
+        return
+    _check_ledger(app, config)
+
+
+def _check_ledger(app: FastAPI, config: LoadedConfig) -> None:
+    """Restore-required mode is enforced at every start (ADR 0021; `06` P55)."""
+    from concord.clock import SystemClock
+    from concord.ledger import make_writer
+    from concord.ledger.startup import Mode, check
+    from concord.ledger.storage import LedgerStorageError
+
+    writer = make_writer(config.settings.ledger, SystemClock())
+    app.state.ledger_writer = writer
+    try:
+        with app.state.engine.connect() as connection:
+            result = check(writer, connection, config.settings.ledger.path)
+    except (LedgerStorageError, errors.DomainError):
+        log.error("DeletionLedgerUnavailable: the ledger location is missing, unreadable, or locked")
+        app.state.engine.dispose()
+        raise DeletionLedgerUnavailable("the deletion ledger is unavailable at startup") from None
+    app.state.ledger_mode = result.mode
+    if result.mode == Mode.RESTORE_REQUIRED:
+        log.error("RestoreRequired: %s", result.reason)
+        app.state.unavailable = "RestoreRequired"
 
 
 def create_app(config: LoadedConfig | None = None) -> FastAPI:
@@ -77,6 +105,7 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
     )
     app.state.config = config
     app.state.unavailable = None
+    app.state.ledger_mode = None
 
     @app.middleware("http")
     async def refuse_when_unavailable(request: Request, call_next: Callable[[Request], Awaitable[Response]]
