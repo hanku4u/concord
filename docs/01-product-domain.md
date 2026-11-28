@@ -114,11 +114,11 @@ messages where it has access, and take part in 1:1 direct messages.
 
 ### Instance-aware identity
 
-Every reference to an account, server, channel, message, or direct-message conversation is qualified by the
-instance that owns it (ID-1). In the first release every such entity is local, so a local identifier is unique
-only within its instance: identifier 7 on instance A and identifier 7 on instance B denote different entities.
-The representation is delegated (Q4a, part 3); remote identities are deferred (Q4b). No federation protocol or
-remote-identity handling is defined here.
+Every reference to an account, server, channel, message, or direct-message conversation is qualified by the instance
+that owns it (ID-1). In the first release every such entity is local, so a local identifier is unique only within
+its instance: identifier 7 on instance A and identifier 7 on instance B denote different entities. The
+representation is 22 base64url characters over 128 random bits (Q4a, chosen at `03` stage 1); remote identities are
+deferred (Q4b). No federation protocol or remote-identity handling is defined here.
 
 ### Server
 
@@ -487,8 +487,8 @@ Q15d is answered by ADR 0021: the conversation becomes read-only.
 Delegated under DOC-2 (ADR 0017). Each choice must meet the constraint stated with it and is recorded with the
 implementation's pinned dependencies.
 
-- **Q4a — Identifier representation.** The form of instance-qualified local identifiers (composite key,
-  instance-qualified opaque identifier, or another form), provided it meets ID-1.
+- **Q4a — closed at `03` stage 1:** an identifier is 22 base64url characters over 128 random bits
+  (`concord.ids`), never sequential, with the instance implied by the deployment and recorded separately (ID-1).
 - **Q7k — Rate-limit configuration keys.** Key names and accepted-value validation for invitation acceptance and
   issuance, following area 2 A8's pattern.
 - **Q7l — Rate-limited acceptance identifier.** The error identifier for a rate-limited acceptance, within area 5's

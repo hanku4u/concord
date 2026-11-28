@@ -416,7 +416,7 @@ versions; operators rebuild rather than copy old bundles forward.
 | Privacy and deletion | Sees what the user sees; extension storage namespace cleared at every session end; deletion cannot reach extension copies (P35, P49) | ADR 0020 E7a, E7b; prefix delegated |
 | Roles and permissions | No client-side permission or role contribution; no capability declarations (P25, P26) | ADR 0020 R1a, R1d, R3a, E2c |
 | Packaging and operations | Build input; build manifest recorded; no secrets in build (P6 to P13) | ADR 0020 E1a, O1a, O2c |
-| Federation | Identifiers are opaque; no local-instance assumption, discovery, or cross-instance calls (`05` P3; `08` FDN-13; T21) | E8b deferred; Q4a delegated |
+| Federation | Identifiers are opaque; no local-instance assumption, discovery, or cross-instance calls (`05` P3; `08` FDN-13; T21) | E8b deferred; Q4a chosen at `03` stage 1 |
 
 ## Risks and requirements
 
@@ -568,7 +568,7 @@ fixed by the stage that chooses them.
     exports no function that parses, constructs, or derives an instance from one. A fixture takes a server
     identifier from the contribution context and a message identifier from a list response and passes both back
     through the host request service; the stub backend receives byte-identical values. *Determinable for the host
-    API's shape* (`05` P3; `08` FDN-13); wire format is the delegated `01` Q4a choice.
+    API's shape* (`05` P3; `08` FDN-13); wire format is `01` Q4a's (chosen at `03` stage 1).
 22. **T22 — Removal is by rebuild.** Remove an extension from the build list and redeploy: no code, provenance
     entry, or "About" listing remains; no runtime disable path exists. *Determinable* (P14; ADR 0020 E9a).
 23. **T23 — Disallowed schemes stay inert and images do not load.** A message with a `javascript:` link, an

@@ -66,10 +66,10 @@ is disputed, the cited decision governs.
 
 - **FDN-1 Instance boundary.** One instance holds its own data; v1 exchanges no data between instances
   (ARCH-5, ARCH-7).
-- **FDN-2 Instance-aware identity.** Every account and referenced entity stays identified with its owning
-  instance (ID-1). The instance identity is an operator-set lowercase DNS name that never changes and is never
-  derived from a request (ADR 0020 Q1a); the local identifier form is delegated (`01` Q4a) and remote identities are
-  deferred (Q4b).
+- **FDN-2 Instance-aware identity.** Every account and referenced entity stays identified with its owning instance
+  (ID-1). The instance identity is an operator-set lowercase DNS name that never changes and is never derived from a
+  request (ADR 0020 Q1a); the local identifier form is 22 base64url characters over 128 random bits (`01` Q4a,
+  chosen at `03` stage 1) and remote identities are deferred (Q4b).
 - **FDN-3 Username scope.** Usernames are unique per instance, case-insensitive, immutable in v1, and never
   reused (ADR 0020 Q2a, Q2c, Q15c); display names are not unique (ID-2).
 - **FDN-4 Instance-bound sessions.** A session from one instance authenticates nothing on another; handshake,

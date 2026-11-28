@@ -31,6 +31,7 @@ from sqlalchemy import Connection, text
 LOCK_KEY = 0x636F6E636F7264  # "concord"
 LOG_TABLE = "concord_migration_log"
 VERSION_TABLE = "alembic_version"
+APPEND_ONLY_TABLES = frozenset({"audit_records"})
 
 
 class MigrationIncomplete(Exception):
@@ -108,6 +109,10 @@ def _grant_runtime(connection: Connection, runtime_role: str) -> None:
         f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON {VERSION_TABLE}, {LOG_TABLE} FROM {role}",
     ):
         connection.execute(text(statement))
+    existing = set(connection.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).scalars())
+    for table in APPEND_ONLY_TABLES & existing:
+        # The application only appends audit records; retention pruning runs under the migration credential.
+        connection.execute(text(f"REVOKE UPDATE, DELETE, TRUNCATE ON {table} FROM {role}"))
 
 
 def migrate(connection: Connection, runtime_role: str) -> str:

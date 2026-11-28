@@ -219,6 +219,7 @@ answer cited; this area owns their packaging, input handling, and refusal report
 | `concord restore --backup <path>` | Loads the backup file at `<path>` (a decrypted `pg_dump` custom-format file) into the configured database and runs restore mode (`P43`). | ADR 0020 M4d; ADR 0021 |
 | `concord restore --verify-only --backup <path> --scratch-database <connection>` | Checks the backup against a scratch database without exposure and without writing anything else (`P58`). | ADR 0020 O5c |
 | `concord ledger prune` | Keeps the newest entry older than backup retention plus 7 days and every entry after it, removing only whole segments that hold none of those (`P53`); run as the separate ledger operator account. | ADR 0020 M4b, O5f |
+| `concord audit prune` | Deletes audit records older than `retention.audit_days`, under the migration credential (the runtime role cannot delete them). Run on the operator's schedule. Logged operationally, not itself audited. Built at stage 7 | `P38`; ADR 0020 A18c (delegated, DOC-2) |
 | `concord agents list` | Lists the agents registered in this build: identifier, display name, interface version, model provider, service destinations, and whether each is external (AGT-13, AGT-20); never a credential. Reads only (`P57`). | AGT-2, AGT-6, AGT-20; delegated, DOC-2 |
 
 Flag names other than those ADR 0020 fixes are delegated (DOC-2). Every command that writes a ledgered action uses the
@@ -342,7 +343,9 @@ error string.
 or queue, not an account, channel, message, conversation, or other value that grows without bound.
 
 **P38 — Log and audit retention are the documented defaults in "Configuration",** enforced by scheduled deletion;
-neither is silently infinite.
+neither is silently infinite. The runtime role can only append audit records (`03` stage 1), so audit pruning is an
+operator command, `concord audit prune`, run under the migration credential on the operator's schedule (stage 7;
+delegated, DOC-2).
 
 ### Backup, restore, and retention
 
@@ -364,12 +367,13 @@ deletes older backups (decided, ADR 0020 O5f, Q16c; MSG-5).** Concord validates 
 retention derives from it (`P53`), and the reference procedure reads the same value. The targets are a recovery
 point within 24 hours and recovery within 4 hours (ADR 0020 O5d).
 
-**P42 — Restore is an operator command outside the product, with no product route (decided, ADR 0020 M4f, O6h).**
-It is authorized by the operator running `concord restore --backup <path>` with database access, where `<path>` is a
+**P42 — Restore is an operator command outside the product, with no product route (decided, ADR 0020 M4f, O6h).** It
+is authorized by the operator running `concord restore --backup <path>` with database access, where `<path>` is a
 decrypted `pg_dump` custom-format file; no service user or instance administrator can trigger it through the API. A
 server recovery (ADM-11, ADM-15) is an audited product action, not a restore. On completion the restore writes an
-audit record into the restored database naming the backup file and the receipt (ADR 0020 O6i). A failed restore is
-logged (`P34`) and leaves the deployment in restore-required mode (`P55`).
+audit record into the restored database with target type `restore` and the receipt's identifier as its target. The
+receipt holds the backup's identification, its file name and digest (ADR 0020 O6i; delegated, DOC-2). A failed
+restore is logged (`P34`) and leaves the deployment in restore-required mode (`P55`).
 
 **P43 — Restore mode never exposes deleted content, and exposure fails closed (decided, ADR 0020 M4d, O6e, O6f;
 ADR 0021).** `concord restore` runs with the backend stopped or in restore mode, in which every user HTTP request and
@@ -1160,8 +1164,8 @@ implementation's pinned dependencies.
 - **O4f** — How build-time extension migrations join the chain, within `P32` and EXT-5.
 - **O7a** — Log format, sink, and the redacted configuration-inspection output, within `P13`, `P33`.
 - **O7c** — Whether a metrics backend is integrated, and metric names and units, within `P36`, `P37`.
-- **O7g** — The mechanism coupling an audit record to its action (one transaction or coordinated write), within
-  AUD-4 and AUD-5.
+- **O7g** — closed at `03` stage 1 (R6k): one PostgreSQL transaction, with the audit record written inside the
+  action's transaction.
 - **O7h** — Application and proxy access-log configuration, within SRV-13 and `P22`.
 - **O8c** — WebSocket drain bound on shutdown and the client reconnect signal, within `P49` and area 4.
 - **O9d** — closed at stage 3: the roles are whatever `database.url` and `database.migration_url` name, and the two
@@ -1203,9 +1207,9 @@ Stages are sequential; each states its tests.
    backend TLS, CSP, HSTS and `nosniff`, no body logging, upgrade and `Origin` pass-through, `X-Forwarded-For`
    handling, idle-timeout rule, fragment-only invitation links in access logs, prompt closure of revoked and expired
    sessions' connections, and the ledgered password change. Tests T7, T8, T29, T30, T34, T37, T38, T46.
-7. **Observability.** Structured correlated logs and their retention, the operational event set, status-only
-   liveness and readiness, delivery-lag and queue signals, the no-content metric rule, and audit records with the
-   A18e fields and retention. Tests T20, T21, T43.
+7. **Observability.** Structured correlated logs and their retention, `concord audit prune` for audit retention, the
+   operational event set, status-only liveness and readiness, delivery-lag and queue signals, the no-content metric
+   rule, and audit records with the A18e fields and retention. Tests T20, T21, T43.
 8. **Backup and restore.** The reference external backup procedure, `concord restore --backup` with the persisted
    flags, the six ordered steps with the MSG-13 reapply, receipt, audit record, M4i locks, and anchor reset,
    `--verify-only`, and rollback-as-restore. Tests T16 to T19, T28, T31, T35, T36, T39 to T41, T49, T50.

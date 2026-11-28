@@ -18,48 +18,13 @@ from concord.app import create_app
 from concord.config import ConfigurationError, LoadedConfig, load
 from concord.db import migrate as mig
 from concord.db.engine import make_engine
+from dbutil import run_migrations, write_config
 
 pytestmark = pytest.mark.db
 
 PACKAGE_MIGRATIONS = Path(mig.__file__).resolve().parents[1] / "migrations"
-
-
-def write_config(tmp_path: Path, server: postgres.PostgresServer, dbname: str) -> LoadedConfig:
-    files = {}
-    for role in (postgres.RUNTIME, postgres.MIGRATOR):
-        files[role] = tmp_path / f"{role}.pw"
-        files[role].write_text(server.passwords[role] + "\n")
-    csrf = tmp_path / "csrf"
-    csrf.write_text("x" * 64)
-    path = tmp_path / "concord.toml"
-    path.write_text(textwrap.dedent(f"""
-        [http]
-        origins = ["https://chat.example.test"]
-        trusted_proxies = ["10.0.0.1"]
-
-        [database]
-        url = "{server.url(postgres.RUNTIME, dbname)}"
-        password = {{ file = "{files[postgres.RUNTIME]}" }}
-        migration_url = "{server.url(postgres.MIGRATOR, dbname)}"
-        migration_password = {{ file = "{files[postgres.MIGRATOR]}" }}
-
-        [secrets]
-        csrf_secret = {{ file = "{csrf}" }}
-
-        [ledger]
-        variant = "file"
-        path = "{tmp_path / 'ledger'}"
-    """))
-    return load(path)
-
-
-def run_migrations(config: LoadedConfig) -> str:
-    engine = make_engine(config.settings.database, "migration")
-    try:
-        with engine.connect() as connection:
-            return mig.migrate(connection, postgres.RUNTIME)
-    finally:
-        engine.dispose()
+SHIPPED = mig.chain()
+HEAD = mig.head_revision()
 
 
 @pytest.fixture
@@ -105,23 +70,23 @@ def records(config: LoadedConfig) -> list[tuple[str, str]]:
 
 # T11 — the chain applies once, in order, and records its version.
 def test_t11_chain_applies_once_and_records_its_version(config: LoadedConfig, scratch_chain) -> None:
-    scratch_chain("0002", "0001", 'op.execute("CREATE TABLE widgets (id int primary key)")')
-    assert run_migrations(config) == "0002"
+    scratch_chain("t002", HEAD, 'op.execute("CREATE TABLE widgets (id int primary key)")')
+    assert run_migrations(config) == "t002"
     first = records(config)
-    assert [rev for rev, _ in first] == ["0001", "0002"]
+    assert [rev for rev, _ in first] == sorted(SHIPPED + ["t002"])
     assert all(checksum == mig.checksum(rev) for rev, checksum in first)
-    assert run_migrations(config) == "0002"  # nothing runs twice
+    assert run_migrations(config) == "t002"  # nothing runs twice
     assert records(config) == first
 
 
 # T12 — a failed migration does not advance the recorded version, names itself, and blocks serving.
 def test_t12_failed_migration_stops_at_the_last_success(config: LoadedConfig, scratch_chain) -> None:
-    scratch_chain("0002", "0001", 'op.execute("CREATE TABLE widgets (id int primary key)")')
-    scratch_chain("0003", "0002", 'op.execute("CREATE TABLE gadgets (id int)")\nop.execute("SELECT 1/0")')
+    scratch_chain("t002", HEAD, 'op.execute("CREATE TABLE widgets (id int primary key)")')
+    scratch_chain("t003", "t002", 'op.execute("CREATE TABLE gadgets (id int)")\nop.execute("SELECT 1/0")')
     with pytest.raises(mig.MigrationIncomplete) as info:
         run_migrations(config)
-    assert (info.value.failed, info.value.recorded) == ("0003", "0002")
-    assert [rev for rev, _ in records(config)] == ["0001", "0002"]
+    assert (info.value.failed, info.value.recorded) == ("t003", "t002")
+    assert [rev for rev, _ in records(config)] == sorted(SHIPPED + ["t002"])
     engine = make_engine(config.settings.database, "runtime")
     with engine.connect() as connection:
         assert mig.schema_status(connection).status == "behind"
@@ -136,7 +101,7 @@ def test_t13_backend_refuses_an_unservable_schema(config: LoadedConfig, scratch_
     if case != "uninitialized":
         run_migrations(config)
     if case == "behind":
-        scratch_chain("0002", "0001", "pass")
+        scratch_chain("t002", HEAD, "pass")
     elif case == "ahead":
         engine = make_engine(config.settings.database, "migration")
         with engine.begin() as connection:
@@ -187,7 +152,7 @@ def test_t25_password_rotation_is_a_restart(config: LoadedConfig, pg_server: pos
     caplog.set_level(logging.DEBUG)
     with TestClient(create_app(config)) as client:  # "restart": a new process reads the file again
         assert client.get("/api/v1/health/ready").json() == {"status": "ok"}
-    assert [rev for rev, _ in records(config)] == ["0001"]
+    assert [rev for rev, _ in records(config)] == SHIPPED
     assert old not in caplog.text and new not in caplog.text
 
 
@@ -248,7 +213,7 @@ def test_missing_record_is_reported_as_unrecorded(config: LoadedConfig) -> None:
         assert mig.schema_status(connection).status == "unrecorded"
     engine.dispose()
     run_migrations(config)  # re-running repairs the record
-    assert [rev for rev, _ in records(config)] == ["0001"]
+    assert [rev for rev, _ in records(config)] == SHIPPED
 
 
 def test_unreachable_database_refuses_startup(config: LoadedConfig, tmp_path: Path) -> None:

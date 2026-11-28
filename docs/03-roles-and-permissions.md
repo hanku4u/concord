@@ -168,9 +168,10 @@ see the resource, holds them:
   who has left, was removed, or lost private-channel access gets `NotFound` (ADR 0021 R7a).
 
 A channel's creator, whatever their position, may also rename or delete it while they still have access (ADR 0020
-Q9c). Every member holds exactly one position at all times (ADR 0020 R1c). The ladder cannot be edited and there are no
-permission overrides in the first release (ADR 0020 R1d, R3a). Whether the floors are stored as permissions at
-Member or as baseline rights is R1b (delegated); both must give the same outcome.
+Q9c). Every member holds exactly one position at all times (ADR 0020 R1c). The ladder cannot be edited and there are
+no permission overrides in the first release (ADR 0020 R1d, R3a). The four membership floors are capabilities
+granted at Member; sending in a visible private channel and acting on one's own messages are visibility and
+authorship checks (R1b, closed at stage 1).
 
 ## Vocabulary
 
@@ -932,8 +933,10 @@ specified in their owning documents.
 Delegated under DOC-2 (ADR 0017). Each choice must meet the constraint stated with it and is recorded with the
 implementation's pinned dependencies.
 
-- **R1b** Whether the member floors are stored as permissions at Member or as baseline rights outside the ladder;
-  either must produce the same outcome for every member.
+- **R1b** — closed at stage 1: the four membership floors (viewing and sending in non-private channels, creating a
+  channel, issuing an invitation) are capabilities granted at Member in `concord.authz.ladder.GRANTS`, so
+  Administrator inherits them. Sending in a visible private channel (SRV-5) and editing or deleting one's own
+  message (MSG-1) are visibility and authorship checks outside the ladder.
 - **R5c** The mechanism by which a revocation reaches an open connection in the single process (ARCH-2), how the
   30-second revalidation is scheduled, and the WebSocket close code and reason for a revoked session, within WS-8
   (shared with `02-authentication-and-sessions.md` A23).
@@ -946,8 +949,8 @@ implementation's pinned dependencies.
 - **R6p** Chosen here: the "Denied records" rule (which refusals write a `denied` record, and how one is written
   after the refused transaction rolls back), the idempotent no-op appointment and demotion, and the backend check
   of the typed server name.
-- **R6k** The atomic coupling of an audit record with its action within AUD-4 (for example, one PostgreSQL
-  transaction).
+- **R6k** — closed at stage 1: one PostgreSQL transaction. The record is written inside the action's transaction,
+  and a failed write aborts the action with `AuditWriteFailed` (`concord.audit.record`).
 - **R6l** The concurrency mechanism (serialization, locking, or another means) that keeps ADM-9 and SRV-2 true
   when operations race; one that let both succeed would violate the requirement.
 
@@ -960,7 +963,12 @@ through the documented process.
    positions, position-based checks, one position per member, no overrides, deny by default (ADM-1, ADM-2;
    ADR 0020 R1, R3, R6a); the durable A18e audit writer coupled to its action (AUD-3, AUD-4; R6k) and the
    "Denied records" rule (R6p), so every later stage writes its audited actions' records, `denied` included, as
-   it adds them (T51, T56, T59, T72).
+   it adds them (T51, T56, T59, T72). **Completed 2026-11-28.** The ladder evaluator, the decided capability
+   table, both administrator sources, the `audit_records` table (append-only for the runtime role), and the
+   writer are built. T1 to T4 run in full. T51, T56, T59, and T72 run at the writer: free text cannot reach a
+   record, records survive reopening the store, a failed write aborts its transaction even if the caller catches
+   the error, and a denied write failure is logged, not raised. Each audited action's own cases run in the stage
+   that adds the action.
 2. Membership and server administration: creation grants membership and Administrator; both sources of administrator
    status (ADM-6); server creation by instance administrators only; appointment and demotion with confirmation and
    idempotent no-ops (R2a, R2b); removal without a reason, not of oneself; administrator-to-administrator removal;

@@ -122,7 +122,7 @@ Governing decisions in ADR 0016. This document applies them and does not restate
 | Agent signals | AGT-14, AGT-18 | Transient frames outside the event log (P20) | `09-backend-agents.md` P14, P19 |
 | WebSocket session | WS-1 to WS-8 | HTTP writes, WebSocket server-to-client events (P13) | Origins A22a–c; expiry-only case A23a; A23b–d delegated |
 | Revoked or ended session | WS-8, WS-9 | None | A23a; A23b–d delegated |
-| Administrator content access | MSG-2, MSG-6, DM-2, AUD-1 to AUD-5 | None | No live DM events (M5d); DM view by naming both accounts (Q6d); A18c–e; R6k delegated |
+| Administrator content access | MSG-2, MSG-6, DM-2, AUD-1 to AUD-5 | None | No live DM events (M5d); DM view by naming both accounts (Q6d); A18c–e; R6k is one PostgreSQL transaction |
 | Private channel access | SRV-5 to SRV-8 | None | R4d, R4e |
 | Markdown | MSG-10 | Store source text, never rendered HTML (P14a) | Subset, display, frontend rendering (M6a–M6f); `D2` renderer |
 
@@ -825,7 +825,7 @@ writes to real user data or configuration, sends email, calls a federation peer,
 35. **T35 — An audit record survives a process restart.** For an instance-administrator DM read, an administrator
     previous-version view, and a server-administrator deletion of another member's message, after the record is
     written and the process restarts, the record is present with actor, affected resource, action, and time and no
-    content. *Determinable* (AUD-2 to AUD-5); the atomic mechanism is delegated (`03` R6k).
+    content. *Determinable* (AUD-2 to AUD-5); the atomic mechanism is one PostgreSQL transaction (`03` R6k).
 36. **T36 — An edit/delete race and the tombstone.** Two transactions on one message: when the delete commits first,
     the edit gets `NotFound` and writes nothing; when the edit commits first, the delete removes both versions. In
     both cases a content-free tombstone remains, readers see "Message deleted" with author and time, and the
@@ -1053,7 +1053,7 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
    body including DMs and previous versions, with bodies held only in memory (Q16f); `D2` chosen and recorded.
 9. **Administrator audit records and the direct-message access notice.** Durable, content-free A18e records written
    with each AUD-1 action this area owns (DM view, previous-version view, administrator deletion), including denied
-   attempts, the action failing if the record cannot be written, and the R6e notice. R6k delegated.
+   attempts, the action failing if the record cannot be written, and the R6e notice. R6k is one PostgreSQL transaction.
 10. **Integration and acceptance.** The session-cookie handshake and origin checks (A22a to A22c), F10, the
     30-second safety net, SRV-7's creator rule with R4d, ADM-6 authority, the end-to-end flows, and T1 to T49.
     This pass does not itself authorize implementation.

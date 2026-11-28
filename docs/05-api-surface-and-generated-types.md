@@ -468,10 +468,10 @@ Relative paths are illustrative and sit under `/api/v1`. Whether the WebSocket e
 
 **P3 — Opaque identifiers on the wire.** The client treats every server, channel, message, conversation, account,
 and invitation identifier as an opaque string. It never parses or constructs one, or infers an instance from one.
-The identifier form is delegated (Q4a) but is not sequential or otherwise enumerable (D8), and remote identities
-are deferred (Q4b). The contract may treat the instance as implied by the
-session and deployment, but must not bake in a local numeric identifier that a later federation would break
-(ID-1).
+The identifier form is 22 base64url characters over 128 random bits (`01` Q4a, chosen at `03` stage 1), not
+sequential or otherwise enumerable (D8), and remote identities are deferred (Q4b). The contract may treat the
+instance as implied by the session and deployment, but must not bake in a local numeric identifier that a later
+federation would break (ID-1).
 
 **P4 — JSON request and response bodies over UTF-8.** No binary uploads exist. The exact media type and any
 content negotiation are proposal details.
@@ -803,7 +803,7 @@ pinned dependencies.
 | D5 | Safe default thresholds for the three AUTH-14 rate-limit domains | The windows and keys are ADR 0020 A8b's; each domain stays separate and operator-configurable, counts a trusted-proxy-established source, and defaults to a limit that is neither unlimited nor effectively unenforced | AUTH-14; DOC-2 |
 | D6 | How the per-stream counter is serialized against concurrent appends | It meets the RT-2 ordering rule | RT-2; DOC-2 |
 | D7 | Where the backend release version is carried: chosen here as a field of the current-account read and of `hello` | Only authenticated responses carry it; no unauthenticated response or health endpoint does | ADR 0020 O8d, O7b; DOC-2 |
-| D8 | The opaque identifier form | Random or otherwise non-sequential, so identifiers cannot be enumerated, and never a bare local integer (ID-1) | ADR 0020 Q4a; DOC-2 |
+| D8 | The opaque identifier form. **Chosen at `03` stage 1:** 22 base64url characters over 128 random bits (`01` Q4a) | Random or otherwise non-sequential, so identifiers cannot be enumerated, and never a bare local integer (ID-1) | ADR 0020 Q4a; DOC-2 |
 | D9 | The compatibility check for T36: CI compares the generated schema with the last released `/api/v1` schema and fails on a removed or renamed response field, a changed type, a newly required request field, or a removed operation | It enforces P13 at build time and adds no runtime rejection (P14) | API-2; DOC-2 |
 
 The pure mechanism choices in S1 to S6 listed under "Open questions" are delegated by ADR 0017. The invitation

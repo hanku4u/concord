@@ -35,3 +35,13 @@ def pg_server() -> Iterator[postgres.PostgresServer]:
 @pytest.fixture
 def pg_database(pg_server: postgres.PostgresServer) -> str:
     return pg_server.new_database()
+
+
+@pytest.fixture
+def migrated(tmp_path: Path, pg_server: postgres.PostgresServer, pg_database: str):
+    """A fully migrated database and its configuration."""
+    from dbutil import run_migrations, write_config
+
+    config = write_config(tmp_path, pg_server, pg_database)
+    run_migrations(config)
+    return config

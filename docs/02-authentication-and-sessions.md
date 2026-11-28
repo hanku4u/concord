@@ -370,7 +370,8 @@ an administration page after a confirmation step (ADR 0020 A19a–c).
 ### Proposed behaviour
 
 - **P41 — The audit record is committed with the action it describes** (AUD-4). An action without its record, or a
-  record for an action that did not happen, is a defect. The atomic mechanism is delegated (A18f; ADR 0017).
+  record for an action that did not happen, is a defect. The atomic mechanism is one PostgreSQL transaction (A18f
+  and `03` R6k, chosen at `03` stage 1).
 - **P42 — Audit records are append-only from the application's side** (decided in effect by ADR 0020 A18c, A18d).
   No application route edits or deletes one; disposal is retention expiry.
 
@@ -879,8 +880,8 @@ implementation's pinned dependencies.
   any reason text, and how a client tells an intentional closure from a network failure.
 - **A23d — Keepalive and subscription re-check.** Keepalive behaviour; subscribe and reconnect re-check
   authorization (ADR 0020 M5a), and RT-5 authorizes every event.
-- **A18f — Audit atomic mechanism.** One transaction, a coordinated write, or another ordering that satisfies AUD-4
-  in PostgreSQL (AUD-5).
+- **A18f — closed at `03` stage 1 (R6k):** one PostgreSQL transaction, with the record written inside the
+  action's transaction.
 
 ## Dev plan
 

@@ -63,18 +63,17 @@ Those are recorded in the owning spec and are reviewed with it; they are not rep
 ADR 0017 delegated these. Each spec states the constraint the choice must satisfy, and DOC-2's exclusions still
 apply.
 
-- **`01`:** Q4a identifier form (ID-1); Q7k invitation rate-limit key names; Q7l invitation error identifiers; Q9d
-  concurrency for last-channel deletion (SRV-2); Q13a transport of `EditWindowExpired`; Q16a retention key name.
-- **`02`:** A1a cookie name suffix; A7e stored hash encoding; A14 session read path and cleanup;
-  A15f password-change HTTP shape; A18f atomic coupling of audit record and action (AUD-4); A19d end-session
-  refusal identifier; A20a credential length and encoding (at least 128 bits); A21a whether revocation deletes or
-  marks the row; A22d origin configuration keys and malformed-origin reporting; A23b revocation propagation and
-  enforcement of the 30-second check; A23c close code and reason; A23d keepalive (subscription re-checks are decided
-  by ADR 0020 M5a).
-- **`03`:** R1b whether member floors are stored as permissions or as baseline rights; R5c in-process revocation
-  path (same as A23b and A23c); R5e refusal message shape; R6i the audit-write-failure identifier
-  (`AuditWriteFailed`) and the remaining denial identifiers; R6k audit coupling (same as A18f); R6l concurrency for
-  ADM-9 and SRV-2.
+- **`01`:** Q7k invitation rate-limit key names; Q7l invitation error identifiers; Q9d concurrency for last-channel
+  deletion (SRV-2); Q13a transport of `EditWindowExpired`; Q16a retention key name. Closed: Q4a at `03` stage 1.
+- **`02`:** A1a cookie name suffix; A7e stored hash encoding; A14 session read path and cleanup; A15f
+  password-change HTTP shape; A19d end-session refusal identifier; A20a credential length and encoding (at least 128
+  bits); A21a whether revocation deletes or marks the row; A22d origin configuration keys and malformed-origin
+  reporting; A23b revocation propagation and enforcement of the 30-second check; A23c close code and reason; A23d
+  keepalive (subscription re-checks are decided by ADR 0020 M5a). Closed: A1c, A1e, and A8g at `05` stage 1 and `06`
+  stage 2; A18f at `03` stage 1.
+- **`03`:** R5c in-process revocation path (same as A23b and A23c); R5e refusal message shape; R6i the remaining
+  denial identifiers (`AuditWriteFailed` is chosen); R6l concurrency for ADM-9 and SRV-2. Closed: R1b and R6k at
+  `03` stage 1.
 - **`04`:** M2b replay-to-live handoff order (RT-3); M2d queue size; M2e resync thresholds and the
   `ReplayUnavailable` name; M2g handling of unknown event types (API-2); M2h dispatcher poll interval; M4h how a
   restore carries out MSG-8 steps 2–5 (the evidence it produces stays with `06` O6g); M5e push invalidation beyond
@@ -82,11 +81,11 @@ apply.
 - **`05`:** S1b WebSocket version signalling; S4a a typed fetch helper over the types-only output; S4c schema hash
   recorded in the output; S4d a separate schema for WebSocket frames; S5a frame names; S5b close codes after the
   upgrade; S5c wire form of a handshake refusal; S6e proxy timeouts. (S6d and S6f are decided by ADR 0020 O3a and
-  O7b.) Closed so far: S2a, S2b, S3b to S3d at `05` stage 1; S3a at `06` stage 2; S4b at `06` stage 1; and `02` A1c,
-  A1e, and A8g at `05` stage 1 and `06` stage 2.
+  O7b.) Closed: S2a, S2b, and S3b to S3d at `05` stage 1; S3a at `06` stage 2; S4b at `06` stage 1; D8 at `03` stage
+  1.
 - **`06`:** O2d operational error identifiers; O3c proxy timeouts; O4d non-transactional migrations; O4f extension
-  migrations; O7a log format and sink; O7c metrics; O7g audit coupling (same as A18f); O7h access-log configuration
-  that keeps invitation codes out of logs (SRV-13); O8c shutdown drain bound. O2a and O2b are closed at `06` stage
-  2, and O4a, O4b, and O9d at stage 3.
+  migrations; O7a log format and sink; O7c metrics; O7h access-log configuration that keeps invitation codes out of
+  logs (SRV-13); O8c shutdown drain bound. Closed: O2a and O2b at stage 2; O4a, O4b, and O9d at stage 3; O7g at `03`
+  stage 1.
 - **`07`:** E2d manifest serialization and import layout; E4b build tool, package manager, and lockfile; E8c how
   an extension obtains the schema record.
