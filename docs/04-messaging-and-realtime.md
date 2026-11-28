@@ -1,6 +1,6 @@
 ---
 status: proposed
-description: Specifies first-release messaging and real-time delivery for channels and 1:1 direct messages, including the transactional event log, ordering, replay, retention, deletion boundaries, the prompt closure of a revoked session's connection beside resource-level filtering, durable audited administrator read and deletion paths, the independently protected and verifiable deletion ledger, safe Markdown rendering, and the authorization interface with roles and permissions, applying ADR 0020's answers and recording what is delegated to the implementer.
+description: Specifies first-release messaging and real-time delivery for channels and 1:1 direct messages, including the transactional event log, ordering, replay, retention, deletion boundaries, the prompt closure of a revoked session's connection beside resource-level filtering, durable audited administrator read and deletion paths, the independently protected and verifiable deletion ledger, safe Markdown rendering, and the authorization interface with roles and permissions, applying ADR 0020's answers and ADR 0021's ledger, restore, and channel-deletion corrections, and recording what is delegated to the implementer.
 ---
 
 # 04 Messaging and real-time delivery
@@ -13,11 +13,12 @@ are ordered, delivered, replayed, and retained; where delivery meets the authori
 `03-roles-and-permissions.md`; and how bodies are rendered. Decisions are cited by their ADR 0016 IDs and not
 restated. It builds on `01-product-domain.md`, `02-authentication-and-sessions.md`, and
 `03-roles-and-permissions.md`. It authorizes no implementation (DOC-1). ADR 0020 answers every question this
-area raised; a delegated choice needs no user answer but must still be made and recorded.
+area raised, and ADR 0021 corrects its ledger and restore mechanisms; a delegated choice needs no user answer
+but must still be made and recorded.
 
 Marking: **Confirmed** cites an ADR 0016 ID or another spec. **Proposed** (`P<n>`) is this document's design, not
-approved policy. `M<n>`, `Q<n>`, `A<n>`, and `R<n>` are question IDs of `04`, `01`, `02`, and `03`, answered by ADR 0020
-and cited as "ADR 0020 M2a". **Delegated** (`D<n>`) is an implementer choice under DOC-2.
+approved policy. `M<n>`, `Q<n>`, `A<n>`, and `R<n>` are question IDs of `04`, `01`, `02`, and `03`, answered by ADR
+0020 and cited as "ADR 0020 M2a". **Delegated** (`D<n>`) is an implementer choice under DOC-2.
 
 ## Scope
 
@@ -48,8 +49,12 @@ federation (area 8).
 | **Replay** | Sending retained events after a cursor again, in stream order. |
 | **Resync** | Discarding a cursor and fetching current state and history over HTTP (RT-3). |
 | **Previous version** | The content a message held before an edit (MSG-1 to MSG-3). |
-| **Deletion ledger** | The durable record outside the restored database that lets a restore identify messages deleted after a backup (MSG-7, MSG-8), and password-change events (MSG-12). Format, contents, verification, and reapply are ADR 0020 M4b to M4d. |
-| **Delegated choice** | An implementer decision under DOC-2. This area has two: `D1` and `D2`. |
+| **Deletion ledger** | The durable record outside the restored database that lets a restore reapply changes made after a backup: message, channel, server, and account deletion, password changes, operator deactivation and reactivation, instance-administrator grants and revokes, and removing an agent from a channel (MSG-7, MSG-8, MSG-12, MSG-13; ADR 0021 AG15). Format and contents are ADR 0020 M4b; write order, commit markers, cancellation, anchoring, verification, and restore-required mode are ADR 0021 (P15a, P15b); storage, the writer, and its lock are `06` P53 and P56. |
+| **Ledgered action** | A state change that writes a ledger entry in its transaction (MSG-7, MSG-12, MSG-13). This area owns message and channel deletion; area 1 owns server and account deletion, area 2 password changes, deactivation, and instance-administrator grants; area 3 agent removal from a channel (ADR 0021 AG15). |
+| **Pending entry** | The trailing ledger entry that has neither a commit marker nor a cancellation; at most one exists at a time (ADR 0021; `06` P53). |
+| **Anchor** | The ledger head sequence and head hash recorded in the database by every ledgered transaction, plus the genesis anchor `concord setup` writes (ADR 0021). |
+| **Transient frame** | A server-to-client WebSocket frame that is not an event: no event row, no stream sequence, no replay (P20). |
+| **Delegated choice** | An implementer decision under DOC-2. This area has four: `D1` to `D4`. |
 | **Backup** | A Concord-controlled copy of data; the only approved place deleted content may remain (MSG-5). |
 
 ## Confirmed requirements
@@ -68,13 +73,16 @@ Governing decisions in ADR 0016. This document applies them and does not restate
   previous-version visibility and audit; MSG-3 version retention; MSG-4 deletion from active store; MSG-5 backup
   exception; MSG-6 administrator deletion audited; MSG-7 deletion ledger; MSG-8 pre-exposure restore steps; MSG-9
   credential rollback; MSG-10 rendering policy; MSG-11 model-provider copies outside the deletion guarantee;
-  MSG-12 password-change entries in the ledger and account lock on restore.
+  MSG-12 password-change entries in the ledger and account lock on restore; MSG-13 wider ledger scope, with write
+  order, cancellation, anchoring, and restore-required mode per ADR 0021; AGT-20 external service destinations outside
+  the deletion guarantee like MSG-11.
 
 ### Channels, direct messages, and authorization
 
 - SRV-4 to SRV-9 channel visibility, private channels, creator rule, grants, membership retention; ADM-4
   administrator powers; ADM-6 membership-conditioned instance-administrator status; ADM-13 status loss filters
-  events; DM-1 open 1:1 conversations; DM-2 audited administrator DM view and disclosure.
+  events; DM-1 open 1:1 conversations; DM-2 audited administrator DM view and disclosure; AGT-12 agent-reply
+  deletion by an administrator or the tagging user; AGT-14 and AGT-18 transient agent signals (`09`).
 
 ### Real-time events and delivery
 
@@ -90,9 +98,9 @@ Governing decisions in ADR 0016. This document applies them and does not restate
 
 ### Audit, contract, and process
 
-- AUD-1 to AUD-5 audited actions, content-free fields, durability, written with the action, stored in PostgreSQL; API-2 additive
-  `/api/v1`; API-3 opaque cursors, per-stream resume position; EXT-3 extensions cannot bypass rendering or
-  authorization; DOC-1; DOC-2 delegation.
+- AUD-1 to AUD-5 audited actions, content-free fields, durability, written with the action, stored in PostgreSQL;
+  API-2 additive `/api/v1`; API-3 opaque cursors, per-stream resume position; EXT-3 extensions cannot bypass
+  rendering or authorization; DOC-1; DOC-2 delegation.
 
 ### First-release exclusions
 
@@ -108,14 +116,15 @@ Governing decisions in ADR 0016. This document applies them and does not restate
 | Ordering | RT-2 | Dispatcher reads each stream in counter order, no global watermark (P5–P7) | Control and personal streams, no cross-stream order (M1a, M1b); `D1` serialization |
 | Delivery | RT-3, RT-5 | In-process dispatcher, bounded per-connection queue (P7, P8) | Client-held cursor (M2a); overflow closes with "resync required" (M2c); M2b, M2d delegated |
 | Replay | RT-3, API-3 | `(stream, sequence)` cursor and retained-event replay (P9) | M2a, M3a; M2e delegated |
-| Retention | MSG-3, MSG-5 | Event log is not the archive (P10) | 7-day event log, uniform, purges logged (M3a–M3d); Q16b |
-| Deletion and restore | MSG-4 to MSG-9, MSG-12, RT-4 | Content-free deletion event (P11) | Tombstone, ledger, restore mode (M4a–M4g, M4i) |
-| Authorization | RT-5, RT-6, RT-7, WS-9 | Subscription check beside the delivery gate | Subscribe and reconnect checks, no timing bound, `stream_ended` (M5a–M5c); R6h |
+| Retention | MSG-3, MSG-5 | Event log is not the archive (P10a–P10c) | 7-day event log, uniform, purges logged (M3a–M3d); Q16b |
+| Deletion and restore | MSG-4 to MSG-9, MSG-12, MSG-13, RT-4 | Content-free deletion event (P11a); ledgered write order (P15a, P15b); channel deletion (P21); cursors across restore (P19) | Tombstone, ledger, restore mode (M4a, M4d–M4g, M4i); ledger write order, commit markers, cancellation, anchoring, verification, restore-required mode (ADR 0021); Q9c revised; `D3`, `D4` |
+| Authorization | RT-5, RT-6, RT-7, WS-9 | Subscription check beside the delivery gate; control events authorized against their subject (P16); dequeue-time check (P17); `stream_ended` trigger (P18) | Subscribe and reconnect checks, no timing bound, `stream_ended` (M5a–M5c); R6h |
+| Agent signals | AGT-14, AGT-18 | Transient frames outside the event log (P20) | `09-backend-agents.md` P14, P19 |
 | WebSocket session | WS-1 to WS-8 | HTTP writes, WebSocket server-to-client events (P13) | Origins A22a–c; expiry-only case A23a; A23b–d delegated |
 | Revoked or ended session | WS-8, WS-9 | None | A23a; A23b–d delegated |
 | Administrator content access | MSG-2, MSG-6, DM-2, AUD-1 to AUD-5 | None | No live DM events (M5d); DM view by naming both accounts (Q6d); A18c–e; R6k delegated |
 | Private channel access | SRV-5 to SRV-8 | None | R4d, R4e |
-| Markdown | MSG-10 | Store source text, never rendered HTML (P14) | Subset, display, frontend rendering (M6a–M6f); `D2` renderer |
+| Markdown | MSG-10 | Store source text, never rendered HTML (P14a) | Subset, display, frontend rendering (M6a–M6f); `D2` renderer |
 
 No implementation may claim any sanitizer is correct beyond its tests.
 
@@ -128,20 +137,22 @@ implementation's pinned dependencies. No M question below may be reclassified as
 | --- | --- | --- | --- |
 | D1 | How the per-stream counter is serialized against concurrent appends — a lock on the stream's control row, a counter row, a single global append lock, or another scheme — and how a rolled-back counter is treated | A lower counter value always committed before a higher one in the same stream; no order claimed across streams | RT-2; DOC-2 |
 | D2 | The maintained sanitizer or allowlist renderer and its exact version | Every MSG-10 property, including receiving security updates | MSG-10; DOC-2 |
+| D3 | How this area's ledgered transactions call the shared ledger writer. Sequence serialization (one exclusive OS lock file for every writer), commit markers, and unknown-commit-outcome handling are no longer this area's choice: they follow ADR 0021 as `06` P53 and P56 specify (P15a) | ADR 0021 write order and commit markers; no cancellation unless rollback is certain; no "target still exists" check | MSG-13; ADR 0021; `06` P53, P56; DOC-2 |
+| D4 | How a cursor names the restore epoch it belongs to (proposed: an epoch identifier inside the opaque cursor, API-3) | A cursor from before a restore, or ahead of its stream's head, is never used for replay (P19) | RT-3; API-3; DOC-2 |
 
 ## Model
 
 ### Streams and content containers
 
-- **P1 — A channel and a direct-message conversation are the content containers and the ordering streams
+- **P1a — A channel and a direct-message conversation are the content containers and the ordering streams
   (confirmed, RT-2).** A message belongs to exactly one channel or one conversation. A conversation is 1:1; group
   conversations are not in the first release.
-- **P1 — One conversation per pair, reused (ADR 0020 Q12a).** An account may also hold a conversation with
+- **P1b — One conversation per pair, reused (ADR 0020 Q12a).** An account may also hold a conversation with
   itself (Q12b). The stream is the conversation record.
-- **P1 — The event log is not the message archive.** Current messages, previous versions, and their retention
+- **P1c — The event log is not the message archive.** Current messages, previous versions, and their retention
   live in the active store. Purging the log must not delete messages, and deleting a message must not be assumed
   to purge the log (ADR 0020 M3a, M4g).
-- **P1 — Authorization changes are control events, not message-stream events.** A membership, role, or
+- **P1d — Authorization changes are control events, not message-stream events.** A membership, role, or
   private-channel access change is not inserted into every affected message stream. It travels on the server's
   control stream, and personal events on the account's stream; no order is promised between a control event and a
   message event (ADR 0020 M1a).
@@ -155,7 +166,7 @@ information the semantics require.
 | --- | --- |
 | `event_id` | Globally unique stable identifier for client deduplication (RT-3). Not an ordering value. |
 | `instance_id` | The deployment the event belongs to (ID-1). |
-| `stream_kind` | `channel` or `conversation` for message events; server control or account for the M1a streams (P1). |
+| `stream_kind` | `channel` or `conversation` for message events; server control or account for the M1a streams (P1d). |
 | `stream_id` | The channel, conversation, server (control stream), or account (personal stream) identifier. |
 | `stream_sequence` | The per-stream counter, serialized under `D1`. Every stream has one, because the client's cursor is the last counter it has seen in each stream (ADR 0020 M2a). |
 | `event_type` | Logical name, for example `message.created`, `message.edited`, `message.deleted`. |
@@ -185,8 +196,10 @@ versions removed from the active store).
 Exact wire field names belong to area 5.
 
 **P3 — Access-control and list events.** Membership, role, private-channel grant, server-recovery,
-channel-creation, and conversation-creation changes are control events on the server's control stream; session and
-notice events go on the account's stream (ADR 0020 M1a). Names and payloads are area 3's and area 5's.
+channel-creation, and channel-deletion changes are control events on the server's control stream. Conversation
+creation is not server-scoped: its event goes on each participant's account stream (one event for a
+self-conversation), beside session and notice events (ADR 0020 M1a). Every control and personal event is authorized
+against its subject before delivery (P16). Names and payloads are area 3's and area 5's.
 
 **P3 — Event names are logical.** Wire names, JSON shapes, and generated types belong to area 5. An unknown
 `event_type` or higher `event_version` must be ignorable by a client without losing the rest of the stream; the
@@ -239,8 +252,8 @@ deduplication.
 
 **P7 — One dispatcher reads committed events and fans them out.** It runs in the single backend process, reads
 each stream in order up to the highest committed sequence it can see, and sends each event to authorized
-connections. Its read position is in memory only; on restart it rebuilds or clients resync, because PostgreSQL is
-the source of truth.
+connections (P16, P17). Its read position is in memory only; on restart it rebuilds or clients resync, because
+PostgreSQL is the source of truth.
 
 **P7 — Wake-up and safety net.** After commit the writing path may signal the dispatcher in-process; a periodic
 read of the log covers a missed signal, crash, or restart. No broker, shared cache, or Dragonfly is used (ARCH-2).
@@ -262,46 +275,102 @@ required" (ADR 0020 M2c).
 and receives retained events in order. A cursor is not an event identifier and implies no global position.
 
 **P9 — Replay is best effort within retention.** If the position is older than the retained log, or the stream no
-longer exists, the server refuses replay with the proposed domain error `ReplayUnavailable` and the client
-resyncs. The server may also choose resync when the backlog is too large (M2e).
+longer exists, or the cursor fails P19, the server refuses replay with the proposed domain error `ReplayUnavailable`
+and the client resyncs. The server may also choose resync when the backlog is too large (M2e).
 
 **P9 — Resync is over HTTP, not the event log (confirmed, RT-3).** The client fetches current messages and state
 through the normal read path, then subscribes from the current end. Endpoints are area 5's.
 
 **P9 — Duplicates at the replay/live boundary are expected** and harmless under P8. The handoff order is M2b.
 
+**P19 — A cursor never outlives a restore or runs ahead of its stream (proposed).** A restore rolls stream counters
+back to the backup point, so a client's cursor may name a counter that has not been reached, or will be reused by a
+different event. The server refuses replay with `ReplayUnavailable` when a cursor's sequence is above its stream's
+committed head, or when the cursor carries a restore epoch other than the current one; the restore sets a new epoch
+before exposure (part of M4h's invalidation step). The client then resyncs (RT-3). The epoch's encoding is `D4`.
+
 ### Retention and the active store
 
-**P10 — Message history and event-log retention are separate.** Messages persist until deleted (SRV-9); previous
+**P10a — Message history and event-log retention are separate.** Messages persist until deleted (SRV-9); previous
 versions follow MSG-3; event-log rows are kept 7 days, configurable to at least 1 day, the same for every event
 type (ADR 0020 M3a, M3b). Purging the log does not purge messages; old content comes over HTTP, not replay. Purges
 are logged operationally, not audited (M3d).
 
-**P10 — Retention must not defeat the no-loss property.** A purge that removes an event before the delivery path
+**P10b — Retention must not defeat the no-loss property.** A purge that removes an event before the delivery path
 can observe it would break RT-1 and RT-3. A client whose cursor is older than retention resyncs over HTTP (ADR 0020
 M3a); the log is never unbounded.
 
-**P10 — Backups are not the event log.** Database backups include event-log rows (RT-8), which follow backup
+**P10c — Backups are not the event log.** Database backups include event-log rows (RT-8), which follow backup
 retention and carry no body (ADR 0020 M3c). A backup is never a replay source for clients.
 
 ### Deletion and restore boundary
 
-**P11 — Deletion removes content from the active store and emits a content-free event.** Current content and all
+**P11a — Deletion removes content from the active store and emits a content-free event.** Current content and all
 version rows are removed (MSG-4); `message.deleted` carries the message identifier, stream, actor, and time
 (RT-4). A content-free tombstone remains: identifier, stream, counter, author, creation and deletion times, and
-whether the author or an administrator deleted it, kept as long as its channel or conversation. The client shows
-the "Message deleted" placeholder with author and time from it (ADR 0020 M4a, Q13e). Message identifiers are never
-reused (M4e).
+who deleted it — the author, an administrator, or, for an agent reply, the tagging user (AGT-12; the third value
+extends M4a's field, delegated, DOC-2) — kept as long as its channel or conversation. The client shows the "Message
+deleted" placeholder with author and time from it (ADR 0020 M4a, Q13e). Message identifiers are never reused (M4e).
 
-**P11 — Message bodies are never written into the event log (confirmed, RT-4).** Clients obtain bodies from the
+**P11b — The frontend keeps bodies only in memory (decided, ADR 0020 Q16f).** No body is written to persistent
+browser storage, and a deleted message's body is dropped as soon as the client receives `message.deleted` or
+resyncs. There are no database replicas (ARCH-2).
+
+**P11c — Message bodies are never written into the event log (confirmed, RT-4).** Clients obtain bodies from the
 active store or their own submitted value, so deletion never rewrites immutable rows and replay is never a content
 archive.
 
-**P11 — The deletion and restore obligation is limited to what is approved.** This document does not guarantee
+**P11d — The deletion and restore obligation is limited to what is approved.** This document does not guarantee
 that event-log backups, replicas, or client caches hold no deleted content. It applies MSG-7, MSG-8, and MSG-12 as
-ADR 0020 M4b to M4g specify (F9). Deleting a server deletes every message in it under MSG-4 and records the
-deletion in the ledger (Q5c). A replayed `message.created` never resurrects a deleted body; the active store's
-deletion state governs (RT-4).
+ADR 0020 M4a and M4d to M4g and ADR 0021 specify (P15a, P15b, F9). Deleting a server deletes every message in it under
+MSG-4 and records the deletion in the ledger (Q5c); deleting a channel does the same for that channel (P21). Content
+sent to an external model provider or external service destination is outside the guarantee (MSG-11, AGT-20). A
+replayed `message.created` never resurrects a deleted body; the active store's deletion state governs (RT-4).
+
+**P15a — Ledgered write order (decided, ADR 0021; replaces ADR 0020 M4b's write order and cancellation rules).**
+Every ledgered action this area owns (message deletion, channel deletion) runs in one transaction in this order,
+holding the ledger writer's exclusive OS lock file (`06` P56) from step 3 until the commit marker is written; the
+same lock serializes the backend, every `concord` command, `concord ledger prune`, and `concord restore`:
+1. take the message or channel row lock (M4e) and authorize against current state (RT-7, `03`);
+2. validate, remove the body and versions (or the channel's messages, P21), and write the tombstone, the event, and
+   any AUD-1 audit record (AUD-4);
+3. take the writer lock, re-read the ledger tail, take the next ledger sequence, and record it, with the new head
+   sequence and head hash (the anchor), in the database in the same transaction (`D3`);
+4. append the entry and wait for durable acknowledgement — an fsync for a file, or a confirmed write for write-once
+   object storage (M4b's location rule);
+5. commit;
+6. append a commit marker for that sequence, then release the lock (ADR 0021 commit markers).
+
+All authorization and validation finish before step 4, so a refused action writes no entry. A failed step 4 fails the
+action with `DeletionLedgerUnavailable` (area 6) and nothing commits. Because writes are serialized, at most one entry
+is pending at a time: the trailing entry with neither a commit marker nor a cancellation. A cancellation entry is
+appended only when rollback is certain: the database reported the rollback, or it is confirmed not to hold the entry's
+sequence. A commit whose outcome is unknown (for example, a connection lost during `COMMIT`) gets no cancellation: the
+writer keeps the lock, so the backend admits no further ledgered write until the entry is resolved; it re-reads on a
+fresh connection whether the database holds that sequence and appends the commit marker or the cancellation
+accordingly; if it cannot read the database, the backend stops and startup resolves the entry (`06` P53). At startup
+the pending entry, if any, is resolved the same way: if the database holds its sequence it gets a commit marker,
+otherwise a cancellation; when the database's state cannot be matched to the ledger, the backend enters
+restore-required mode instead (`06` P53, P55). No resolution ever checks whether a target still exists. A cancellation
+or commit marker naming any entry other than the pending one is not accepted: verification ignores it, applies the
+entry, and reports it, so a committed entry is never cancelled. The same rules govern every other area's ledgered
+action (area 1, area 2, area 3, area 6). One residual risk remains, owned by area 6: a crash after commit but before
+the commit marker, followed by a manual `pg_restore` of a backup taken at that entry's predecessor, makes the entry
+look aborted, so every restore must go through `concord restore` (`06` Risk 1).
+
+**P15b — Anchoring and prune (decided, ADR 0021; replaces ADR 0020 M4c's periodic anchoring).** Anchoring is per
+ledgered transaction (P15a step 3), not periodic, and `concord setup` writes the genesis anchor, so every backup names
+the exact sequence its restore reapplies from. `concord ledger prune` keeps the newest entry older than its cutoff
+(backup retention plus 7 days) and every entry after it, so every anchor a retained backup could carry survives a
+quiet period (ADR 0021); mechanism `06` P53.
+
+**P21 — Deleting a channel (decided, ADR 0021 Q9c revised; who may delete is ADR 0020 Q9c).** One transaction, in the
+P15a order, deletes every message in the channel under MSG-4 (their versions and tombstones go with the channel,
+since a tombstone lasts only as long as its channel, M4a), removes the channel's agent assignments and private-channel
+grants, writes the channel-deletion control event (P16), writes the A18a audit record (R6o), and writes one ledger
+entry naming the channel (MSG-13). The last channel cannot be deleted (SRV-2). Connections subscribed to the channel
+receive `stream_ended` (P18), and its event-log rows expire with normal retention (M4g). A restore's reapply deletes
+every message in that channel and the channel itself.
 
 ### Authorization boundary
 
@@ -311,6 +380,28 @@ the only gate. Lost access stops that resource's events while the connection and
 including unrelated direct messages, continue (RT-6). Authorization is also checked at subscribe and reconnect,
 so access already lost is refused early; the RT-5 check stays the gate (ADR 0020 M5a). Results are never cached
 (R6j).
+
+**P16 — Control and personal events are authorized against their subject (proposed; RT-5, SRV-5).** A control event
+is not delivered to every connection on the server's control stream. Each is checked against current state for its
+subject: an event about the server or a non-private channel goes to current members of the server; an event about a
+private channel (creation, grant change, creator revocation or restoration, deletion) goes only to accounts that can
+see that channel at delivery, which for a deleted private channel means only current member server administrators;
+an account that has just lost access learns it only through `stream_ended` (P18), never through the event's
+membership details. A personal event goes only to its account's connections. An account that may not see the
+subject receives nothing, so neither a private channel's existence nor its members leak (R6h).
+
+**P17 — The RT-5 check runs when the event leaves the queue (proposed).** An event is authorized when it is taken
+from a connection's queue to be written to that socket, not when it is enqueued, so a queue wait cannot carry an
+event past a revocation. To bound query load the dispatcher may run one recipients query per event — the accounts
+currently authorized for its subject — and apply its result to the writes performed in that same dispatch step; a
+write that happens after a later queue wait re-evaluates. A result never outlives its dispatch step, so it is not
+a cache (R6j) (delegated, DOC-2).
+
+**P18 — Processing a control event re-evaluates subscriptions (proposed; ADR 0020 M5c).** When the dispatcher
+processes a membership, role, grant, administrator-status, or channel-deletion control event, it re-checks every
+subscription of the affected accounts (every account on the server for a role or status change) against current
+state, and sends `stream_ended` for each subscribed stream no longer authorized, without waiting for that stream's
+next event. A stream ends once per subscription; the connection and other streams continue (RT-6).
 
 **P12b — Send authorization happens before any write or event (confirmed, RT-7).** A sender who cannot see the
 channel or does not participate in the conversation is refused with `NotFound`, and nothing is written; `Forbidden`
@@ -335,18 +426,26 @@ naming the two accounts, with no listing or search (DM-2; Q6d).
 
 ### Write and delivery transport (proposed)
 
-**P13 — Writes use HTTP; WebSockets carry server-to-client events (decided, ADR 0020 M2f).** Send, edit, and delete are HTTP requests, so
-authorization, CSRF, error reporting, and idempotency stay on one path (area 2; area 5). The WebSocket is not a
-second write path, so a refused write cannot arrive as a protocol error on an open channel. Endpoints and payloads
-are area 5's. The WebSocket carries delivery and subscriptions only.
+**P13 — Writes use HTTP; WebSockets carry server-to-client events (decided, ADR 0020 M2f).** Send, edit, and delete
+are HTTP requests, so authorization, CSRF, error reporting, and idempotency stay on one path (area 2; area 5). The
+WebSocket is not a second write path, so a refused write cannot arrive as a protocol error on an open channel.
+Endpoints and payloads are area 5's. The WebSocket carries delivery, subscriptions, and transient frames only.
+
+**P20 — Agent signals are transient frames outside the event log (proposed; AGT-14, AGT-18; `09` P14, P19).**
+`agent.working`, and `agent.idle`, the frame that clears it when the run ends, travel on the channel's delivery path
+to connections whose account can see the channel, and `agent.failed` on the tagging user's account delivery path to
+that account's connections only. None writes an event row, takes a stream sequence, advances a cursor, or is
+replayed or resynced; a frame missed while disconnected is lost. Each is authorized at send time like an event
+(RT-5, P17) and carries no message content.
 
 ### Markdown boundary
 
-**P14 — Store the body as submitted source text, never as rendered HTML (decided, ADR 0020 M6f).** The frontend
+**P14a — Store the body as submitted source text, never as rendered HTML (decided, ADR 0020 M6f).** The frontend
 renders with the pinned renderer (M6e). Storing rendered HTML would make every sanitization fix a data migration
-and let a stored payload bypass a later policy. A body is at most 4,000 code points (M6g).
+and let a stored payload bypass a later policy. A body is at most 4,000 code points, else `MessageTooLong` (M6g;
+`01`).
 
-**P14 — The rendering policy is MSG-10 with ADR 0020 M6a to M6d.** CommonMark emphasis, strong, inline and fenced
+**P14b — The rendering policy is MSG-10 with ADR 0020 M6a to M6d.** CommonMark emphasis, strong, inline and fenced
 code, bullet and ordered lists, blockquotes, inline links, and autolinks render; headings, tables, HTML, and
 reference-style links render as literal text (M6a). A disallowed link renders as its literal source text (M6b).
 Image syntax renders as a link labelled with the alt text when its scheme is allowed, otherwise inert, and nothing
@@ -362,8 +461,9 @@ Each step names the decision it depends on.
 1. A signed-in account submits a message for a channel it can see, over HTTP (P13; session per area 2).
 2. The server authorizes the send against current visibility (`03`). A refusal changes no state and writes no
    event (RT-7).
-3. The server validates the body (at most 4,000 code points, ADR 0020 M6g), and writes the source text, its initial version,
-   and `message.created` in one transaction (P4), assigning the stream sequence under P5.
+3. The server validates the body (at most 4,000 code points, else `MessageTooLong`, ADR 0020 M6g), and writes the
+   source text, its initial version, and `message.created` in one transaction (P4), assigning the stream sequence
+   under P5.
 4. After commit, the dispatcher reads the event (RT-1) and authorizes each delivery immediately before sending
    (RT-5).
 5. The sender receives the HTTP response; a duplicate arriving on its WebSocket is deduplicated by `event_id` (P8).
@@ -373,9 +473,12 @@ Each step names the decision it depends on.
 ### F2 — Send a direct message
 
 1. A signed-in account sends to a 1:1 conversation; the server checks participation. A third account cannot take
-   part; an instance administrator may only view current contents (DM-2), with no further powers (ADR 0020 Q6d).
+   part (`NotFound`); an instance administrator may only view current contents (DM-2), with no further powers (ADR
+   0020 Q6d). A participant who has not acknowledged the DM-access notice is refused with
+   `DirectMessageNoticeNotAcknowledged` (`03`; ADR 0020 R6e), and nothing is written.
 2. The pair's one conversation is reused, or created on first use; an account may message itself (ADR 0020 Q12a,
-   Q12b). The stream is the conversation record.
+   Q12b). The stream is the conversation record. Creation writes a conversation-creation event on each
+   participant's account stream, never on a server control stream (P3).
 3. Write and event are atomic as in F1; the sequence orders events within the conversation (P5).
 4. The event goes to both participants' authorized connections, each delivery authorized immediately before
    sending (RT-5). Server membership changes do not affect this stream (SRV-9).
@@ -396,13 +499,15 @@ Each step names the decision it depends on.
 
 ### F4 — Delete a message
 
-1. The author, or a server administrator deleting another member's server message (MSG-6; a member instance
-   administrator counts, ADR 0020 R6m), requests deletion. No administrator edits another account's message, and
-   instance administrators do not delete DMs (Q13c, Q13d).
-2. The ledger entry is written and fsynced before the transaction commits (ADR 0020 M4b). The server authorizes,
-   removes the current body and all versions, leaves the M4a tombstone, and writes `message.deleted` in the same
-   transaction (P4, RT-4). If the transaction fails, a cancellation entry is appended. An administrator deletion of
-   another member's message is audited under AUD-1 to AUD-5.
+1. The author, a server administrator deleting another member's server message (MSG-6; a member instance
+   administrator counts, ADR 0020 R6m), or the tagging user deleting an agent's reply (AGT-12) requests deletion.
+   No administrator edits another account's message, and instance administrators do not delete DMs (Q13c, Q13d).
+2. In one transaction, in the P15a order: lock the message row (M4e) and authorize; remove the current body and all
+   versions; leave the M4a tombstone recording who deleted it (P11a); write `message.deleted` (P4, RT-4); write the
+   AUD-1 to AUD-5 record when an administrator deletes another member's message (a tagging user's deletion is not
+   in the A18a set); record the ledger sequence and anchor; append the entry with durable acknowledgement; commit.
+   A refusal writes no entry. A cancellation is appended only when rollback is certain; an unknown commit outcome
+   is resolved by sequence, never by checking the message (P15a).
 3. The dispatcher notifies authorized connections; clients show the "Message deleted" placeholder (Q13e). Neither
    the read path nor the history path returns content.
 4. Deleted content may remain in backups until expiry (MSG-5); its event rows expire with normal retention (M4g).
@@ -418,14 +523,22 @@ Each step names the decision it depends on.
    is authorized, and access already lost is refused (ADR 0020 M2a, M5a).
 3. Within retention, the server replays events after the cursor in order, then continues live; boundary
    duplicates are deduplicated (P8, P9).
-4. If the cursor is too old, unknown, or the backlog too large, the server tells the client to resync over HTTP
-   and subscribe from the current end (RT-3). A cursor older than the 7-day retention always triggers it (ADR 0020
-   M3a); other thresholds are M2e.
+4. If the cursor is too old, unknown, ahead of its stream's head, from an earlier restore epoch (P19), or the
+   backlog too large, the server tells the client to resync over HTTP and subscribe from the current end (RT-3). A
+   cursor older than the 7-day retention always triggers it (ADR 0020 M3a); other thresholds are M2e.
 5. Re-authorization uses current state (RT-5); a stream the client loses later ends with `stream_ended` (M5c).
 
 ### F6 — Backend restart or crash
 
-1. The process stops with committed events in PostgreSQL; the in-memory dispatcher position is lost.
+1. The process stops with committed events in PostgreSQL; the in-memory dispatcher position is lost. On start,
+   before serving traffic, the backend compares the ledger's committed tail with the database's anchor and checks
+   the restore-in-progress flag (in the database and beside the ledger). If the ledger is ahead or the flag is set,
+   it enters restore-required mode: `503` with `RestoreRequired` to all user traffic and not-ready until
+   `concord restore` completes (ADR 0021; the full list of conditions is `06` P55). Otherwise it resolves the pending
+   entry, if any (at most one: the trailing entry with neither a commit marker nor a cancellation), by its sequence
+   (P15a). A database with no anchor whose ledger holds only a pending genesis entry is an interrupted setup, not a
+   restore case: the backend refuses with `SetupRequired` and the next `concord setup` cancels the entry (ADR 0021;
+   `06` P55).
 2. On restart the dispatcher reads the committed log again (RT-1). It does not replay the whole log to every
    client; clients reconnect and use F5.
 3. Connected clients reconnect and re-authenticate. Their client-held cursors stay valid within retention; the
@@ -435,7 +548,8 @@ Each step names the decision it depends on.
 ### F7 — Membership, role, or private-channel access changes while connected
 
 1. The change commits under area 3's rules and produces a control event on the server's control stream, with no
-   order promised against message events (P3; ADR 0020 M1a).
+   order promised against message events (P3; ADR 0020 M1a). The event reaches only accounts that may see its
+   subject (P16), and processing it re-evaluates affected subscriptions (P18).
 2. Future sends are checked against current state (RT-7): a removed member, or a creator revoked where SRV-7
    allows, is refused; a creator who counts as a server administrator cannot be revoked (SRV-7). Direct messages
    are unaffected (SRV-9).
@@ -460,13 +574,23 @@ Each step names the decision it depends on.
 ### F9 — Restore a backup
 
 1. The operator runs `concord restore` with the backend in restore mode, which refuses all user HTTP and WebSocket
-   traffic with `503`; running the command with database access is the authorization (ADR 0020 M4d, M4f).
-2. In order, with no user write in between: verify the ledger (hash chain unbroken; the database's recorded head
-   hash appears in the chain, so the ledger reaches past the backup point); reapply deletions; enforce edit-history
-   retention; invalidate every session and invitation; lock every account whose password changed after the backup
-   (MSG-12); verify that no target a ledger entry names still exists (M4c, M4d).
-3. Any failed step keeps restore mode on and nothing is exposed (MSG-8). Mechanics of retention and invalidation
-   are M4h.
+   traffic with `503`; running the command with database access is the authorization (ADR 0020 M4d, M4f). The
+   restore-in-progress flag is set in the database and beside the ledger, so a crash or a manual `pg_restore` still
+   starts in restore-required mode (ADR 0021; F6). A pending ledger entry is resolved against the live database
+   before loading; when the live database cannot be reached, it is treated as committed and reapplied, so content is
+   deleted rather than revealed (ADR 0021; `06` P43).
+2. In order, with no user write in between (M4d): verify the ledger chain and that the restored database's anchor
+   appears in it; reapply every entry after the anchored sequence — message, channel, and server deletions,
+   account deletion, deactivation and reactivation, instance-administrator grants and revokes, and agent removals
+   from a channel (MSG-13; ADR 0021 AG15); enforce
+   edit-history retention; invalidate every session and invitation and set a new restore epoch (P19); lock every
+   account whose password changed after the backup (MSG-12); verify the result (ADR 0021): the hash chain, the
+   anchor in the chain, every reapplied target in its post-action state (a message has no content, an account is
+   deleted, locked, or deactivated, an authority is removed), and every pending entry resolved. A tombstone or a
+   deleted account's row is a target in its post-action state, not a failure.
+3. Any failed step exposes nothing (MSG-8): the flags stay set and the deployment answers `RestoreRequired` until a
+   later `concord restore` succeeds, with `DeletionLedgerUnavailable` or the verification failure area 6 names.
+   Mechanics of retention and invalidation are M4h.
 4. A locked account's sign-in is refused until an operator reset (`concord account reset-password`, A9a), so an old
    password never authenticates again (ADR 0020 M4i).
 5. The restore receipt records each step's counts and the sequence range applied, and is stored in the restored
@@ -493,17 +617,19 @@ Domain-level identifiers. Transport representation, status codes, and payloads b
 | --- | --- | --- |
 | `EditWindowExpired` | An edit is attempted at or after creation plus 24 hours | Confirmed (`01`; MSG-1) |
 | `NotAMember` | Not raised by this area: it applies only when an action's *target* is not a member (for example appointment, ADR 0020 R2a). A non-member *actor*, including a non-member instance administrator, gets `NotFound` | Decided (ADR 0020 R6h) |
-| `ReplayUnavailable` | A cursor is older than retained events, unknown, or beyond the backlog threshold | Proposed name (M2e, delegated) |
+| `ReplayUnavailable` | A cursor is older than retained events, unknown, ahead of its stream's committed head, from an earlier restore epoch (P19), or beyond the backlog threshold | Proposed name (M2e, delegated) |
 | `NotFound` | The caller cannot see the message, channel, private channel, or conversation it reads, sends to, subscribes to, edits, or deletes, including a non-member acting on a server; also an edit whose message was deleted first | Decided (ADR 0020 R6h, M4e) |
 | `Forbidden` | The caller can see the message but may not edit or delete it (a non-author, or an administrator without the power) | Decided (ADR 0020 R6h) |
-| Body too long | A body exceeds 4,000 code points | Decided limit (ADR 0020 M6g); identifier area 5. Raw HTML is escaped, not rejected (MSG-10) |
+| `MessageTooLong` | A body exceeds 4,000 code points; nothing is written | Decided (`01`; ADR 0020 M6g, Q14a). Raw HTML is escaped, not rejected (MSG-10) |
 | Event-log write failure | The event cannot be written in the message transaction | The mutation fails as a whole; transport is area 5's |
-| Ledger write failure | The ledger entry cannot be written and fsynced before a deletion commits | The deletion fails (ADR 0020 M4b); identifier area 5 |
-| Audit write failure | The audit record for an AUD-1 action cannot be written | The action fails and reports it (AUD-4); identifier area 5 |
+| `DeletionLedgerUnavailable` | A ledgered action's entry cannot be appended with durable acknowledgement before commit, or a restore cannot read the ledger | The action fails and nothing commits; a restore stays in restore mode (`06`; P15a; ADR 0021) |
+| `AuditWriteFailed` | The audit record for an AUD-1 action cannot be written | The action fails, changes no state, and reports it (AUD-4); name chosen by `03` (R6i); transport area 5's |
+| `DirectMessageNoticeNotAcknowledged` | A DM send by a participant who has not acknowledged the DM-access notice; nothing is written | Name chosen by `03` (ADR 0020 R6e); transport area 5's |
 | Delivery backlog overflow | A connection's queue exceeds its bound | Connection closed with a "resync required" close code (ADR 0020 M2c); code value area 5 |
 | `stream_ended` frame | A connection loses access to one stream | Not an error: names the stream, gives no reason; connection stays open (ADR 0020 M5c) |
 | Connection closed on session revocation or expiry | The session authenticating an open connection is revoked, ends, or expires | Not an error identifier: closed immediately on revocation, at revalidation on expiry, same close code (WS-8; A23a); value delegated (A23c) |
-| Restore mode | Any user HTTP or WebSocket request during a restore | `503` (ADR 0020 M4d) |
+| `RestoreInProgress` | Any user HTTP or WebSocket request while `concord restore` runs (restore mode) | `503`, not-ready (ADR 0020 M4d; `06`) |
+| `RestoreRequired` | Any user HTTP or WebSocket request after a start that found the ledger ahead of the database's anchor, the restore-in-progress flag set, or another `06` P55 condition, or after a failed restore | `503`, not-ready, until `concord restore` succeeds (ADR 0021; `06` P55) |
 
 A refused send, edit, or delete changes no state and writes no event; a failed event insert rolls back the state
 change. An error must not disclose a message, channel, or conversation the account cannot see (R6h).
@@ -517,7 +643,7 @@ This document names no configuration key; area 6 owns the configuration surface.
 | Previous-version retention | 90 days, 1–3,650; age from replacement, expiry at exactly the end | MSG-3; ADR 0020 Q16b |
 | Event-log retention | 7 days, at least 1 day; same for every event type | ADR 0020 M3a, M3b |
 | Backup retention | 90 days, 7–365 | MSG-5; ADR 0020 O5f |
-| Deletion-ledger retention | Backup retention plus 7 days, enforced by `concord ledger prune` | ADR 0020 M4b |
+| Deletion-ledger retention | Backup retention plus 7 days, enforced by `concord ledger prune`, which keeps the newest entry older than that cutoff and every entry after it | ADR 0020 M4b; ADR 0021 |
 | Audit-record retention | 1 year, at least 90 days | ADR 0020 A18c |
 | Message body length | At most 4,000 code points (fixed) | ADR 0020 M6g |
 | WebSocket session revalidation | At least every 30 seconds; revocation closes immediately | WS-8; A23a |
@@ -538,10 +664,11 @@ and pinned once manifests exist; the property each must satisfy is not delegated
 | --- | --- | --- |
 | ADR 0016 | The decisions listed under "Confirmed requirements" | Rationale lives in the superseded ADRs 0001–0015 |
 | ADR 0020 | Answers to M1–M6 and to the `01`, `02`, `03`, and `06` questions cited here | Rationale for the answers |
+| ADR 0021 | Ledger write order, cancellation, anchoring, verification, restore-required mode; MSG-13; Q9c revised | Rationale |
 | `01-product-domain.md` | Domain vocabulary; Q5c, Q6d, Q12, Q13, Q14g, Q16b | Product rules not about delivery |
 | `02-authentication-and-sessions.md` | Authenticated account, instance-scoped session, handshake authentication, session revocation; A6a, A9a, A22, A23 | Registration, sign-in, sessions, bootstrap, recovery, closure mechanics |
 | `03-roles-and-permissions.md` | Current-state authorization, action matrix, R4d, R4e, R6e, R6h, R6j, R6m | Role catalogue, private-channel details, audit field set and readers, notice wording |
-| `09-backend-agents.md` | Agent tags (AGT-10) and replies, which are channel messages | Agent runs, tools, and their records |
+| `09-backend-agents.md` | Agent tags (AGT-10) and replies, which are channel messages; reply deletion (AGT-12); the transient signals of its P14 and P19, carried as P20 frames | Agent runs, tools, and their records |
 | Area 5 (API surface) | The semantic actions, events, and errors above | Paths, status codes, payloads, frames, generated types, error transport |
 | Area 6 (packaging and operations) | Confirmed defaults, configurability, the external ledger store, audit storage obligation | Configuration keys, backup tooling, topology, ledger storage choice, log and audit retention operations |
 | Area 7 (frontend extensibility) | Event names and payload versioning as a possible extension surface | Whether extensions can consume or add events |
@@ -553,10 +680,13 @@ authenticates the session and owns the handshake; area 4 owns what the connectio
 
 ## Testing
 
-Tests are hermetic: no external network, no wall-clock sleeps, no order dependence. They use an isolated test
-database — in-memory where possible, a local isolated PostgreSQL where transactions, locks, or concurrency are the
-subject — and an injected clock for the 24-hour and retention boundaries. The deletion ledger is a file in a
-temporary directory. The dispatcher is invoked explicitly or
+Tests are hermetic: no external network, no wall-clock sleeps, no order dependence. Every case that writes or
+reads messages, events, tombstones, ledger sequences, or audit records runs against an isolated PostgreSQL
+database created for the test, never an in-memory substitute, because transactions, locks, and commit visibility
+are the subject; only pure rendering cases (T23, T30, T31, T38's rendering half) run without a database. An injected
+clock drives the 24-hour and retention boundaries. The deletion ledger sits behind a storage adapter: an append-only
+file in a temporary directory, plus a fake write-once object store, each able to fail or delay an acknowledgement on
+command; a simulated crash is a process stop between named steps. The dispatcher is invoked explicitly or
 advanced by a test-controlled poll. Audit records are captured by an injected in-memory sink for content and
 field assertions; durability is proven against PostgreSQL, where audit records live (AUD-5; T35). No test
 writes to real user data or configuration, sends email, calls a federation peer, or starts a broker. Every case is
@@ -619,25 +749,29 @@ writes to real user data or configuration, sends email, calls a federation peer,
     leaves or is removed from a server, the conversation remains readable and deliverable to both.
     *Determinable* (SRV-9).
 18. **T18 — An unauthorized send writes nothing.** A member who cannot see a private channel and a non-participant
-    in a conversation each send: each is refused with `NotFound`, no message exists, no event is written.
-    *Determinable* (RT-7; ADR 0020 R6h).
+    in a conversation each send: each is refused with `NotFound`, no message exists, no event is written. A
+    participant who has not acknowledged the DM-access notice sends: refused with `DirectMessageNoticeNotAcknowledged`,
+    nothing written; after acknowledging, the same send succeeds. *Determinable* (RT-7; ADR 0020 R6h, R6e).
 19. **T19 — A slow consumer is bounded.** Given a connection whose queue reaches the bound, when another event is
     dispatched, the server closes that connection with the "resync required" close code, other connections keep
     receiving, and memory does not grow; the client then resyncs over HTTP. *Determinable* (ADR 0020 M2c; bound
     M2d).
 20. **T20 — Event retention purges only the log.** With the 7-day default, an event committed at `t` is replayable
-    before `t + 7d` and purged after; a cursor naming it then gets `ReplayUnavailable` and resyncs, the message is
-    still readable over HTTP, the purge is logged and writes no audit record, and a configured value below 1 day is
-    rejected. *Determinable* (ADR 0020 M3a, M3d).
+    at `t + 7d - 1s` and is purged by a purge run at exactly `t + 7d` or later; a cursor naming it then gets
+    `ReplayUnavailable` and resyncs, the message is still readable over HTTP, the purge is logged and writes no audit
+    record, and a configured value below 1 day is rejected. *Determinable* (ADR 0020 M3a, M3d).
 21. **T21 — A restore completes its corrections before exposure.** Given a backup, then a message deleted after it
     with a ledger entry, edit history older than retention, a pre-restore session, an outstanding invitation, and an
     account whose password changed after the backup: `concord restore` runs in restore mode, where every user HTTP
     and WebSocket request gets `503`; the six ADR 0020 M4d steps run in order; afterwards the message is absent
     with its tombstone, expired history is unreadable, every session and invitation is invalid, the changed-password
     account's sign-in is refused under either password until an operator reset, and a receipt with per-step counts
-    and the sequence range is stored and named by an audit record. With the ledger chain broken, the recorded head
-    hash missing, or a target still present after reapply, restore mode stays on and nothing is exposed.
-    *Determinable* (MSG-8; MSG-12; ADR 0020 M4c, M4d, M4f, M4i, O6g); mechanics M4h.
+    and the sequence range is stored and named by an audit record; reapply starts after the restored database's
+    anchored sequence, and the reapplied message's tombstone counts as its post-action state. With the ledger chain
+    broken, the anchor missing from the chain, a reapplied target not in its post-action state (a message still
+    holding content), or a pending entry unresolved, nothing is exposed and every later request gets `503` with
+    `RestoreRequired`, while requests during the run got `RestoreInProgress`.
+    *Determinable* (MSG-8; MSG-12; ADR 0020 M4d, M4f, M4i, O6g; ADR 0021); mechanics M4h.
 22. **T22 — Duplicate delivery is harmless.** The same event delivered twice yields one message and one edit; the
     duplicate is ignored by `event_id`. *Determinable* (RT-3); unknown-event handling M2g.
 23. **T23 — Raw HTML is escaped and never becomes executable markup.** A body with raw HTML, a script element, and
@@ -658,11 +792,12 @@ writes to real user data or configuration, sends email, calls a federation peer,
 27. **T27 — Administrator previous-version views are audited.** A server administrator reading an edited server
     message's versions, and an instance administrator reading an edited direct message's versions, each produce
     one record naming the administrator, the message, the view action, and the time, with no copied version;
-    with the audit sink forced to fail, the view fails and returns no version (AUD-4). A refused non-administrator
-    author receives no version. *Determinable* (MSG-2; AUD-1 to AUD-4).
+    with the audit sink forced to fail, the view fails with `AuditWriteFailed` and returns no version (AUD-4). A
+    refused non-administrator author receives no version. *Determinable* (MSG-2; AUD-1 to AUD-4).
 28. **T28 — A server administrator's deletion of another member's server message is audited.** The message leaves
     the active store and one record names the administrator, the message, the delete action, and the time, with
-    no body; with the audit sink forced to fail, the deletion fails and the message remains. *Determinable*
+    no body; with the audit sink forced to fail, the deletion fails with `AuditWriteFailed`, the message remains, and
+    no ledger entry is appended (P15a). *Determinable*
     (MSG-6; AUD-1 to AUD-4).
 29. **T29 — Audit records copy no content or credential.** For each audited read or deletion, the record contains
     no message body, previous version, conversation text, password, session credential, or session digest.
@@ -683,9 +818,10 @@ writes to real user data or configuration, sends email, calls a federation peer,
     If the Administrator creator is then demoted while still a member, they keep management and the revoke now
     succeeds. *Determinable* (SRV-7; ADR 0020 R4d).
 34. **T34 — Revalidation still catches a revocation the closure path missed.** With the revocation notification
-    suppressed and an injected clock, the 30-second revalidation finds the session invalid and the connection
-    stops being honoured. A session that only reaches its idle deadline is closed by the next revalidation, within
-    30 seconds, with the revocation close code. *Determinable* (WS-8; ADR 0020 A23a).
+    suppressed and an injected clock advanced 30 seconds, the revalidation finds the session invalid and closes the
+    connection with the revocation close code, and no event is delivered on it after that point. A session that only
+    reaches its idle deadline is closed by the next revalidation, within 30 seconds, with the revocation close code.
+    *Determinable* (WS-8; ADR 0020 A23a).
 35. **T35 — An audit record survives a process restart.** For an instance-administrator DM read, an administrator
     previous-version view, and a server-administrator deletion of another member's message, after the record is
     written and the process restarts, the record is present with actor, affected resource, action, and time and no
@@ -695,19 +831,80 @@ writes to real user data or configuration, sends email, calls a federation peer,
     both cases a content-free tombstone remains, readers see "Message deleted" with author and time, and the
     message identifier is never reissued. *Determinable* (ADR 0020 M4a, M4e, Q13e).
 37. **T37 — Lost access ends the stream with `stream_ended` and is refused at subscribe.** A connected member
-    removed from a private channel receives one `stream_ended` frame naming that stream and giving no reason, and
-    keeps its other streams and connection; re-subscribing to that channel, or presenting its cursor after
-    reconnect, is refused with `NotFound`. *Determinable* (ADR 0020 M5a, M5c, R6h).
+    removed from a private channel receives, when the dispatcher processes the grant-change control event and
+    before any further event on that channel, exactly one `stream_ended` frame naming that stream and giving no
+    reason (P18), and keeps its other streams and connection; re-subscribing to that channel, or presenting its
+    cursor after reconnect, is refused with `NotFound`. *Determinable* (ADR 0020 M5a, M5c, R6h).
 38. **T38 — Markdown subset and body length.** A body of 4,000 code points is accepted and one of 4,001 refused with
-    nothing written. Headings, tables, and reference-style links render as literal text; emphasis, strong, code,
-    lists, blockquotes, inline links, and autolinks render; `![alt](https://x)` renders as a link labelled `alt`
-    with no fetch, and `![alt](javascript:x)` renders inert; no code is highlighted; the stored body equals the
-    submitted source. *Determinable* (ADR 0020 M6a, M6c, M6d, M6f, M6g).
-39. **T39 — The ledger entry precedes the deletion commit.** A deletion appends and fsyncs its ledger entry (sequence,
-    time, action, target identifiers, previous-entry SHA-256, no content) before commit; a forced transaction failure
-    appends a cancellation; a simulated crash with a pending entry and a still-present target gets a cancellation at
-    startup; a forced ledger write failure fails the deletion and the message remains. *Determinable* (ADR 0020
-    M4b).
+    `MessageTooLong` and nothing written. Headings, tables, and reference-style links render as literal text;
+    emphasis, strong, code, lists, blockquotes, inline links, and autolinks render; `![alt](https://x)` renders as a
+    link labelled `alt` with no fetch, and `![alt](javascript:x)` renders inert; no code is highlighted; the stored
+    body equals the submitted source. *Determinable* (ADR 0020 M6a, M6c, M6d, M6f, M6g).
+39. **T39 — Ledgered write order, commit markers, cancellation, and reconciliation.** Against isolated PostgreSQL,
+    each ledger adapter, and a test lock file: (a) a deletion takes the writer lock, records its ledger sequence and
+    anchor in the transaction, appends its entry (sequence, time, action, target identifiers, previous-entry SHA-256,
+    no content) with durable acknowledgement, commits, then appends a commit marker and releases the lock; (b) a
+    refused deletion appends nothing and takes no sequence; (c) a forced failure before commit that the database
+    reports as a rollback appends a cancellation; (d) a forced ledger acknowledgement failure fails the deletion with
+    `DeletionLedgerUnavailable` and the message remains; (e) a connection dropped during `COMMIT` appends no
+    cancellation, a second ledgered deletion started meanwhile waits on the lock and writes nothing until the first is
+    resolved, and the first resolves on a fresh connection to a commit marker when the database holds the sequence
+    and to a cancellation when it does not; with the database unreachable, the backend stops and the next start
+    resolves the entry; (f) a simulated crash after append and before commit leaves the sequence absent, and startup
+    appends a cancellation even though the message's tombstone or row is present; (g) a crash after commit and before
+    the commit marker leaves the sequence present, and startup appends a commit marker, not a cancellation; (h) after
+    any run, at most one entry is pending — the trailing entry with neither marker nor cancellation; (i) a cancellation
+    or commit marker naming an entry other than the pending one is ignored by verification and reported, so a
+    committed entry is never cancelled; (j) a pending password-change entry (area 2) and a pending agent-removal entry
+    (area 3) are resolved by the same sequence rule, never by inspecting the account or the assignment.
+    *Determinable* (P15a; MSG-12; MSG-13; ADR 0021; `06` P53, P56).
+40. **T40 — Control events reach only accounts that may see their subject.** On a server with members A (no grant),
+    B (granted), and administrator C: creating a private channel, granting B, and revoking the creator each deliver
+    their control event to the creator, B where granted, and C, and never to A; A's control stream shows no event
+    naming the channel or its members; deleting the private channel delivers its control event only to C and
+    `stream_ended` to B; a non-private channel's creation reaches all three. A personal event reaches only its
+    account's connections. *Determinable* (P16; RT-5; R6h).
+41. **T41 — Authorization runs at dequeue.** An event enqueued for a connection while it was authorized, with the
+    queue held by the test, is not written after the account's grant is revoked and the queue released; with no
+    queue wait, one dispatch step serving N connections for one event issues one recipients query, and an event
+    released after a later wait issues a fresh one. *Determinable* (P17; RT-5; R6j).
+42. **T42 — Cursors never cross a restore or run ahead.** A cursor whose sequence is above the stream's committed
+    head is refused with `ReplayUnavailable`; after a restore, a cursor issued before it is refused even once the
+    stream's head has passed its sequence, and the client resyncs and receives the post-restore events.
+    *Determinable* (P19; RT-3; `D4`).
+43. **T43 — Conversation creation goes on personal streams.** A's first message to B creates the conversation and
+    writes one creation event on A's and one on B's account stream, none on any server control stream; a member of
+    a server shared with A sees neither; a self-conversation writes one event on A's stream. *Determinable* (P3;
+    ADR 0020 M1a).
+44. **T44 — A tagging user's deletion of an agent reply.** The tagging user deletes an agent's reply: content and
+    versions leave the active store, the tombstone records the tagging user as the deleter, a ledger entry is
+    written, and no AUD-1 record is written; another member who did not tag is refused with `Forbidden`.
+    *Determinable* (AGT-12; P11a; P15a).
+45. **T45 — The frontend keeps bodies only in memory.** In a frontend test with an instrumented browser storage,
+    after loading, editing, and deleting messages, no body appears in `localStorage`, `sessionStorage`, IndexedDB,
+    or the Cache API; on `message.deleted` the deleted body is gone from the in-memory store before the next render,
+    and after a resync no deleted body remains. *Determinable* (ADR 0020 Q16f).
+46. **T46 — Deleting a channel.** A channel with messages, versions, tombstones, an agent assignment, and a grant is
+    deleted: every message and tombstone leaves the active store, the assignment and grant are gone, one ledger
+    entry names the channel, one audit record is written, and subscribers receive `stream_ended`; deleting the last
+    channel is refused with nothing written; a restore from a backup taken before the deletion reapplies it, and no
+    message of that channel is readable afterwards. *Determinable* (P21; ADR 0021 Q9c; MSG-13; SRV-2).
+47. **T47 — Agent signals are transient.** During a run, connections of members who can see the channel receive
+    `agent.working`, and the same connections receive `agent.idle` when the run ends; others receive neither; a failed
+    run sends `agent.failed` only to the tagging user's connections; none of the three writes an event row or
+    advances a stream sequence, and a client reconnecting with its cursor replays none of them. *Determinable* (P20;
+    AGT-14, AGT-18).
+48. **T48 — Restore-required mode at every start.** Starting the backend against a database whose anchor is behind
+    the ledger's committed tail (as after a manual `pg_restore`), or with the restore-in-progress flag set in either
+    place, yields `503` with `RestoreRequired` and not-ready for every user HTTP and WebSocket request until
+    `concord restore` completes; with the anchor matching and no flag, the backend serves; with no anchor and a ledger
+    holding only a pending genesis entry, the backend refuses with `SetupRequired` rather than entering
+    restore-required mode, appends nothing, and the next `concord setup` cancels that entry and completes.
+    *Determinable* (ADR 0021; F6; `06` P55).
+49. **T49 — Every ledgered transaction anchors.** After `concord setup` the database holds the genesis anchor;
+    after each ledgered deletion the database's recorded head sequence and hash equal the ledger's new head; a
+    backup taken between two deletions restores with reapply starting exactly after the first. *Determinable*
+    (P15a, P15b; ADR 0021).
 
 ## Acceptance criteria
 
@@ -724,8 +921,15 @@ writes to real user data or configuration, sends email, calls a federation peer,
 - [ ] Edits follow MSG-1: allowed strictly before creation plus 24 hours; at and after, `EditWindowExpired`, the UI
   hides the control, and nothing is written.
 - [ ] Previous versions follow MSG-2 and MSG-3 with ADR 0020 Q16b's range, measurement start, and boundary.
-- [ ] Deletion follows MSG-4, MSG-5, and ADR 0020 M4a, M4b, M4e, M4g (tombstone, ledger entry before commit, row
-  lock); restore follows MSG-7 to MSG-9, MSG-12, and F9 (M4c, M4d, M4f, M4i).
+- [ ] Deletion follows MSG-4, MSG-5, and ADR 0020 M4a, M4e, M4g (tombstone, row lock) with the P15a ledgered write
+  order, sequence-based cancellation and reconciliation, and per-transaction anchoring (ADR 0021); channel deletion
+  follows P21; restore follows MSG-7 to MSG-9, MSG-12, MSG-13, and F9 (M4d, M4f, M4i; ADR 0021 verification and
+  restore-required mode at every start).
+- [ ] Control and personal events reach only accounts that may see their subject (P16); the RT-5 check runs at
+  dequeue (P17); processing a control event ends lost streams with `stream_ended` (P18).
+- [ ] A cursor ahead of its stream's head or from an earlier restore epoch is refused (P19); conversation creation
+  goes on participants' account streams (P3); agent signals are transient frames outside the event log (P20).
+- [ ] The frontend holds bodies only in memory and drops a deleted body on the event or resync (ADR 0020 Q16f).
 - [ ] A member instance administrator without the Administrator position views server-message versions and deletes
   another member's server message; a non-member instance administrator is refused with `NotFound` (ADM-4; ADM-6;
   ADR 0020 R6h).
@@ -745,7 +949,7 @@ writes to real user data or configuration, sends email, calls a federation peer,
 - [ ] The handshake follows WS-1 to WS-7; no credential appears in a URL, referrer-leaking location, or log
   (AUTH-5).
 - [ ] Message history remains readable after an event-log purge, which runs at the 7-day default; retention does
-  not delete messages (P10; ADR 0020 M3a).
+  not delete messages (P10a; ADR 0020 M3a).
 - [ ] Ordering follows RT-2: no component treats a global sequence, identity value, timestamp, or `event_id` as a
   commit order or watermark; `D1` is chosen and recorded.
 - [ ] Delivery is at-least-once with `event_id` deduplication and HTTP resync (RT-3), with the M1a streams,
@@ -775,8 +979,8 @@ writes to real user data or configuration, sends email, calls a federation peer,
 - Last-read position storage and display (ADR 0020 Q12c; areas 1 and 5).
 - Account deactivation and deletion; a deleted account's messages stay, attributed to "Deleted account" (ADR 0020
   Q15a, Q15b; area 1).
-- Channel and server rename and deletion rules (ADR 0020 Q5c, Q9c; area 1), beyond the message deletion and ledger
-  entry P11 states.
+- Channel and server rename and who may delete (ADR 0020 Q5c, Q9c; area 1), beyond the deletion effects P11a and P21
+  state.
 - Agent runs and tools (`09-backend-agents.md`).
 
 ## Open questions
@@ -785,8 +989,9 @@ Answered by ADR 0016: M2's delivery guarantee (RT-3: at-least-once with `event_i
 expired-cursor outcome (RT-3: resync over HTTP); M5's retraction of delivered content (RT-6: not retracted); M5's
 DM continuity (RT-6); M1's counter serialization and rolled-back counters (`D1`, RT-2 and DOC-2).
 
-Answered by ADR 0020: M1a, M1b, M2a, M2c, M2f, M3a–M3d, M4a–M4g, M4i, M5a–M5d, M6a–M6g. No question in this area
-needs the user.
+Answered by ADR 0020: M1a, M1b, M2a, M2c, M2f, M3a–M3d, M4a–M4g, M4i, M5a–M5d, M6a–M6g. ADR 0021 replaces M4b's
+write order and cancellation and M4c's anchoring and verification, and revises Q9c. No question in this area needs
+the user.
 
 ### Delegated to the implementer (DOC-2)
 
@@ -794,6 +999,9 @@ needs the user.
   committing before a higher one in a stream (RT-2).
 - **D2** — Maintained sanitizer or allowlist renderer and version; must satisfy every MSG-10 property and receive
   security updates.
+- **D3** — How this area's ledgered transactions call the shared writer; sequence serialization, commit markers,
+  and unknown-commit-outcome handling follow ADR 0021 as `06` P53 and P56 specify (P15a).
+- **D4** — Restore-epoch encoding in the cursor; must refuse every pre-restore cursor (P19).
 
 ### Delegated by ADR 0017
 
@@ -833,16 +1041,19 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
 5. **Retention and the active-store boundary.** MSG-3 version retention (Q16b), the 7-day event-log purge (M3a to
    M3d), and the rule that a purge deletes no message.
 6. **Deletion and restore.** MSG-4 deletion with the M4a tombstone, the RT-4 content-free event, the M4e row lock,
-   the M4b ledger written before commit, and the F9 restore mode with its six ordered steps, receipt, audit, and
-   MSG-12 account lock. Administrator deletion of another member's message writes the AUD-1 to AUD-5 record.
-7. **Live authorization enforcement with area 3.** RT-5 and RT-6 resource filtering with `stream_ended` that never
-   closes the socket (M5c); WS-8 immediate closure on revocation, A23a expiry closure, and the 30-second safety net;
-   A23b to A23d delegated.
+   the P15a ledgered write order with sequence-based reconciliation and per-transaction anchoring (`D3`), P21 channel
+   deletion, restore-required mode at every start, and the F9 restore with its six ordered steps, ADR 0021
+   verification, receipt, audit, restore epoch (`D4`), and MSG-12 account lock. Administrator deletion of another
+   member's message writes the AUD-1 to AUD-5 record.
+7. **Live authorization enforcement with area 3.** Subject-scoped control and personal events (P16), dequeue-time
+   RT-5 checks (P17), RT-6 resource filtering with `stream_ended` triggered by control-event processing (P18) that
+   never closes the socket (M5c), transient agent frames (P20); WS-8 immediate closure on revocation, A23a expiry
+   closure, and the 30-second safety net; A23b to A23d delegated.
 8. **Markdown and rendering.** MSG-10 with M6a to M6g on the frontend from stored source text, for every rendered
-   body including DMs and previous versions; `D2` chosen and recorded.
+   body including DMs and previous versions, with bodies held only in memory (Q16f); `D2` chosen and recorded.
 9. **Administrator audit records and the direct-message access notice.** Durable, content-free A18e records written
    with each AUD-1 action this area owns (DM view, previous-version view, administrator deletion), including denied
    attempts, the action failing if the record cannot be written, and the R6e notice. R6k delegated.
 10. **Integration and acceptance.** The session-cookie handshake and origin checks (A22a to A22c), F10, the
-    30-second safety net, SRV-7's creator rule with R4d, ADM-6 authority, the end-to-end flows, and T1 to T39.
+    30-second safety net, SRV-7's creator rule with R4d, ADM-6 authority, the end-to-end flows, and T1 to T49.
     This pass does not itself authorize implementation.

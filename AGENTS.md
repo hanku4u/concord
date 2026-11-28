@@ -12,7 +12,7 @@ written. Write specifications; wait for the user to ask for implementation after
 
 | File | Holds |
 | --- | --- |
-| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADRs 0017 to 0020 amend it (0018 and 0019 add backend agents; 0020 answers every remaining spec question by question ID). These are the user's requirements; do not contradict them. |
+| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADRs 0017 to 0021 amend it (0018 and 0019 add backend agents; 0020 answers every remaining spec question by question ID; 0021 records the review's decisions and corrections). These are the user's requirements; do not contradict them. |
 | `docs/open-decisions.md` | Every open item: decisions that need the user, and choices delegated to the implementer. |
 | `docs/01`–`09-*.md` | The proposed specifications. They cite decision IDs instead of restating decisions. |
 | `docs/adr/0001`–`0015-*.md` | Superseded by 0016. Kept unchanged as the rationale for each decision; read them for *why*, never for *what*. |
@@ -29,7 +29,7 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 - **Open items.** Anything under "Needs the user" in `docs/open-decisions.md` is the user's to decide: ask before
   settling it in a specification. Items under "Delegated to the implementer" are the implementer's choice within
   the stated constraint (DOC-2), recorded with the implementation's pinned dependencies.
-- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0021
+- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0022
   is next). Name the ADR 0016 IDs it adds or changes, and update ADR 0016 (superseding the affected IDs
   explicitly), `docs/open-decisions.md`, and the affected specifications in the same change.
 - **No duplication.** Specifications and this file cite decision IDs; they do not copy decision text. Keep each
@@ -40,7 +40,7 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 ## Current state: planning, no code
 
 The repository contains documentation only: this file, `docs/README.md`, the decision record ADR 0016 with the
-superseded ADRs 0001–0015 kept for rationale, the amending ADRs 0017 to 0020, `docs/open-decisions.md`, and nine
+superseded ADRs 0001–0015 kept for rationale, the amending ADRs 0017 to 0021, `docs/open-decisions.md`, and nine
 `proposed` specifications:
 
 1. `01-product-domain.md` — product and domain model
@@ -53,8 +53,9 @@ superseded ADRs 0001–0015 kept for rationale, the amending ADRs 0017 to 0020, 
 8. `08-federation-boundaries-and-coherence.md` — constraints that keep later federation possible
 9. `09-backend-agents.md` — PydanticAI agents plugged in through a backend interface, tagged in channels
 
-On 2026-11-28 the ADRs were merged into ADR 0016 and the specifications were condensed against it. That pass
-changed no policy and resolved no open question. Every specification stays `proposed`; none is approved for
+On 2026-11-28 the ADRs were merged into ADR 0016 and the specifications were condensed against it. That pass changed no
+policy. ADR 0020 then answered every remaining first-release question, and ADR 0021 recorded the pre-implementation
+review's decisions. Every specification stays `proposed`; none is approved for
 implementation, and promoting one to `active` follows `docs/README.md`.
 
 The repository has no application code, build files, frontend or backend directories, tests, or dependency

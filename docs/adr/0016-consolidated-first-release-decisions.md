@@ -4,7 +4,8 @@
 - **Supersedes:** 0001, 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015
 - **Amended by:** 0017 (adds AUTH-16, RT-8, AUD-5; extends DOC-2); 0018 (adds AGT-1 to AGT-6, MSG-11; EXT-4
   superseded by EXT-5); 0019 (adds AGT-7 to AGT-19; AGT-5 superseded by
-  AGT-7); 0020 (answers the remaining spec questions by question ID; adds ADM-14, MSG-12)
+  AGT-7); 0020 (answers the remaining spec questions by question ID; adds ADM-14, MSG-12); 0021 (adds MSG-13,
+  SRV-14, ADM-15, AGT-20; revises ADR 0020 A1d, M4b, M4c)
 
 ## Context
 
@@ -199,6 +200,11 @@ later decision that changes one of them supersedes this record or the affected I
 - **ADM-14** Recovery can grant the Administrator position to a current member the acting instance administrator
   picks. When a server has no members at all, the acting instance administrator may make themselves its member and
   Administrator. That is the only case in which recovery confers membership, and it is audited. (0020 R2c)
+- **ADM-15** A deactivated or restore-locked member administrator does not count when deciding whether a server needs
+  recovery. ADM-9's refusal rule still counts every member administrator. Recovery's precondition, that no usable
+  member administrator exists, is read from current state and re-checked inside the recovery transaction. Recovery
+  cannot grant Administrator to an unusable member; when no member is usable, the actor may self-join as under
+  ADM-14. (0021)
 - **ADM-12** Only server administrators may remove members, and they need give no reason. Removal is subject to
   ADM-9, and one server administrator may remove another while at least one remains. Leaving is separate from
   removal. (0002)
@@ -244,12 +250,15 @@ later decision that changes one of them supersedes this record or the affected I
   origin in a `Referer` header, and the server does not log the request line, path, or query containing it. An
   invitation link does not weaken AUTH-5, because an invitation code is neither a session credential nor a
   handshake credential. (0011)
+- **SRV-14** When a member leaves, is removed, or deletes their account, every unaccepted invitation they issued
+  becomes invalid immediately. Server administrators can list a server's outstanding invitations (issuer and times,
+  never the code). (0021)
 
 ### MSG — Messages, history, deletion, backup, restore, and rendering
 
 - **MSG-1** Authors may edit and delete their own messages. An edit is allowed only before 24 hours after
   creation; at that instant and afterwards the UI hides the edit control and the API returns an error. Each edit
-  keeps the previous version. (0002)
+  keeps the previous version. (0002) An author acts only on messages they can currently see (ADR 0021 R7a).
 - **MSG-2** Previous versions are visible only to server administrators, for server messages, and to instance
   administrators, for direct messages. An author who is not an administrator cannot see their own previous
   versions. Each view of a previous version is audited (AUD-1). Seeing previous versions gives no other access,
@@ -287,7 +296,10 @@ later decision that changes one of them supersedes this record or the affected I
   approves no other retention by Concord. (0018)
 - **MSG-12** The deletion ledger also records password-change events, by account and time only and never with a
   hash. A restore uses them to lock every account whose password changed after the backup, until an operator resets
-  it. This is the only addition to the scope of the ARCH-3 exception. (0020 M4i)
+  it. (0020 M4i)
+- **MSG-13** The ledger also records channel deletion, account deletion, operator deactivation and reactivation, and
+  instance-administrator grants and revokes, and agent removals from channels, with identifiers and times only. A restore reapplies them all. Ledger
+  writes, cancellation, anchoring, and restore-required mode follow ADR 0021. (0021)
 - **MSG-10** Message bodies may be Markdown or plain text. Rendering is safe by construction everywhere the
   product renders a body, including direct messages and previous versions, and on the server as well as the
   client:
@@ -458,6 +470,9 @@ later decision that changes one of them supersedes this record or the affected I
   content-free "working" indicator. (0019)
 - **AGT-19** The run concurrency cap and timeout defaults, and the in-process queueing, are delegated under DOC-2.
   (0019)
+- **AGT-20** The operator marks each service-tool destination as inside or external. An agent with an external
+  provider or an external service destination is an external agent under AGT-13. Content sent to an external service
+  is outside the deletion guarantee, like MSG-11. Service tools call only operator-configured endpoints. (0021)
 
 ### DOC — How decisions and documents are handled
 
@@ -499,5 +514,5 @@ ADR 0020 Q2a). Those answers are accepted decisions. They are not repeated here,
 - The superseded records remain as rationale. Read them for why a decision was made, never for what it is.
 - Every open item lives in `docs/open-decisions.md`, so the questions that need the user are no longer scattered
   across sixteen records and eight specifications.
-- A future decision is recorded as ADR 0021 or later. It names the decision IDs it adds or changes, and it updates
+- A future decision is recorded as ADR 0022 or later. It names the decision IDs it adds or changes, and it updates
   this record's IDs only by superseding them explicitly.

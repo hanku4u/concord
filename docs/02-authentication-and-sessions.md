@@ -1,6 +1,6 @@
 ---
 status: proposed
-description: Specifies first-release registration, local sign-in and sign-out, server-side cookie sessions with a ten-session cap and revoked-session WebSocket closure, signed-in known-password change, first instance-administrator bootstrap and the operator account commands, abuse prevention with trusted-proxy rate-limit sources, operator-assisted recovery in place of self-service recovery, digest-stored invitation codes, and the durable audit rule, with the mechanics ADR 0020 settles.
+description: Specifies first-release registration, local sign-in and sign-out, server-side cookie sessions with a ten-session cap and revoked-session WebSocket closure, signed-in known-password change, first instance-administrator bootstrap and the operator account commands, abuse prevention with trusted-proxy rate-limit sources, operator-assisted recovery in place of self-service recovery, digest-stored invitation codes, and the durable audit rule, with the mechanics ADR 0020 and ADR 0021 settle.
 ---
 
 # 02 Authentication and sessions
@@ -11,8 +11,9 @@ This document covers area 2 of the planned specification set, "Authentication an
 local username-and-password sign-in, sign-out, the session lifecycle over HTTP and the WebSocket handshake,
 signed-in known-password change, the deployment-setup step that creates the first instance administrator, abuse
 prevention, the absence of self-service recovery, and the audit of administrator actions on credentials, sessions,
-content access, and recovery. It builds on ADR 0016, ADR 0020, and `01-product-domain.md` and contradicts none. It
-authorizes no implementation (DOC-1).
+content access, and recovery. It builds on ADR 0016, ADR 0020, ADR 0021, and `01-product-domain.md` and
+contradicts none; where ADR 0021 revises an ADR 0020 answer (A1d), ADR 0021 governs. It authorizes no implementation
+(DOC-1).
 
 Statements are **decided** (an ADR 0016 ID or an ADR 0020 answer, cited, not restated) or **proposed** (`P<n>`,
 this document's proposal; the user may accept, replace, or reject each). The question IDs (`A<n>`) survive only in
@@ -20,15 +21,19 @@ this document's proposal; the user may accept, replace, or reject each). The que
 
 ## Confirmed requirements
 
-The governing decisions are in ADR 0016 and ADR 0020; this document cites them and does not restate them.
+The governing decisions are in ADR 0016, ADR 0020, and ADR 0021; this document cites them and does not restate
+them.
 
 - ARCH-2 (single process), ARCH-3 (PostgreSQL holds durable state; ledger exception), ARCH-4 (HTTP plus WebSocket)
 - ID-1 (instance-aware identity), ID-2 (unique username, sign-in handle), ID-3 (open registration)
 - ADM-6 (instance-administrator authority), ADM-8 (operator command grants and removes it), ADM-9 (member
-  administrator invariant)
+  administrator invariant; refusal `ServerRequiresAdministrator`, `01`), ADM-15 (restore-locked and deactivated
+  administrators do not count for recovery)
 - SRV-11 to SRV-13 (invitation validity, digest storage, log secrecy)
 - MSG-8 steps 3–5 (restore invalidates sessions and invitations), MSG-9 and MSG-12 (post-backup password changes
-  are ledgered and lock the account on restore), MSG-10 (safe rendering)
+  are ledgered and lock the account on restore), MSG-13 (instance-administrator grants and revokes, deactivation,
+  reactivation, and account deletion are ledgered; write order and restore-required mode per ADR 0021), MSG-10 (safe
+  rendering)
 - AUD-1 to AUD-5 (audited actions, record content, durability, coupling, PostgreSQL storage)
 - OPS-2 (single origin behind TLS proxy), DOC-2 (delegated choices)
 
@@ -39,8 +44,8 @@ display names Q3a–c, and account deletion and deactivation Q15a–c; identifie
 
 - AUTH-1 (local sign-in; SSO deferred), AUTH-2 (server-side revocable session), AUTH-3 (digest only stored),
   AUTH-4 (CSPRNG, ≥128 bits), AUTH-5 (never in URLs or logs), AUTH-6 (30-day absolute, 7-day idle)
-- AUTH-7 (cookie attributes), AUTH-8 (synchronizer-token CSRF), AUTH-9 (Argon2id, 12–128 characters), AUTH-10 (no
-  email verification, no self-service recovery)
+- AUTH-7 (cookie attributes), AUTH-8 (synchronizer-token CSRF; HMAC-derived per ADR 0021 A1d), AUTH-9 (Argon2id,
+  12–128 characters), AUTH-10 (no email verification, no self-service recovery)
 - AUTH-11 (known-password change revokes other sessions), AUTH-12 (administrator may end a session, never reset a
   password), AUTH-13 (setup before registration), AUTH-14 (three rate-limit domains, trusted-proxy source),
   AUTH-15 (SSO linking requires proof), AUTH-16 (lifetime and cookie fixed)
@@ -66,11 +71,16 @@ Out of scope: see "Out of scope".
 - **Session** — server-recognized authenticated state created by a successful sign-in or registration and ended by
   sign-out, expiry, or revocation (AUTH-2).
 - **Session credential** — the opaque value the browser holds in the session cookie (AUTH-4, AUTH-7).
-- **Deployment setup** — `concord setup --username <name>`, run once per instance before public registration
-  opens, which creates the first instance administrator (AUTH-13; ADR 0020 A10a).
+- **Deployment setup** — `concord setup --username <name> --instance-identity <dns-name>`, run once per instance
+  before public registration opens, which sets the immutable instance identity and creates the first instance
+  administrator (AUTH-13; ADR 0020 A10a, Q1a).
 - **Bootstrap administrator** — the instance administrator deployment setup establishes.
 - **Locked account** — an account whose password changed after the restored backup's point in time; sign-in is
-  refused until an operator reset (MSG-12; ADR 0020 M4i).
+  refused with `InvalidCredentials` until an operator reset (MSG-12; ADR 0020 M4i). There is no separate
+  `AccountLocked` identifier (P8). A locked administrator does not count for recovery (ADM-15).
+- **One-time password** — the password `concord account reset-password` issues (ADR 0021; P38).
+- **Password-change-required session** — a session created by signing in with a one-time password; it may make only
+  the requests P38 lists.
 
 ## Registration
 
@@ -78,8 +88,9 @@ Registration accepts a username, a password, and an optional display name, and n
 collects no email address and has no verification step (ADR 0020 A2a, A2b). It creates exactly one account, needs
 no invitation (ID-3), and creates no server membership and no invitation. A username already held fails with
 `UsernameAlreadyTaken` and creates no account (`01-product-domain.md` journey 1, T1); format and reserved-name
-refusals are `01`'s (ADR 0020 Q2b). Setup gating and non-promotion: AUTH-13. The request must carry an `Origin`
-exactly matching the approved origin (ADR 0020 A1d).
+refusals are `01`'s (ADR 0020 Q2b). Setup gating and non-promotion: AUTH-13; a registration before setup completes
+is refused with `SetupRequired` and creates nothing. The request must carry an `Origin` exactly matching the approved
+origin (ADR 0020 A1d).
 
 ### Proposed behaviour
 
@@ -98,6 +109,13 @@ exactly matching the approved origin (ADR 0020 A1d).
   does not need.
 - **P6 — Registration opens as soon as setup completes and stays open.** The first release has no operator switch
   to close it (ADR 0020 A2c).
+- **P45 — Cheap checks run before any Argon2id work.** For registration, sign-in, password change, and
+  current-password re-entry, the order is: `Origin` (where required), rate limit (P33), then input bounds and policy,
+  then hashing or verification. A rate-limited or malformed request does no hashing. All Argon2id work runs in a
+  bounded worker pool (default concurrency: the CPU count, at most 4); a request that waits longer than 10 seconds
+  for a slot is refused as temporarily unavailable, with representation area 5's (pool size, wait, and refusal
+  delegated, DOC-2). A sign-in password longer than 512 UTF-8 bytes (the most 128 code points can occupy) cannot
+  match a stored hash and is refused with `InvalidCredentials` without hashing (delegated, DOC-2).
 
 ## Local sign-in
 
@@ -110,16 +128,25 @@ approved origin (ADR 0020 A1d).
 - **P7 — A failed sign-in creates or upgrades nothing.** No partial authentication state survives.
 - **P8 — Sign-in does not disclose whether a username exists** (decided, ADR 0020 A5). Every failed sign-in gets
   the same generic `InvalidCredentials` refusal and, as far as reasonably possible, the same observable timing. A
-  locked (MSG-12) or deactivated (ADR 0020 Q15a) account is refused the same way, whatever password is presented.
+  locked (MSG-12) or deactivated (ADR 0020 Q15a) account, or an expired or spent one-time password (P38), is refused
+  the same way, whatever password is presented. Every refusal path that has not verified the presented password
+  against the account's stored hash (unknown username, locked, deactivated, expired one-time password) first runs one
+  Argon2id verification against a fixed dummy hash at the configured parameters, so each refusal costs one
+  verification. Refusals before hashing (P45) do not depend on the username.
 - **P9 — Sign-in matches the lowercase-folded username** (ADR 0020 Q2a).
 - **P10 — Session issuance does not depend on the credential type.** Sign-in verifies *a* credential and issues
   the session the same way whatever verified it, so a later OIDC flow reuses issuance.
 - **P11 — A successful sign-in creates exactly one new session** and sets only the session credential; it never
   returns the password or hash. An account holds at most 10 sessions; the sign-in that would create the 11th
-  revokes the oldest, whose WebSocket closes under WS-8 (ADR 0020 A6a).
+  revokes the oldest, whose WebSocket closes under WS-8 (ADR 0020 A6a). "Oldest" means earliest creation time, ties
+  broken by session identifier. Session creation is serialized per account (the same lock as P46), so concurrent
+  sign-ins at the cap leave at most 10 sessions after commit, each revoking a distinct oldest session.
 - **P12 — No multi-factor authentication exists in the first release** (decided, ADR 0020 A13).
 - **P43 — A successful sign-in rehashes a weaker stored hash.** A hash below the configured Argon2id parameters is
   replaced in the same transaction (ADR 0020 A7c). Sign-in never applies the password policy (ADR 0020 A7d).
+- **P47 — Signing in while holding a session replaces it.** A sign-in request that presents a valid session cookie,
+  for the same or another account, ends that session through the sign-out path (P13) when the new session is
+  created; a failed sign-in leaves it untouched (delegated, DOC-2).
 
 ## Sign-out
 
@@ -127,7 +154,10 @@ approved origin (ADR 0020 A1d).
   unauthenticated, and every WebSocket it authenticates is closed under WS-8, whether sending or only receiving.
   Delivered content is not retracted; a lost resource authorization is the different event in WS-9.
 - **P14 — Sign-out is idempotent.** Signing out with an already-ended session leaves the client signed out rather
-  than returning an error that reveals whether the credential was real.
+  than returning an error that reveals whether the credential was real. A sign-out whose cookie names a missing,
+  expired, or revoked session changes no state and so is accepted without a CSRF token (none can be derived for it);
+  a sign-out naming a live session requires the token (P21). Every sign-out response clears the cookie with a
+  `Set-Cookie` carrying the AUTH-7 name and attributes and an expiry in the past.
 - **P15 — Sign-out ends only the current session** (decided, ADR 0020 A6c). Ending others is the session-list
   operation (P44).
 
@@ -155,14 +185,25 @@ closure path as sign-out.
 - **P20 — Session credentials do not survive an authentication change.** Any credential issued to a visitor
   before sign-in stops authenticating; sign-in issues a fresh value (session-fixation defence). A known-password
   change follows P23.
-- **P21 — State-changing requests carry the synchronizer token** (AUTH-8; ADR 0020 A1d): one CSPRNG token of at
-  least 128 bits per session, stored only as its SHA-256 digest beside the session, returned in the body of the
-  authenticated session-read operation, carried in a request header on every `POST`, `PUT`, `PATCH`, and `DELETE`
-  (sign-out and password change included), and rotated at sign-in and at a password change. Safe read requests do
-  not require it. Registration and sign-in, which have no session, require an `Origin` that exactly matches the
-  approved origin under the WS-3 to WS-6 rules.
+- **P21 — State-changing requests carry the synchronizer token** (AUTH-8; ADR 0021 A1d, which replaces ADR 0020
+  A1d's storage). The token is HMAC-SHA256 of the session row's identifier, never the credential, under the server
+  CSRF secret; nothing about it is stored. Every session read returns the same token for a session, so every tab
+  works. Validation recomputes it and compares in constant time. It is carried in a request header on every `POST`,
+  `PUT`, `PATCH`, and `DELETE` (sign-out and password change included, except P14's dead-session sign-out). Safe
+  read requests do not require it. Registration and sign-in, which have no session, require an `Origin` that exactly
+  matches the approved origin under the WS-3 to WS-6 rules.
+- **P48 — The CSRF token rotates with the session row.** Sign-in creates a new row and so a new token. A password
+  change replaces the changing session's row with a new row (new identifier, new credential, new cookie) that keeps
+  the original creation time and absolute deadline, so the token rotates and AUTH-6 is not extended (delegated,
+  DOC-2). Every WebSocket opened under the replaced row, including the changing client's own, closes with a
+  "session renewed" close code, distinct from the revoked-session code, and the client reconnects with the new
+  cookie. Clients re-read the session after a password change, and after any CSRF refusal, to obtain the current
+  token (ADR 0021, session replacement on password change). The CSRF secret is read through the secret channel (ADR 0020 O2c), must hold at least 32 bytes, and a
+  missing or shorter secret stops startup (delegated, DOC-2). Rotating it requires a restart (ADR 0020 O9b),
+  invalidates every outstanding token, and the next session read returns a fresh one.
 - **P22 — Session material never appears in URLs or logs** (AUTH-5). On HTTP the cookie is its only carrier; the
-  handshake presents the same cookie (WS-2).
+  handshake presents the same cookie (WS-2). Every response that sets or clears the cookie or returns the CSRF token
+  (registration, sign-in, sign-out, session read, password change) carries `Cache-Control: no-store`.
 - **P23 — A known-password change does not bypass the session rules.** Its session effect is AUTH-11.
 - **P24 — A WebSocket connection is authenticated and origin-checked in the handshake** under WS-1 to WS-7, and
   revalidated and closed under WS-8. A session that expires without revocation is closed by the revalidation that
@@ -191,12 +232,17 @@ mapping, and recovery for an SSO-only account.
 ## First instance administrator bootstrap
 
 Setup and instance-administrator appointment and removal are AUTH-13 and ADM-8, subject to ADM-9. Setup is
-`concord setup --username <name>` in the backend package's CLI, against the configured database; the password is
-read from a non-echoing prompt or `--password-stdin`, never a flag or environment variable (ADR 0020 A10a, A10b).
+`concord setup --username <name> --instance-identity <dns-name>` in the backend package's CLI, against the configured
+database. The identity is a lowercase DNS name, never derived from a request and never changed afterwards; a bad
+value is refused with `InstanceIdentityInvalid` before anything is written (ADR 0020 Q1a; rules `01`'s). The password
+is read from a non-echoing prompt or `--password-stdin`, never a flag or environment variable (ADR 0020 A10a, A10b).
 `concord admin grant --username <name>` and `concord admin revoke --username <name>` appoint and remove instance
 administrators against a running deployment; removal does not end the account's sessions, because the authority is
 re-evaluated on every check, and each grant or revoke is audited with "operator" as the actor (ADR 0020 A10d, A10e,
-O9h).
+O9h) and writes a ledger entry by account and time (MSG-13), appended after every check passes and before commit
+(ADR 0021 ledger write order). A revoke that would leave a server without a member administrator is refused with
+`ServerRequiresAdministrator` (ADM-9) and writes no ledger entry. Setup also writes the ledger's genesis anchor in
+its transaction (ADR 0021; mechanism `06`'s).
 
 ### Proposed behaviour
 
@@ -207,11 +253,22 @@ O9h).
 - **P30 — Setup ships no credential.** No default administrator password, seeded hash, or setup secret is in the
   repository or the package. The operator-supplied password is provided at run time and not logged.
 - **P31 — Setup is not repeatable** (decided, ADR 0020 A10c). Setup is one transaction that creates the
-  administrator and marks setup complete, so an interrupted run leaves nothing and may be run again; once complete,
+  administrator and marks setup complete, so an interrupted run leaves nothing in the database and may be run again
+  (a genesis ledger entry left pending is cancelled by the next run, and until then the backend refuses with
+  `SetupRequired`; ADR 0021, mechanism `06`'s); once complete,
   a re-run is refused with `SetupAlreadyCompleted`. A lost bootstrap credential is recovered with the operator reset
-  (P38) or by `concord admin grant` on another account.
+  (P38) or by `concord admin grant` on another account. If the ledger cannot be written, setup fails with
+  `DeletionLedgerUnavailable` and leaves nothing.
 - **P32 — Bootstrap actions are logged** with enough detail to audit who gained instance-administrator authority
   and when, without passwords.
+- **P49 — Operator command outcomes are named.** The operator commands (`setup`, `admin grant`, `admin revoke`,
+  `account reset-password`) report to the operator and exit non-zero on refusal: `SetupAlreadyCompleted` (setup
+  re-run), `InstanceIdentityInvalid` (setup given a bad identity), `SetupRequired` (any other command before setup),
+  `AccountNotFound` (no account has that username, as `06` names it; the operator may learn existence),
+  `ServerRequiresAdministrator` (revoke under ADM-9), and `DeletionLedgerUnavailable` (the ledger append fails;
+  nothing commits). A grant to an account that already holds the authority, or a revoke from one that does not,
+  changes nothing, reports that, and writes no audit record or ledger entry. Exit codes and message text are
+  delegated (DOC-2; packaging `06`).
 
 ## Abuse prevention
 
@@ -219,22 +276,41 @@ The three rate-limit domains and the trusted-proxy source rule are AUTH-14. The 
 with in-memory sliding windows whose counters may reset on restart (ADR 0020 A8e). The operator lists trusted
 proxies as IP addresses or CIDR ranges; only `X-Forwarded-For` is honoured, the client source is the rightmost
 address in the chain that is not a trusted proxy, and a missing, malformed, or all-trusted header falls back to the
-socket peer address and is logged (ADR 0020 A8c).
+socket peer address and is logged (ADR 0020 A8c). Re-entering the current password at a password change or at
+account deletion counts against the sign-in limit for that username (ADR 0021).
 
 ### Proposed behaviour
+
+- **P50 — The forwarded chain is parsed right to left and stops at the first untrusted address.** `X-Forwarded-For`
+  is consulted only when the socket peer is a trusted proxy; several header lines are joined in order. Entries are
+  read from the right, skipping trusted addresses; the first entry that is a well-formed address and not trusted is
+  the client source, and nothing to its left is parsed or validated, so a client-supplied prefix, well-formed or
+  not, can neither choose the source nor make the header "malformed". The header is malformed (A8c fallback) only
+  when an entry reached before that point is not a well-formed IPv4 or IPv6 address.
 
 - **P33 — Keying follows ADR 0020 A8b.** Registration is keyed by client source over 1 hour; sign-in by client
   source and, separately, by target username over 15 minutes, refused when either is reached; invitation acceptance
   by client source and by account over 15 minutes. The username counter does not distinguish an existing username
-  from a missing one (P8).
+  from a missing one (P8). A counter counts every attempt admitted past the limit check, whatever its outcome; an
+  attempt the limit itself refuses is not counted, so the window drains (delegated, DOC-2). Current-password
+  re-entry (ADR 0021) is a sign-in attempt for the username counter only.
+- **P51 — Counter storage is bounded.** The username counter is keyed by the lowercase-folded username; every input
+  that fails `01`'s username format shares one counter, since no account can hold it. Entries whose window has
+  drained are pruned, and the table holds at most 100,000 keys per domain; at the cap, the key with the oldest last
+  attempt is evicted and the eviction is logged (cap and eviction delegated, DOC-2).
 - **P34 — Throttling never denies an account access permanently** (decided, ADR 0020 A8f). There is no account
   lockout, CAPTCHA, or proof-of-work; a sliding window always drains. The restore lock (MSG-12) is not throttling.
+  Accepted residual risk (ADR 0021): an attacker who keeps trying can keep one username's sign-ins refused for as
+  long as they continue.
 - **P35 — Authentication events are logged without secrets:** successful and failed sign-ins, sign-outs,
   revocations, bootstrap, operator resets, and refused handshakes with their cause (ADR 0020 A11), with the time,
-  the account when known, and the client source as AUTH-14 establishes it. Passwords, hashes, session credentials,
-  and session digests never appear in logs.
+  the account when known, and the client source as AUTH-14 establishes it. Passwords, one-time passwords, hashes,
+  session credentials, CSRF tokens, and session digests never appear in logs. A failed sign-in whose username matches
+  no account logs no submitted username, because users sometimes type a password into that field.
 - **P36 — Registration, sign-in, and invitation acceptance use independent counters and configuration.** No
-  domain consumes another's budget; invitation issuance (ADR 0020 Q7i) is a fourth, separate domain owned by `01`.
+  domain consumes another's budget; invitation issuance (ADR 0020 Q7i) is a fourth, separate domain owned by `01`,
+  and direct-message conversation start (30 per account per hour by default, configurable; refusal
+  `rate_limited`; ADR 0021) is a fifth, separate domain, also owned by `01`.
 - **P37 — Limits are enforced from operator configuration.** A missing setting falls back to the documented safe
   default (DOC-2), never to unlimited, and no threshold is hard-coded in place of configuration. Outside development
   mode the backend refuses to start when no trusted proxy is configured (ADR 0020 A8d, O3d); it never reads an
@@ -243,23 +319,39 @@ socket peer address and is logged (ADR 0020 A8c).
 ## Account recovery and known-password change
 
 No self-service reset or recovery exists (AUTH-10); an instance administrator may end sessions but never set,
-reset, or recover a password in the product (AUTH-12). The only recovery path is the operator command `concord
-account reset-password` outside the product (ADR 0020 A9a). A known-password change is a credential change, not
-recovery (AUTH-11): it is made on the account settings page, requires re-entering the current password, is
-serialized per account so the last commit wins (a racing sign-in checks the hash committed first), counts as
-authenticated use, rotates the CSRF token, is audited, and writes a ledger password-change entry by account and
-time only (ADR 0020 A15a–e, A1d; MSG-12). Account deletion and operator deactivation are `01`'s (ADR 0020 Q15a).
+reset, or recover a password in the product (AUTH-12). The only recovery path is the operator command
+`concord account reset-password --username <name>` outside the product (ADR 0020 A9a). A known-password change is a
+credential change, not recovery (AUTH-11): it is made on the account settings page, requires re-entering the current
+password (rate limited, P33), is serialized per account (P46), counts as authenticated use, rotates the CSRF token
+(P48), is audited, and writes a ledger password-change entry by account and time only (ADR 0020 A15a–e; ADR 0021
+A1d; MSG-12). Every check (CSRF, current password, policy) runs before the ledger append, so a refused change writes
+no entry; if the append fails, the change fails with `DeletionLedgerUnavailable` and nothing changes (ADR 0021 ledger
+write order). Account deletion and operator deactivation are `01`'s (ADR 0020 Q15a; MSG-13).
 
 ### Proposed behaviour
 
-- **P38 — Recovery is operator-assisted only** (revised to ADR 0020 A9a). `concord account reset-password` sets a
-  random one-time password shown to the operator, revokes every session of the account (closing their WebSockets
-  under WS-8), unlocks a restore-locked account (MSG-12), and is audited with "operator" as the actor. A sign-in
-  with the one-time password permits only the password change; any other request is refused with
-  `PasswordChangeRequired` until the change commits. No in-product administrator authority beyond AUTH-12 exists.
+- **P38 — Recovery is operator-assisted only** (revised to ADR 0020 A9a; ADR 0021). `concord account
+  reset-password` sets a one-time password shown only to the operator, revokes every session of the account
+  (closing their WebSockets under WS-8), unlocks a restore-locked account (MSG-12), writes a ledger password-change
+  entry (M4i), and is audited with "operator" as the actor, all in one transaction; if the ledger append fails, the
+  command fails with `DeletionLedgerUnavailable` and nothing changes. It does not reactivate a deactivated account,
+  which stays unable to sign in (ADR 0021).
+  - **One-time password rules (ADR 0021).** 128 bits from the CSPRNG, encoded as 26 characters of unpadded base32
+    (encoding delegated, DOC-2); stored like any password (P2), never logged; it authenticates at most one sign-in
+    and is invalid from exactly 24 hours after issue (A25's rule). A second reset replaces an unused one.
+  - **Password-change-required session.** The session that sign-in creates may use only three operations: the
+    session read, sign-out, and the password change, in which the one-time password is the current password
+    (A15a) until it expires. Every other HTTP request is refused with `PasswordChangeRequired`, and a WebSocket
+    handshake with it is refused before the upgrade with WS-1's undifferentiated refusal. The restriction ends when
+    the change commits.
+
+  No in-product administrator authority beyond AUTH-12 exists.
 - **P39 — The absence of self-service recovery is disclosed.** The sign-up page and the account settings page both
   show the ADR 0020 A9b text.
 - **P40 — Recovery never reveals account existence** to an unauthenticated requester (P8).
+- **P46 — Password changes and session creation are serialized per account** (ADR 0020 A15b). A row lock on the
+  account orders password changes, operator resets, and session creation, so the last change to commit wins and a
+  racing sign-in verifies against the hash committed before it took the lock (lock mechanism delegated, DOC-2).
 
 ## Administrator audit
 
@@ -285,14 +377,19 @@ an administration page after a confirmation step (ADR 0020 A19a–c).
 ## Cross-cutting security requirements
 
 - **Storage.** No value a database reader could present as a session credential is stored (AUTH-3); the digest is
-  SHA-256 (ADR 0020 A20b), the Argon2id parameters ADR 0020 A7c.
+  SHA-256 (ADR 0020 A20b), the Argon2id parameters ADR 0020 A7c. No CSRF token or digest of one is stored (ADR 0021
+  A1d).
 - **Transport.** No supported deployment sends a password or session credential in clear text (OPS-2); approved
-  origins are `https`, with `http` only for loopback in development mode (ADR 0020 A22a).
+  origins are `https`, with `http` only for loopback in development mode (ADR 0020 A22a). The proxy adds
+  `Strict-Transport-Security: max-age=31536000` and `X-Content-Type-Options: nosniff` (ADR 0021; contract `06`'s).
+- **Restore-required mode.** While the backend is in ADR 0021's restore-required mode it refuses all user traffic,
+  including registration, sign-in, and handshakes (`06`'s).
 - **CSRF and XSS.** A session readable by injected script defeats the CSRF design, so the rendering policy
   (MSG-10; ADR 0020 M6a–f) and the Content Security Policy (ADR 0020 O3e) are dependencies of P21.
-- **Revocation.** Ending a session server-side is required for sign-out, the session cap, known-password change
-  (other sessions), operator reset, and administrator session ending; it takes effect on the next request (P18), the
-  row-handling mechanism is delegated (A21a), and live-connection closure is WS-8.
+- **Revocation.** Ending a session server-side is required for sign-out, the session cap, sign-in replacing a held
+  session (P47), known-password change (other sessions), operator reset, and administrator session ending; it takes
+  effect on the next request (P18), the row-handling mechanism is delegated (A21a), and live-connection closure is
+  WS-8.
 - **Least disclosure.** Sign-in errors and timing do not reveal whether a username is held (P8), recovery adds no
   existence oracle (P40), and missing, expired, and revoked sessions are indistinguishable to the client (ADR 0020
   A11). Registration's `UsernameAlreadyTaken` is the one decided disclosure (ID-2; ADR 0020 A5), bounded by the
@@ -307,22 +404,31 @@ Transport representation, status codes, and payload shape belong to area 5. Doma
 | `UsernameAlreadyTaken` | registration names a username already held on the instance | confirmed (`01-product-domain.md`) |
 | `InvalidCredentials` | any failed sign-in: unknown username, wrong password, locked or deactivated account | decided disclosure (ADR 0020 A5); proposed name |
 | `SessionRequired` | a protected request carries no session, or an expired or revoked one | decided single outcome (ADR 0020 A11); proposed name |
-| `SetupAlreadyCompleted` | deployment setup runs again after it completed | decided refusal (ADR 0020 A10c); proposed name |
+| `SetupRequired` | registration, or an operator command other than setup, before deployment setup completes | decided refusal (AUTH-13); name shared with `06` |
+| `SetupAlreadyCompleted` | deployment setup runs again after it completed (CLI only) | decided refusal (ADR 0020 A10c); proposed name, as `05` spells it |
 | `PasswordTooShort`, `PasswordTooLong`, `PasswordTooCommon` | registration or password change fails the policy | decided rules (ADR 0020 A7d); proposed names |
-| `CurrentPasswordIncorrect` | a password change presents the wrong current password | decided check (ADR 0020 A15a); proposed name |
-| `PasswordChangeRequired` | a session from an operator one-time password makes any request but the change | decided (ADR 0020 A9a); proposed name |
+| `CurrentPasswordIncorrect` | a password change or account deletion presents the wrong current password; counts against the per-username sign-in limit | decided check (ADR 0020 A15a, Q15a; ADR 0021); proposed name, shared with `01` |
+| `InstanceIdentityInvalid` | `concord setup` is given an instance identity that is not a valid lowercase DNS name (CLI only) | ADR 0020 Q1a; name `01`'s |
+| `PasswordChangeRequired` | a password-change-required session makes an HTTP request other than the session read, sign-out, or the password change (P38) | decided (ADR 0020 A9a); proposed name |
+| `DeletionLedgerUnavailable` | a password change, operator reset, setup, or instance-administrator grant or revoke cannot append its ledger entry; the action fails and nothing changes | ADR 0021 ledger write order; name `06`'s |
+| `ServerRequiresAdministrator` | `concord admin revoke` would leave a server without a member administrator | ADM-9; name `01`'s |
+| `AccountNotFound` | an operator command names no existing username (CLI only) | name `06`'s |
 | `OriginNotApproved` | registration or sign-in carries no `Origin` or one not exactly approved | decided check (ADR 0020 A1d); proposed name |
 
-`SessionExpired` and `SessionRevoked` are retired as client-visible identifiers: the cause is recorded only in the
+There is no `AccountLocked` identifier: a restore-locked account gets `InvalidCredentials` (P8). `SessionExpired`
+and `SessionRevoked` are retired as client-visible identifiers: the cause is recorded only in the
 server log (ADR 0020 A11). Names are identifiers, not API field names. A refused WebSocket handshake (no usable
 session, unapproved origin, or unusable `Origin`) is refused before the upgrade with one undifferentiated refusal
 (WS-1, WS-5; ADR 0020 A11); its transport representation is area 5's. The CSRF and rate-limit refusal identifiers
-are delegated (A1e, A8g).
+are delegated (A1e, A8g); a handshake from a password-change-required session gets the same undifferentiated
+refusal (P38).
 
 ## Configuration
 
 Fixed and not operator-configurable (AUTH-16): the session lifetime (AUTH-6), cookie attributes and expiry (AUTH-7;
-ADR 0020 A1b), CSRF kind and mechanics (AUTH-8; ADR 0020 A1d), Argon2id and the 12–128 bounds (AUTH-9), the
+ADR 0020 A1b), CSRF kind and mechanics (AUTH-8; ADR 0021 A1d), Argon2id and the 12–128 bounds (AUTH-9), the
+bundled common-password list (ADR 0020 A7b; the first release reads only the bundled list and offers no replacement
+setting), the one-time password's entropy, single use, and 24-hour expiry (ADR 0021), the
 10-session cap (ADR 0020 A6a), the 30-second revalidation floor and revoked-session closure (WS-8), audit
 durability and coupling (AUD-3, AUD-4), digest-only invitation storage (SRV-12), and the no-verification and
 no-self-service-recovery rules (AUTH-10).
@@ -335,9 +441,10 @@ Configurable, with defaults (area 6 owns the key names and surface):
 | Sign-in limit | sliding 15-minute windows per client source and per username; threshold delegated | ADR 0020 A8b |
 | Invitation-acceptance limit | sliding 15-minute windows per client source and per account; threshold delegated | ADR 0020 A8b |
 | Trusted proxies | explicit IP/CIDR list; required outside development mode | ADR 0020 A8c, A8d |
-| Approved origin | one `https` origin; invalid configuration stops startup | WS-3; ADR 0020 A22a–c |
-| Argon2id parameters | 64 MiB, 3 iterations, parallelism 1; never below 19 MiB and 2 iterations | ADR 0020 A7c |
-| Common-password list | bundled, at least 10,000 entries, checked offline | ADR 0020 A7b |
+| Approved origins | an explicit list (WS-5, WS-6); a supported deployment configures exactly one `https` entry (OPS-2), and a staging or preview host needs its own; invalid configuration stops startup | WS-3; ADR 0020 A22a–c |
+| CSRF secret | at least 32 bytes through the secret channel; missing or shorter stops startup; rotation needs a restart | ADR 0021 A1d; ADR 0020 O2c, O9b; P48 |
+| Argon2id parameters | 64 MiB, 3 iterations, parallelism 1; never below 19 MiB and 2 iterations; never above 1 GiB, 10 iterations, or parallelism 4 (upper bounds delegated, DOC-2); out of range stops startup | ADR 0020 A7c |
+| Hashing concurrency | CPU count, at most 4; 10-second slot wait (P45) | delegated (DOC-2) |
 | Audit retention | 1 year; at least 90 days | ADR 0020 A18c |
 
 The change that names a key must give its accepted values and the default when the file or value is missing,
@@ -358,13 +465,17 @@ its exact version here and adds pins once manifests exist (DOC-2).
 - Area 4 — the closure path, revalidation enforcement, and delivery-time authorization (RT-5, RT-6).
 - Area 5 — error transport, the rejected-handshake response, the session-read, session-list, and password-change
   operation shapes.
-- Area 6 — CLI packaging, development mode, TLS termination, configuration keys, the ledger's password-change entries
-  and restore lock (ADR 0020 M4b, M4d, M4i), log and audit handling.
+- Area 6 — CLI packaging, development mode, TLS termination and the HSTS headers, configuration keys, the ledger
+  adapter, its password-change and MSG-13 entries, write order, genesis anchor, and restore-required mode (ADR 0020
+  M4d, M4i; ADR 0021), the restore lock, the `SetupRequired`, `AccountNotFound`, and `DeletionLedgerUnavailable`
+  names, and log and audit handling.
 
 ## Testing
 
-All tests run without external network access, wall-clock sleeps, or test-order dependence, against an isolated
-test database (in-memory, or a local isolated PostgreSQL where needed) and an injected clock. No test sends email,
+All tests run without external network access, wall-clock sleeps, or test-order dependence, with an injected
+clock. Anything transactional (uniqueness, serialization, audit coupling, ledger ordering, session rows) runs
+against a fresh isolated PostgreSQL database; the ledger is a test storage adapter that can be made to refuse an
+append and exposes its entries for inspection; secrets are test-only files. No test sends email,
 calls GitLab, or writes to a real user's configuration or data directory. Tests needing a running instance
 complete setup through the path under test or a test-only fixture recording setup as complete. Rate-limit tests
 supply their own values. Requests to registration and sign-in carry the approved `Origin` unless the test says
@@ -423,29 +534,37 @@ otherwise. Each case is **determinable** or **deferred**.
     delivered content is not retracted. *Determinable* (WS-8, P13); mechanism and close code are delegated (A23b,
     A23c); expiry-only is T44.
 17. **T17 — CSRF is refused for browser-attached credentials.** Given a cookie session, when a `POST`, `PUT`,
-    `PATCH`, or `DELETE` (sign-out and password change included) carries the cookie but no valid token header, then
-    it is refused and state is unchanged; with a valid token it succeeds; a safe read needs none. *Determinable*
-    (AUTH-8, P21; ADR 0020 A1d).
+    `PATCH`, or `DELETE` (sign-out and password change included) carries the cookie but no valid token header, or
+    another session's token, then it is refused and state is unchanged; with a valid token it succeeds; a safe read
+    needs none; a sign-out whose cookie names an already-revoked session succeeds without a token, changes nothing,
+    and clears the cookie. *Determinable* (AUTH-8, P14, P21; ADR 0021 A1d).
 18. **T18 — Deployment setup creates the first administrator.** Given a fresh instance, when `concord setup
-    --username alice-admin` completes with a password on stdin, then at least one instance administrator exists, can
-    sign in, and can create a server; a password supplied as a flag or environment variable is refused.
-    *Determinable* (P29; ADR 0020 A10a, A10b).
+    --username alice-admin --instance-identity chat.example.com` completes with a password on stdin, then the
+    instance identity is `chat.example.com` and at least one instance administrator exists, can sign in, and can
+    create a server; a password supplied as a flag or environment variable is refused; an identity such as
+    `Chat.Example.com`, `https://chat.example.com`, or `bad_name` is refused with `InstanceIdentityInvalid`, leaving
+    no account and setup incomplete. *Determinable* (P29; ADR 0020 A10a, A10b, Q1a).
 19. **T19 — Setup ships no credential.** Given the built package and repository, when searched for a default
     administrator password or seeded credential, then none exists and setup requires operator input.
     *Determinable* (P30).
 20. **T20 — Setup does not repeat.** Given a completed setup, when setup runs again, then it is refused with
     `SetupAlreadyCompleted`, no administrator is created, and no credential is reset; given a run interrupted before
-    commit, no account exists and setup is still incomplete, and a second run succeeds. *Determinable* (P31;
-    ADR 0020 A10c).
+    commit, or a ledger adapter that refuses the genesis anchor (failing with `DeletionLedgerUnavailable`), no
+    account exists and setup is still incomplete, and a second run succeeds and leaves a genesis anchor.
+    *Determinable* (P31; ADR 0020 A10c; ADR 0021).
 21. **T21 — Registration never grants instance-administrator authority.** Given a setup-complete instance, when an
     account registers, then it cannot create a server and holds no such authority. *Determinable* (P28).
 22. **T22 — A known-password change disables the old password and revokes other sessions.** Given a signed-in
     account holding two other sessions, when it changes its password with the correct current password, then the
     old password no longer signs in, the new one does, the two other sessions no longer authenticate, the changing
-    session stays valid with a rotated CSRF token and a reset idle window, each revoked session's WebSocket closes
-    without waiting for revalidation, an audit record and a ledger password-change entry (account and time, no hash)
-    exist; with a wrong current password it is refused with `CurrentPasswordIncorrect` and nothing changes.
-    *Determinable* (AUTH-11, WS-8, MSG-12; ADR 0020 A15a–d, A1d).
+    session stays signed in through a replacement row (new cookie, same absolute deadline) with a rotated CSRF token
+    and a reset idle window, each revoked session's WebSocket closes without waiting for revalidation with the
+    revoked-session close code, the changing session's own WebSocket (opened under the replaced row) closes with the
+    "session renewed" close code and a reconnect with the new cookie succeeds while one presenting the old cookie is
+    refused, a session read then returns the rotated token, an audit
+    record and a ledger password-change entry (account and time, no hash) exist; with a wrong current password it is
+    refused with `CurrentPasswordIncorrect`, nothing changes, and the ledger adapter holds no new entry.
+    *Determinable* (AUTH-11, WS-8, MSG-12, P48; ADR 0020 A15a–d; ADR 0021).
 23. **T23 — Registration and sign-in limits are separate and configured.** Given test-supplied thresholds, when the
     registration limit for a source is exhausted within 1 hour, registration is refused while an existing account
     still signs in, and the reverse holds; a sign-in limit reached for one username within 15 minutes refuses that
@@ -453,7 +572,8 @@ otherwise. Each case is **determinable** or **deferred**.
     ADR 0020 A8b); keys and refusal are delegated (A8g). The third domain is T39.
 24. **T24 — Authentication logs contain no secrets.** Given successful and failed sign-ins, when the authentication
     log is read, then it records event, time, account when known, and established client source, and contains no
-    password, hash, session credential, or digest. *Determinable* (P35).
+    password, hash, session credential, CSRF token, or digest; a failed sign-in for a username no account holds
+    logs no submitted username. *Determinable* (P35).
 25. **T25 — An account is not coupled to its password credential.** Given an account with its credential in the
     separate credential table, when a fixture removes that credential row, then the account keeps the same
     instance-qualified identifier, memberships, and authored messages. A compatibility guard, not an OIDC feature.
@@ -462,7 +582,8 @@ otherwise. Each case is **determinable** or **deferred**.
     reads the session row, then no value equals the cookie credential, the stored value is the SHA-256 of it, and
     presenting the stored digest as the cookie does not authenticate. *Determinable* (AUTH-3; ADR 0020 A20b).
 27. **T27 — Registration is closed before setup and open after.** Given an instance without completed setup, when
-    a visitor registers, then it is refused and no account exists; after setup, registration succeeds.
+    a visitor registers, then it is refused with `SetupRequired` and no account exists; after setup, registration
+    succeeds.
     *Determinable* (AUTH-13, P6).
 28. **T28 — The first registrant is never promoted.** Given a setup-complete instance, when the first ordinary
     account registers, then it holds no instance-administrator authority and cannot create a server; a later
@@ -473,19 +594,24 @@ otherwise. Each case is **determinable** or **deferred**.
     empty, `null`, or malformed `Origin` (path, query, fragment, userinfo, or several origins) is refused; an
     `Origin` matching a request-supplied `Host` or `X-Forwarded-Host` is refused unless configured. *Determinable*
     (WS-3 to WS-5, P24; ADR 0020 A22b).
-30. **T30 — Administrator session ending is audited without secrets, and password reset is refused.** Given an
-    instance administrator who confirms ending one session, and separately all sessions, of another account
+30. **T30 — Administrator session ending is audited without secrets, and no password-reset operation exists.**
+    Given an instance administrator who confirms ending one session, and separately all sessions, of another account
     (including another instance administrator), the ended sessions stop authenticating and their WebSockets close
     immediately, and each audit record carries the A18e fields and no password, hash, session credential, or
-    digest; an in-product request to set, reset, or recover that password is refused, recorded with outcome
-    "denied", and no credential changes. *Determinable* (AUTH-12, AUD-2, WS-8; ADR 0020 A19a–c, A18e).
+    digest; given an account without instance-administrator authority, its attempt to end another account's session
+    is refused, changes nothing, and is recorded with outcome "denied". The generated API schema contains no
+    operation that sets, resets, or recovers another account's password, and the password-change operation acts only
+    on the session's own account whatever identifier the request carries. *Determinable* (AUTH-12, AUD-2, WS-8;
+    ADR 0020 A19a–c, A18e).
 31. **T31 — SSO never links on a username match alone.** Given an existing local account whose username matches a
     GitLab username and no proof of control, when that SSO identity signs in, then it is not linked. *Deferred* to
     the stage that adds SSO; the proof method is A24.
 32. **T32 — The session cookie carries every confirmed attribute.** Given every response that sets the cookie
-    (registration, sign-in, rotation, sign-out), the `Set-Cookie` header is host-only with the `__Host-` prefix,
-    `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, and an expiry equal to the absolute deadline that
-    later requests never refresh. *Determinable* (AUTH-7; ADR 0020 A1b).
+    (registration, sign-in, password-change replacement, sign-out), the `Set-Cookie` header is host-only with the
+    `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, and no `Domain`; on every response but
+    sign-out its expiry equals the absolute deadline and later requests never refresh it, and sign-out's expiry is in
+    the past. Each of those responses, and the session read, carries `Cache-Control: no-store`. *Determinable*
+    (AUTH-7, P14, P22; ADR 0020 A1b).
 33. **T33 — Session credentials are CSPRNG output, independent of the account.** Given two sign-ins by one account
     at the same injected time, the credentials differ, neither contains the account identifier or username, and
     generation uses the CSPRNG rather than a counter, UUID, or derived value; the ≥128-bit floor is asserted from the
@@ -496,11 +622,14 @@ otherwise. Each case is **determinable** or **deferred**.
 35. **T35 — Wildcard or invalid origin configuration stops startup.** Given approved-origin configuration
     containing `*`, `*.example.com`, a scheme or port wildcard, an `http` origin outside development mode, or a
     malformed entry, when the backend starts, then it refuses to start. *Determinable* (WS-6; ADR 0020 A22a, A22c).
-36. **T36 — The synchronizer token works while the cookie stays `HttpOnly`.** Given a session, the session-read
-    operation returns the token in its body, the stored value is its SHA-256, a state-changing request with the
-    token header succeeds and without it is refused, the token changes at sign-in and at a password change, and the
-    cookie is never made script-readable or duplicated; `SameSite=Lax` is not treated as the defence.
-    *Determinable* (AUTH-8; ADR 0020 A1d).
+36. **T36 — The synchronizer token works while the cookie stays `HttpOnly`.** Given a session and a test CSRF
+    secret, the session-read operation returns in its body the HMAC-SHA256 of the session row's identifier under
+    that secret; no table holds the token or a digest of it; two tabs on one session each read it and each succeed
+    with a state-changing request in either order; a request without the header is refused; the token changes at
+    sign-in and at a password change; after a restart with a rotated secret the old token is refused and the next
+    session read returns a new one that works; startup with a missing or 31-byte secret is refused; and the cookie is
+    never made script-readable or duplicated; `SameSite=Lax` is not treated as the defence. *Determinable* (AUTH-8,
+    P21, P48; ADR 0021 A1d).
 37. **T37 — A first message is never an authentication step.** Given a handshake with no credential, when the
     client tries to supply a valid session in the first post-handshake message, then the handshake was already
     refused and no message is processed; an implementation that waits for an authentication frame fails.
@@ -522,10 +651,10 @@ otherwise. Each case is **determinable** or **deferred**.
 41. **T41 — Registration collects no email and verifies nothing.** Given a setup-complete instance, when a visitor
     registers with a username, password, and optional display name, the account is created and signed in; an extra
     field such as an email address is not stored. *Determinable* (AUTH-10; ADR 0020 A2a, A2b, A3).
-42. **T42 — No self-service reset or recovery path exists, and its absence is disclosed.** Given a signed-out
-    account that lost its password, when every registration, sign-in, and account surface is inspected, no
-    self-service reset or recovery route exists and no email is sent, and the sign-up and account settings pages
-    show the ADR 0020 A9b text. *Determinable* (AUTH-10, P39).
+42. **T42 — No self-service reset or recovery path exists, and its absence is disclosed.** Given the generated API
+    schema and the frontend route table, when searched, then no operation or route resets or recovers a password
+    without the current password, the backend has no mail-sending dependency or configuration, and rendering the
+    sign-up and account settings pages shows the ADR 0020 A9b text verbatim. *Determinable* (AUTH-10, P39).
 43. **T43 — The WebSocket handshake presents the session cookie, not a ticket or URL value.** Given a signed-in
     client, when it opens the chat WebSocket, the session is authenticated from the HTTP session cookie, no ticket
     is issued or accepted, and no credential is in the URL. *Determinable* (WS-2, AUTH-5).
@@ -535,10 +664,11 @@ otherwise. Each case is **determinable** or **deferred**.
     code within 30 seconds. *Determinable* (WS-8; ADR 0020 A23a); revocation closure is T16.
 45. **T45 — Rate limits count a trusted-proxy-established source.** Given configured limits and a trusted proxy
     `10.0.0.1`, two clients behind it are counted separately by the rightmost untrusted `X-Forwarded-For` address; a
-    header from an untrusted peer does not choose the source, and a client that changes it still reaches the limit;
-    a missing, malformed, or all-trusted header falls back to the socket peer and is logged; with no trusted proxy
-    configured outside development mode, the backend refuses to start. *Determinable* (AUTH-14; ADR 0020 A8c,
-    A8d).
+    header from an untrusted peer does not choose the source, and a client that changes it still reaches the limit; a
+    client that prepends `garbage, 203.0.113.9` is keyed on the address the proxy appended, not on the proxy or the
+    prepended value (P50); a missing, malformed, or all-trusted header falls back to the socket peer and is logged;
+    with no trusted proxy configured outside development mode, the backend refuses to start. *Determinable* (AUTH-14;
+    ADR 0020 A8c, A8d).
 46. **T46 — An audited action leaves a durable record, and a failed audit write fails the action.** Given an
     audited action, after a process restart the record is present in PostgreSQL, carries the A18e fields, and
     contains no password, hash, session value, or invitation code; given an audit store that rejects the write, the
@@ -558,12 +688,13 @@ otherwise. Each case is **determinable** or **deferred**.
     request with no `Origin`, `null`, or an unapproved origin is refused with `OriginNotApproved` and creates no
     account or session; with the approved origin it succeeds. *Determinable* (P21; ADR 0020 A1d).
 51. **T51 — Operator reset is the only recovery and unlocks a restore-locked account.** Given an account with two
-    sessions, when `concord account reset-password` runs, then both sessions stop authenticating and their
-    WebSockets close, the old password fails, an audit record names "operator" as actor, and a sign-in with the
-    one-time password is refused every request except the password change with `PasswordChangeRequired` until the
-    change commits. Given an account locked by a restore (fixture), sign-in with its pre-backup password is refused
-    with `InvalidCredentials` until the reset, after which the same flow applies. *Determinable* (P38, MSG-12;
-    ADR 0020 A9a, M4i).
+    sessions, when `concord account reset-password --username <name>` runs, then both sessions stop authenticating
+    and their WebSockets close, the old password fails, an audit record names "operator" as actor, and the ledger
+    adapter holds one password-change entry for the account with no hash or one-time password. Given an account
+    locked by a restore (fixture), sign-in with its pre-backup password is refused with `InvalidCredentials` until
+    the reset, after which the one-time password signs in. Given a deactivated account, the reset succeeds and
+    sign-in with the one-time password is still refused with `InvalidCredentials`. *Determinable* (P38, MSG-12;
+    ADR 0020 A9a, M4i; ADR 0021).
 52. **T52 — A weaker stored hash is rehashed at sign-in.** Given an account whose stored hash uses 19 MiB and 2
     iterations while 64 MiB and 3 are configured, when it signs in successfully, the stored PHC string carries the
     configured parameters and the same password still verifies; a failed sign-in leaves the hash unchanged;
@@ -571,8 +702,62 @@ otherwise. Each case is **determinable** or **deferred**.
 53. **T53 — Instance-administrator grant and revoke are operator commands.** Given a running deployment, `concord
     admin grant --username bob` makes `bob` an instance administrator on his next check without a new sign-in;
     `concord admin revoke --username bob` removes the authority on the next check while his sessions stay valid,
-    and is refused when it would leave a server without a member administrator (ADM-9); each run writes an audit
-    record with "operator" as actor. *Determinable* (ADM-8; ADR 0020 A10d, A10e, O9h).
+    and is refused with `ServerRequiresAdministrator` when it would leave a server without a member administrator
+    (ADM-9); each successful run writes an audit record with "operator" as actor and one ledger entry (account and
+    time); a refused revoke, a repeated grant, and an unknown username (`AccountNotFound`) write no ledger entry and
+    change nothing; before setup the commands fail with `SetupRequired`. *Determinable* (ADM-8, MSG-13, P49;
+    ADR 0020 A10d, A10e, O9h; ADR 0021).
+54. **T54 — The one-time password meets ADR 0021's rules.** Given a reset issued at T on an injected clock, the
+    one-time password decodes to 16 bytes, differs across two resets of one account, and appears in no log or audit
+    record; a sign-in with it at T + 24 h − 1 s succeeds, a second sign-in with it after signing out is refused with
+    `InvalidCredentials`, and a sign-in with an unused one at exactly T + 24 h is refused; a second reset makes the
+    first unused one fail. *Determinable* (P38; ADR 0021).
+55. **T55 — A password-change-required session can do exactly three things.** Given a session from a one-time
+    password, the session read and sign-out succeed, a sample of every other HTTP operation class (a read, a state
+    change, the session list) is refused with `PasswordChangeRequired` and changes nothing, and a WebSocket
+    handshake is refused before the upgrade with the undifferentiated refusal; a password change re-entering the
+    one-time password commits, after which the replacement session makes ordinary requests and opens a handshake.
+    *Determinable* (P38; ADR 0020 A9a).
+56. **T56 — A ledger failure fails the ledgered action.** Given a ledger adapter set to refuse appends, a valid
+    password change, an operator reset, and an `admin grant` each fail with `DeletionLedgerUnavailable`; afterwards
+    the old password still signs in, the other sessions still authenticate, the authority is unchanged, and no audit
+    record claims success. Given an adapter that records call order, a successful change appends its entry after
+    every check and before commit. *Determinable* (P38, P49; ADR 0021 ledger write order).
+57. **T57 — Password changes are serialized per account.** Given a fresh isolated PostgreSQL database and two
+    sessions of one account, when two password changes run concurrently with the same correct current password,
+    then the one that takes the account lock first commits, and the other, re-verifying against the hash committed
+    before it took the lock, is refused with `CurrentPasswordIncorrect`, so exactly one new password signs in; a
+    sign-in racing a change with the old password succeeds only if it took the lock first, and then its session is
+    revoked by that change. *Determinable* (P46; ADR 0020 A15b).
+58. **T58 — Concurrent sign-ins at the cap stay within it.** Given a fresh isolated PostgreSQL database and an
+    account with 10 sessions created at successive injected times, when three sign-ins run concurrently, then after
+    all commit the account holds exactly 10 sessions, the three earliest-created were revoked, and the three new ones
+    authenticate; given two sessions with equal creation times, the one with the lower identifier is revoked first.
+    *Determinable* (P11).
+59. **T59 — Current-password re-entry counts against the sign-in username limit.** Given a sign-in limit of 3 per
+    username and a signed-in account, when three password changes present a wrong current password, then a fourth
+    re-entry and an ordinary sign-in for that username within 15 minutes are refused by the limit without hashing;
+    after the injected clock passes the window, both are admitted. An account deletion with a wrong current password
+    is refused with `CurrentPasswordIncorrect` and counted the same way (`01`'s test owns the operation).
+    *Determinable* (P33; ADR 0021).
+60. **T60 — Hashing is bounded and runs after cheap checks.** Given an instrumented hasher, a rate-limited sign-in,
+    a sign-in or registration without the approved `Origin`, a registration failing the length policy, and a
+    sign-in with a 513-byte password each perform no Argon2id work; given a pool of 2 held busy, a third request
+    waits, and is refused as temporarily unavailable once the injected wait passes 10 seconds; configuration above
+    1 GiB or 10 iterations stops startup. *Determinable* (P45; ADR 0020 A7c).
+61. **T61 — Every sign-in refusal costs one verification.** Given an instrumented hasher, a sign-in for an unknown
+    username, a locked account, a deactivated account, an expired one-time password, and a wrong password for an
+    existing account each perform exactly one Argon2id verification at the configured parameters and return
+    identical `InvalidCredentials` bodies. *Determinable* (P8).
+62. **T62 — Counters count admitted attempts and stay bounded.** Given a sign-in limit of 3 per source, when 3
+    attempts (one succeeding) are admitted and 5 more are refused by the limit, then the window drains at the third
+    admitted attempt's time plus 15 minutes, not later; given a cap of 10 keys in a test configuration, sign-ins for
+    11 distinct well-formed usernames leave 10 keys with the oldest evicted and logged; 1,000 sign-ins with
+    malformed usernames create one key. *Determinable* (P33, P51).
+63. **T63 — Signing in while holding a session replaces it.** Given a client holding session S1 with an open
+    WebSocket, when it signs in again (as the same or another account), then S1 no longer authenticates and its
+    WebSocket closes, and the new cookie authenticates; when the sign-in fails, S1 still authenticates.
+    *Determinable* (P47).
 
 ## Acceptance criteria
 
@@ -581,10 +766,10 @@ otherwise. Each case is **determinable** or **deferred**.
   never promoted (T1, T4, T21, T27, T28, T41).
 - [ ] A duplicate username, compared case-insensitively, is refused with `UsernameAlreadyTaken` and creates no
   account, including under concurrency (T2, T3).
-- [ ] Correct sign-in yields a session that authenticates later requests; any failure yields `InvalidCredentials`
-  and no session (T6–T9).
+- [ ] Correct sign-in yields a session that authenticates later requests and replaces a session the request held;
+  any failure yields `InvalidCredentials`, one verification's cost, and no session (T6–T9, T61, T63).
 - [ ] Sign-out ends only the current session and is idempotent; an account can list and end its own sessions, and
-  the 11th session revokes the oldest (T10, T48, T49).
+  the 11th session revokes the oldest, also under concurrency (T10, T48, T49, T58).
 - [ ] Sessions are refused at exactly AUTH-6's limits, with idle reset only by HTTP requests, handshakes, and
   password change (T11).
 - [ ] A revoked session is refused on the next request, and a revoked, ended, or expired session's WebSockets close
@@ -593,20 +778,26 @@ otherwise. Each case is **determinable** or **deferred**.
   recoverable form, and no response or log contains a password or session credential (T5, T24, T34, T40, T52).
 - [ ] Session credentials meet AUTH-3 and AUTH-4, the cookie meets AUTH-7 with the absolute-deadline expiry, and
   nothing session-related appears in a URL or log (AUTH-5) (T26, T32, T33, T34).
-- [ ] The synchronizer-token CSRF defence works with the cookie `HttpOnly`, and registration and sign-in require the
-  approved `Origin` (T17, T36, T50).
+- [ ] The HMAC-derived synchronizer-token CSRF defence (ADR 0021 A1d) works with the cookie `HttpOnly`, stores
+  nothing, works across tabs, and rotates with the session row; registration and sign-in require the approved
+  `Origin` (T17, T36, T50).
 - [ ] A session from one instance does not authenticate on another (T14).
 - [ ] WebSocket handshakes meet WS-1 to WS-7 with the ADR 0020 A22 normalization, origin-only-itself approval, and
   startup refusal of invalid configuration (T15, T29, T35, T37, T38, T43).
 - [ ] Setup creates a working instance administrator, ships no credential, and refuses a re-run; grant and revoke
-  follow ADM-8 and ADM-9 (T18–T20, T53).
+  follow ADM-8, ADM-9, and MSG-13 with the P49 outcomes (T18–T20, T27, T53).
 - [ ] No email verification and no self-service reset or recovery exist, and their absence is disclosed; recovery is
-  the audited operator reset; an administrator can end sessions but never set, reset, or recover a password (T30,
-  T41, T42, T51).
-- [ ] A known-password change meets AUTH-11 and ADR 0020 A15a–d and creates no reset or recovery path (T22).
+  the audited, ledgered operator reset with ADR 0021's one-time password and a password-change-required session
+  limited to three requests; an administrator can end sessions but never set, reset, or recover a password (T30,
+  T41, T42, T51, T54, T55).
+- [ ] A known-password change meets AUTH-11 and ADR 0020 A15a–d, is serialized per account, fails with
+  `DeletionLedgerUnavailable` when its ledger entry cannot be written, and creates no reset or recovery path (T22,
+  T56, T57).
 - [ ] The three rate-limit domains are separate, operator-configurable, keyed on the AUTH-14 source with the ADR
-  0020 A8b windows, with safe defaults and no hard-coded threshold (T23, T39, T45).
-- [ ] Every audited action writes a record meeting AUD-2 to AUD-5 and ADR 0020 A18e (T30, T46, T51, T53).
+  0020 A8b windows and the P50 right-to-left parse, with safe defaults, no hard-coded threshold, bounded counters,
+  rate-limited current-password re-entry, and no hashing before the cheap checks (T23, T39, T45, T59, T60, T62).
+- [ ] Every audited action writes a record meeting AUD-2 to AUD-5 and ADR 0020 A18e, and every ledgered action its
+  ledger entry or fails (T30, T46, T51, T53, T56).
 - [ ] Invitation codes are stored only as SHA-256 digests (SRV-12) (T47).
 - [ ] Every configurable value is read from configuration; the values "Configuration" lists as fixed are not
   configurable.
@@ -639,6 +830,10 @@ registration does not open before setup completes).
 Answered by ADR 0020: A1b, A1d, A2a–c, A3, A4, A5, A6a–c, A7a–d, A8b–f, A9a, A9b, A10a–e, A11, A12, A13, A15a–e,
 A18a, A18c–e, A19a–c, A20b, A21b, A22a–c, A23a, A25, A26.
 
+Answered or revised by ADR 0021: A1d (HMAC-derived token, nothing stored), the one-time password's rules, the
+current-password re-entry limit, the accepted per-username residual risk, and the MSG-13 ledger entries this area
+writes.
+
 ### Deferred until after the first release
 
 - **A24 — SSO proof of control** and what happens when a username match lacks proof; answered with GitLab SSO
@@ -656,7 +851,7 @@ Delegated under DOC-2 (ADR 0017). Each choice must meet the constraint stated wi
 implementation's pinned dependencies.
 
 - **A1a — Session cookie name suffix.** The literal name after `__Host-`, within AUTH-7.
-- **A1c — CSRF token name.** The header name and the session-read response field, within AUTH-8 and ADR 0020 A1d.
+- **A1c — CSRF token name.** The header name and the session-read response field, within AUTH-8 and ADR 0021 A1d.
 - **A1e — CSRF refusal identifier.** The error identifier and representation for a missing or invalid token.
 - **A7e — Password hash storage format.** Settled as a PHC string by ADR 0020 A7c; only the library's exact
   encoding remains.
@@ -676,7 +871,8 @@ implementation's pinned dependencies.
 - **A23b — Revocation closure mechanism.** How the revocation reaches a live connection and which component closes
   it, within WS-8 and ARCH-2, and how the 30-second revalidation is enforced.
 - **A23c — Close code and reason.** The WebSocket close code, shared by revoked and expired sessions (ADR 0020
-  A23a), any reason text, and how a client tells an intentional closure from a network failure.
+  A23a), the distinct "session renewed" close code used when a password change replaces the row (P48; ADR 0021),
+  any reason text, and how a client tells an intentional closure from a network failure.
 - **A23d — Keepalive and subscription re-check.** Keepalive behaviour; subscribe and reconnect re-check
   authorization (ADR 0020 M5a), and RT-5 authorizes every event.
 - **A18f — Audit atomic mechanism.** One transaction, a coordinated write, or another ordering that satisfies AUD-4
@@ -687,25 +883,27 @@ implementation's pinned dependencies.
 Stages are provisional; implementation starts only when the user asks, and area 2 becomes `active` only through the
 documented process. No amendments to earlier specs are required.
 
-1. Deployment setup and operator commands: `concord setup` completing in one transaction before registration,
-   creating the first administrator, logging the action, shipping no credential, and refusing a re-run; `concord
-   admin grant` and `revoke` (P28–P32; T18–T20, T53).
-2. Account and credential storage: setup-gated registration, atomic account, credential, and session creation,
-   case-insensitive uniqueness at commit, NFC Argon2id with the 12–128 and common-password policy, no email (P1–P6).
-3. Sign-in and session issuance: `Origin`-checked credential verification, rehash, one server-side session per
-   sign-in with the 10-session cap, a CSPRNG credential in the AUTH-7 cookie, SHA-256 digest storage, instance and
-   account scope, and generic failure (P7–P11, P17, P43).
-4. Session lifetime, sign-out, session list, and revocation over HTTP: injected-clock AUTH-6 limits with the
-   ADR 0020 A25 and A26 rules, rotation on authentication, the synchronizer token, and per-request revocation
-   (P13–P15, P18–P21, P44).
-5. WebSocket authentication with area 4: WS-1 to WS-7 handshake and origin checks, WS-8 revalidation and immediate
+1. Account and credential storage and setup: the account, credential, and session tables, NFC Argon2id behind the
+   bounded hashing pool, and `concord setup` in one transaction with the genesis anchor (needs `06`'s ledger adapter),
+   refusing a re-run, before registration opens (P2, P28–P32, P45; T18–T20).
+2. Rate limits and the proxy source, needed before any endpoint that hashes: the P50 parse, the three domains with
+   bounded, admitted-attempt counters, and secret-free authentication logs (P33–P37, P50, P51; T23, T24, T45, T62).
+3. Registration: setup-gated with `SetupRequired`, atomic, case-insensitive uniqueness at commit, policy, no email
+   (P1, P3–P6; T1–T5, T27, T41).
+4. Sign-in and session issuance: `Origin` check, cheap checks before hashing, dummy verification, rehash, the
+   serialized 10-session cap, replacement of a held session, a CSPRNG credential in the AUTH-7 cookie, SHA-256 digest
+   storage, instance and account scope (P7–P11, P17, P43, P45–P47; T6–T9, T58, T60, T61, T63).
+5. Session lifetime, sign-out, session list, CSRF, and revocation over HTTP: injected-clock AUTH-6 limits with the
+   ADR 0020 A25 and A26 rules, the HMAC-derived token and its secret, cookie clearing, `no-store`, and per-request
+   revocation (P13–P15, P18–P22, P44, P48; T10–T12, T17, T32, T36).
+6. WebSocket authentication with area 4: WS-1 to WS-7 handshake and origin checks, WS-8 revalidation and immediate
    closure on revocation or expiry. No path may leave a receive-only connection honouring a dead session.
-6. Rate limits and records: separate sliding-window counters for the three domains on the AUTH-14 source,
-   secret-free authentication event logs (P33–P37), and the AUD-2 to AUD-5 record rule where the audited actions
-   live.
-7. Known-password change: the AUTH-11 operation with current-password re-entry, serialization, audit, and ledger
-   entry; no reset or recovery path.
-8. Operator-assisted recovery: `concord account reset-password` with forced change and restore-lock release,
-   audited (P38). No in-product administrator credential reset exists (AUTH-12).
-9. OIDC-compatibility guard: verify P25 and P26 and that nothing links on a username match alone (A24). No OIDC
-   endpoint, configuration key, or dependency is added.
+7. Audit and the operator administrator commands: the AUD-2 to AUD-5 record rule, `concord admin grant` and `revoke`
+   with ledger entries and the P49 outcomes (needs `01`'s ADM-9 check) (P41, P42, P49; T30, T46, T53).
+8. Known-password change: current-password re-entry under the sign-in limit, per-account serialization, row
+   replacement, audit, and the ledger entry before commit; no reset or recovery path (P46, P48; T22, T56, T57, T59).
+9. Operator-assisted recovery: `concord account reset-password` with ADR 0021's one-time password, the
+   password-change-required session, restore-lock release, no reactivation, ledger entry, and audit (P38; T51, T54,
+   T55). No in-product administrator credential reset exists (AUTH-12).
+10. OIDC-compatibility guard: verify P25 and P26 and that nothing links on a username match alone (A24). No OIDC
+    endpoint, configuration key, or dependency is added.

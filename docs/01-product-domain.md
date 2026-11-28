@@ -9,10 +9,12 @@ description: Defines Concord's first-release domain — instance, account, serve
 
 This document defines the vocabulary and first-release behaviour of Concord's product domain: the entities, the
 journeys the approved decisions produce, the domain errors, and what remains open. Decisions are recorded in
-ADR 0016 and cited here by ID, and answers to this document's questions are recorded in ADR 0020 and cited by
-question ID (for example "ADR 0020 Q2a"); this document does not restate them and contradicts none. Nothing here
-authorizes implementation (DOC-1). Transport, storage schema, authentication mechanics, the permission catalogue,
-and real-time delivery mechanics belong to the later specifications listed under "Out of scope".
+ADR 0016 and cited here by ID, answers to this document's questions are recorded in ADR 0020 and cited by question
+ID (for example "ADR 0020 Q2a"), and ADR 0021's review decisions are cited by their ADR 0016 IDs or as "ADR 0021";
+where ADR 0021 revises ADR 0020 (A1d, M4b, M4c), ADR 0021 wins. This document does not restate them and contradicts
+none. Nothing here authorizes implementation (DOC-1). Transport, storage schema, authentication mechanics, the
+permission catalogue, and real-time delivery mechanics belong to the later specifications listed under "Out of
+scope".
 
 ## Confirmed decisions
 
@@ -22,25 +24,31 @@ Governing decisions (ADR 0016):
   username, non-unique display name), ID-3 (open registration), ID-4 (many servers, one membership each).
 - **Registration and sign-in:** AUTH-1 (local username and password), AUTH-13 (setup before registration; no
   promotion), AUTH-14 (separate rate-limit domains).
-- **Instance administrators:** ADM-6 (separate, membership-conditioned authority), ADM-7 (only they create
-  servers), ADM-8 (operator-command appointment and removal), ADM-11 (recovery), ADM-14 (what recovery grants).
+- **Instance administrators:** ADM-6 (separate, membership-conditioned authority), ADM-7 (only they create servers),
+  ADM-8 (operator-command appointment and removal), ADM-11 (recovery), ADM-14 (what recovery grants), ADM-15 (only
+  usable administrators count for recovery), ADM-15a (recovery targets must be usable; ADR 0021).
 - **Server roles and administration:** ADM-1 to ADM-3 (two-position ladder), ADM-4 (administrator powers), ADM-5
   (how positions are reached), ADM-9 (member-administrator invariant), ADM-10 (appointment and demotion), ADM-12
   (removal), ADM-13 (losing status filters events).
 - **Servers, channels, invitations:** SRV-1 to SRV-11 (servers, channels, private channels, grants, membership,
-  invitations), SRV-12 (CSPRNG code stored as digest), SRV-13 (code never logged; link conditions).
+  invitations), SRV-12 (CSPRNG code stored as digest), SRV-13 (code never logged; link conditions), SRV-14
+  (departing issuers' invitations die; administrator listing).
 - **Messages:** MSG-1 (24-hour edit window), MSG-2 (previous-version visibility), MSG-6 (administrator deletion),
   MSG-10 (rendering policy).
 - **Message retention and deletion:** MSG-3 (history retention, 90 days default), MSG-4 (deletion scope), MSG-5
-  (backup exception, 90 days default), MSG-7 (deletion ledger), MSG-8 (restore pre-exposure steps), MSG-9
-  (post-backup password rollback), MSG-12 (ledger records password changes; restore locks those accounts).
+  (backup exception, 90 days default), MSG-7 (deletion ledger), MSG-8 (restore pre-exposure steps), MSG-9 (post-backup
+  password rollback), MSG-12 (ledger records password changes; restore locks those accounts), MSG-13 (ledger also
+  records channel and account deletion, deactivation and reactivation, instance-administrator grants and revokes, and
+  removing an agent from a channel), with the ledger write order, anchoring, and restore-required mode of ADR 0021.
 - **Direct messages:** DM-1 (any two accounts; no blocking), DM-2 (administrator view and disclosure).
 - **Administrator audit:** AUD-1 (audited actions), AUD-2 (record fields; no content or secrets), AUD-3
   (durable), AUD-4 (written with the action; failure fails the action), AUD-5 (stored in PostgreSQL).
 - **Real-time delivery:** RT-1 to RT-7 and WS-8, WS-9 (owned by area 4; summarized in "Message").
 - **Agents:** AGT-3 (server administrators manage agents), AGT-9 (agent identifiers are reserved usernames),
-  AGT-10 (agent tags) — owned by area 9.
-- **Answers:** ADR 0020 answers every first-release question this document asked (see "Open questions").
+  AGT-10 (agent tags), AGT-12 (who may delete an agent reply) — owned by area 9.
+- **Answers:** ADR 0020 answers every first-release question this document asked (see "Open questions"), and
+  ADR 0021 settles the review's decisions (MSG-13, SRV-14, ADM-15, ADM-15a, revised Q9c, and the
+  conversation-start limit).
 
 Delegated choices that touch this domain are listed under "Open questions", parts 2 and 3.
 
@@ -54,14 +62,19 @@ accounts, usernames, servers, channels, direct messages, invitations, and the ev
 connects instances; the first release exchanges no data between them (ARCH-7).
 
 An instance has an identity that qualifies every entity it owns. The operator sets it at setup as a lowercase DNS
-name, normally the public host; it never changes and is never derived from a request (ADR 0020 Q1a). Its display
-name is operator-configurable and defaults to the identity (ADR 0020 Q1b).
+name, normally the public host; it never changes and is never derived from a request (ADR 0020 Q1a). Setup takes
+it as `--instance-identity <dns-name>`, required, and refuses a value that is not a lowercase DNS name with
+`InstanceIdentityInvalid` (flag and error name delegated, DOC-2). Its display name is operator-configurable and
+defaults to the identity (ADR 0020 Q1b).
 
-An instance may have several instance administrators. Setup, `concord setup --username <name>`, creates the first
-in one transaction and refuses a re-run once complete (AUTH-13; ADR 0020 Q6a). Appointment and removal are
-`concord admin grant --username <name>` and `concord admin revoke --username <name>` (ADM-8; ADR 0020 Q6b), with
-removal refused under ADM-9; removal does not end the account's sessions, because authority is re-evaluated on
-each check (ADR 0020 Q6c). Instance administrators have no powers beyond the confirmed ones (ADR 0020 Q6d).
+An instance may have several instance administrators. Setup, `concord setup --username <name> --instance-identity
+<dns-name>`, creates the first in one transaction, writes the ledger's genesis anchor (ADR 0021), and refuses a
+re-run once complete (AUTH-13; ADR 0020 Q6a). Appointment and removal are `concord admin grant --username <name>`
+and `concord admin revoke --username <name>` (ADM-8; ADR 0020 Q6b); each is ledgered (MSG-13) and audited (ADR 0020
+A18a). Removal that would leave a server without a member administrator is refused with
+`ServerRequiresAdministrator`, the one identifier for every ADM-9 refusal, operator commands included; removal does
+not end the account's sessions, because authority is re-evaluated on each check (ADR 0020 Q6c). Instance
+administrators have no powers beyond the confirmed ones (ADR 0020 Q6d).
 
 ### Account, username, and display name
 
@@ -83,12 +96,21 @@ messages where it has access, and take part in 1:1 direct messages.
   appears, `@username` appears beside it in member lists and profiles, and on hover in
   messages (ADR 0020 Q3c).
 - **Deactivation.** An operator may deactivate or reactivate an account with `concord account deactivate` or
-  `reactivate`; deactivation blocks sign-in and ends every session. Both are audited (ADR 0020 Q15a).
-- **Deletion.** An account may delete itself after re-entering its password; deletion fails with
-  `ServerRequiresAdministrator` while it is the sole member administrator of any server (ADM-9; ADR 0020 Q15a).
-  Deletion ends its memberships, keeps its messages attributed to "Deleted account", leaves its DMs to the other
-  participant, removes its sessions and credentials, and clears its display name (ADR 0020 Q15b). Its username is
-  never reused (ADR 0020 Q15c).
+  `reactivate`; deactivation blocks sign-in and ends every session. Both are audited (ADR 0020 Q15a, A18a) and
+  ledgered, so a restore reapplies them (MSG-13). A deactivated account keeps its memberships and positions and
+  still counts under ADM-9's refusal rule, but not when deciding whether a server needs recovery (ADM-15).
+- **Deletion.** An account may delete itself after re-entering its password; a wrong password fails with
+  `CurrentPasswordIncorrect` (area 2's identifier), and each re-entry counts against the sign-in limit for that
+  username (ADR 0021). Deletion fails with `ServerRequiresAdministrator` while the account is the sole member
+  administrator of any server (ADM-9; ADR 0020 Q15a), and with `InstanceAdministratorDeletionForbidden` (name
+  delegated, DOC-2) while it holds instance-administrator authority, because that authority is removed only by
+  operator command (ADM-8); the operator revokes it first. Deletion ends its memberships, invalidates every
+  unaccepted invitation it issued (SRV-14), keeps its messages attributed to "Deleted account", leaves its DMs to
+  the other participant, removes its sessions and credentials, and clears its display name (ADR 0020 Q15b). It is
+  ledgered, so a restore reapplies it (MSG-13). Its username is never reused (ADR 0020 Q15c). A deleted account is
+  no longer a registered account, so starting a new conversation with it fails with `NotFound` (DM-1); the
+  existing conversation becomes read-only: the other participant keeps its history, and a send is refused with
+  `ConversationReadOnly` (ADR 0021 Q15d).
 
 ### Instance-aware identity
 
@@ -102,15 +124,19 @@ remote-identity handling is defined here.
 
 A server is a private container with a member roster, at least one channel, and one ordered role ladder (SRV-1,
 SRV-2, ADM-1). Only an instance administrator can create one, without limit (ADM-7; ADR 0020 Q5b); any other
-account's attempt fails with `ServerCreationForbidden`. A server name is required, 1–100 code points, and not
-unique (otherwise `ServerNameInvalid`; ADR 0020 Q5a). The creator becomes a member holding Administrator and names
-the first channel, which is non-private with `general` suggested (SRV-1, SRV-2; ADR 0020 Q9b). Only members can
-read or operate a server; a non-member instance administrator is refused like any other non-member (ADM-6), apart
-from recovery (ADM-11, ADM-14). A server always retains at least one member administrator (ADM-9).
+account's attempt fails with `ServerCreationForbidden`. A server name is required, 1–100 code points, and not unique
+(otherwise `ServerNameInvalid`; ADR 0020 Q5a); it is counted after NFC normalization and trimming, and control and
+format characters are refused, as for display names (delegated, DOC-2, following Q3b). The creator becomes a member
+holding Administrator and names the first channel, which is non-private with `general` suggested (SRV-1, SRV-2;
+ADR 0020 Q9b). Only members can read or operate a server; a non-member instance administrator is refused like any
+other non-member (ADM-6), apart from recovery (ADM-11, ADM-14). A server always retains at least one member
+administrator (ADM-9).
 
-A server administrator may rename the server, or delete it after typing its name to confirm. Deletion deletes
-every message in it under MSG-4, records the deletion in the ledger, and is audited; ADM-9 and SRV-2 stop
-applying once the server no longer exists (ADR 0020 Q5c).
+A server administrator may rename the server, or delete it after typing its name to confirm; any other member
+fails with `Forbidden`, and a typed name that does not equal the current name, compared after the same
+normalization, fails with `ServerNameConfirmationMismatch` and changes nothing (name delegated, DOC-2). Deletion
+deletes every message in it under MSG-4, records the deletion in the ledger, and is audited; ADM-9 and SRV-2 stop
+applying once the server no longer exists (ADR 0020 Q5c, A18a).
 
 ### Membership and invitation
 
@@ -122,8 +148,11 @@ members (ADM-14); registration never creates one.
 
 - **Leaving and removal.** A member may leave; only server administrators may remove members, without a reason
   (ADM-12). Both, and demotion (ADM-10), are refused with `ServerRequiresAdministrator` when they would leave no
-  member administrator (ADM-9). A non-administrator's removal attempt fails with `MemberRemovalForbidden`.
-  Messages are retained, rejoining needs a new invitation and starts at Member, and direct messages are
+  member administrator (ADM-9). A non-administrator's removal attempt fails with `MemberRemovalForbidden`,
+  as does an administrator's attempt to remove themselves, since leaving is how they exit (ADR 0020 R6f); an
+  administrator may demote themselves, subject to ADM-9 (ADR 0020 R6g). Removals, appointments, and demotions are
+  audited (ADR 0020 A18a). Leaving or removal invalidates every unaccepted invitation the departing member issued
+  (SRV-14). Messages are retained, rejoining needs a new invitation and starts at Member, and direct messages are
   unaffected (SRV-9). Beyond ADM-9 and ADM-12 there are no restrictions among administrators, and there is no
   role removal separate from demotion (ADR 0020 Q11c, Q11d).
 - **Invitation lifecycle.** An invitation leads to one server and may be accepted once (SRV-11). The first
@@ -133,8 +162,15 @@ members (ADM-14); registration never creates one.
   account that is already a member fails with `AlreadyMember` (ADR 0020 Q7j). A refused acceptance, for rate
   limit, expiry, or already-member, does not consume the code (ADR 0020 Q7f). Any server member may issue
   invitations, and that remains the policy (SRV-10; ADR 0020 Q7a). The issuer or any server administrator may
-  revoke one, after which acceptance fails with `InvitationRevoked`; invitations are never targeted, and an
-  expired one is replaced by issuing a new one (ADR 0020 Q7e).
+  revoke one, after which acceptance fails with `InvitationRevoked`; any other member fails with `Forbidden`.
+  Invitations are never targeted, and an expired one is replaced by issuing a new one (ADR 0020 Q7e). When the
+  issuer leaves, is removed, or deletes their account, every unaccepted invitation they issued becomes invalid in
+  the same transaction, and a later acceptance fails with `InvitationRevoked` (SRV-14; reuse of that identifier
+  delegated, DOC-2). A code that matches no stored digest, including a malformed one, fails with
+  `InvitationNotFound` (name delegated, DOC-2) and counts against the acceptance limit like any other attempt.
+- **Listing.** A server administrator can list the server's outstanding invitations — unaccepted, unrevoked, and
+  unexpired — showing each one's issuer and its creation and expiry times, never the code or its digest, and can
+  revoke any of them from the list (SRV-14). Any other member fails with `Forbidden`; a non-member gets `NotFound`.
 - **Code secrecy.** The code carries 128 bits of CSPRNG entropy (ADR 0020 Q7b), with its encoding delegated
   (part 2). Only its SHA-256 digest is stored, unsalted, and acceptance looks the code up by digest (SRV-12;
   ADR 0020 Q7c). A link carries the code in the URL fragment (`#…`), which never reaches a server or `Referer`;
@@ -157,7 +193,10 @@ channel-creation right.
 A channel name is 1–80 characters from `a–z`, `0–9`, `-`, and `_` (otherwise `ChannelNameInvalid`), unique within
 its server case-insensitively (otherwise `ChannelNameTaken`), and channels are listed alphabetically (ADR 0020
 Q9a). A server administrator, or the creator while they still have access, may rename or delete a channel other
-than the last (ADR 0020 Q9c). A channel cannot switch between private and non-private (ADR 0020 R4i).
+than the last (ADR 0020 Q9c); any other member who can see it fails with `Forbidden`. Deleting a channel deletes
+every message in it under MSG-4, removes its agent assignments and private-channel grants, writes one ledger entry
+for the channel, whose reapply deletes every message in it, and is audited (ADR 0021 Q9c; MSG-13; ADR 0020
+A18a). A channel cannot switch between private and non-private, and no operation changes it (ADR 0020 R4i).
 
 - **Non-private channels** are visible to, and writable by, every server member (SRV-4).
 - **Private channels** are visible to and writable by their creator, explicitly added members, and every server
@@ -180,8 +219,10 @@ ADM-10, ADM-14); no other route exists (ADR 0020 Q11f).
 Member holds exactly the confirmed floors. Administrator holds the ADM-4 powers plus renaming and deleting the
 server and any channel and managing agents (AGT-3), and nothing else (ADR 0020 Q11a). The ladder cannot be edited
 and there are no permission overrides (ADR 0020 Q11b). An appointment takes effect immediately with no
-acceptance step, after the acting administrator confirms; appointing a non-member fails with `NotAMember`. A
-demotion is not put to the target, who learns of it through the membership event. Both are audited (ADR 0020
+acceptance step, after the acting administrator confirms; appointing a non-member fails with `NotAMember`, and
+appointing a member who already holds Administrator succeeds without change and writes no audit record (delegated,
+DOC-2). A non-administrator's appointment or demotion attempt fails with `Forbidden`. A demotion is not put to the
+target, who learns of it through the membership event. Both are audited (ADR 0020
 Q11e).
 
 A server administrator is a member holding Administrator, or an instance administrator who is a current member
@@ -189,18 +230,31 @@ A server administrator is a member holding Administrator, or an instance adminis
 because their status comes from instance authority (ADR 0020 Q11c). Instance-administrator authority is
 deployment-wide, granted and removed only by operator command (ADM-8), and evaluated beside the ladder.
 
-Recovery of a server with no administrator follows ADM-11 and ADM-14 (ADR 0020 Q6e). It lists the server's current
-members by display name and username only, with no content; the acting instance administrator picks one, who
-receives Administrator. When the server has no members, the acting instance administrator may make themselves
-its member and Administrator, the only case in which recovery confers membership. Only the new position and the
-audit record remain afterwards.
+Recovery of a server with no administrator follows ADM-11, ADM-14, and ADM-15 (ADR 0020 Q6e). Its precondition is
+that the server has no usable member administrator: a member administrator whose account is deactivated or
+restore-locked does not count, so a server whose only administrator is deactivated or locked can be recovered
+(ADM-15). The precondition is read from current state and re-checked inside the recovery transaction; when a usable
+member administrator exists, recovery fails with `RecoveryNotRequired` (name delegated, DOC-2) and changes nothing.
+ADM-9's refusal rule still counts every member administrator, deactivated or locked included. It lists the server's
+current members by display name and username only, with no content; the acting instance administrator picks one, who
+receives Administrator. The picked member must be usable: recovery cannot grant Administrator to a deactivated or
+restore-locked member, and such a pick fails with `RecoveryTargetUnusable` and changes nothing (ADR 0021 ADM-15a);
+the usability check is re-read inside the recovery transaction with the precondition. When the server has no members,
+or has members of whom none is usable, the acting instance administrator may make themselves its member and
+Administrator (ADM-14; ADR 0021 ADM-15a), and a self-join while any member is usable fails with
+`RecoveryTargetUnusable`; these are the only cases in which recovery confers membership. Only the new
+position, any membership it created, and the audit record remain afterwards.
 
 ### Direct message
 
 A direct-message conversation is a private 1:1 conversation on one instance with exactly two participant slots,
 which may hold the same account: each pair of accounts, or one account with itself, has exactly one, which is
 reused (ADR 0020 Q12a, Q12b).
-Any two registered accounts may start one without sharing a server, and no blocking exists (DM-1). Group
+Any two registered accounts may start one without sharing a server, and no blocking exists (DM-1). Because the
+peer is named by username, starting a conversation reveals whether that username exists, so starting is rate
+limited per account to 30 per hour by default (operator-configurable; area 6 owns the key) and a refused start is
+`rate_limited` and creates nothing. Every start counts, including a repeat start that returns the existing
+conversation; reading a conversation by its identifier is not a start (ADR 0021; area 5 owns the operations). Group
 conversations are not in the first release. Apart from instance-administrator access (DM-2), its messages are
 available only to its participants. Previous versions of DM messages are visible only to instance administrators
 (MSG-2). Each account's last-read position is tracked per channel and per conversation and never shown to others
@@ -228,28 +282,43 @@ message to the conversation's participants.
   and retains the previous version. An edit at or after creation plus 24 hours fails with `EditWindowExpired`,
   and the UI offers no edit affordance then; the transport representation is delegated (Q13a). Previous versions
   follow MSG-2 and MSG-3; deletion follows MSG-4. Only server administrators, including member instance
-  administrators, may delete another member's server message (MSG-6; ADR 0020 Q13b); no administrator may edit
+  administrators, may delete another member's server message (MSG-6; ADR 0020 Q13b), with one exception: the
+  tagging user may also delete an agent's reply to their message (AGT-12, owned by area 9); any other attempt fails
+  with `Forbidden`; no administrator may edit
   another account's message (ADR 0020 Q13c). A deleted message leaves a "Message deleted" placeholder showing its
   author and time but no content (ADR 0020 Q13e). An edit and a delete of one message are serialized: if the
-  delete commits first the edit fails with `NotFound`, otherwise the delete removes both versions (ADR 0020 Q16f,
-  area 4 M4e).
-- **Audit.** Each administrator view of DM contents or a previous version, each deletion of another member's
-  server message, and each recovery is audited under AUD-1 to AUD-5. Records are kept 1 year (at least 90 days),
-  read by instance administrators through a read-only page, hold the area 2 A18e field set, and refused attempts
-  are recorded with outcome "denied" (ADR 0020 Q13f, owned by area 2 A18).
+  delete commits first the edit fails with `NotFound`, otherwise the delete removes both versions (ADR 0020 M4e).
+  Message identifiers are never reused.
+- **Audit.** Each administrator view of DM contents or a previous version, each deletion of another member's server
+  message, and each recovery is audited under AUD-1 to AUD-5. ADR 0020 A18a adds the other audited actions this
+  document names: role changes, member removals, private-channel access changes, channel and server deletion,
+  instance-administrator grants and revokes, deactivation and reactivation, and every restore. Records are kept 1
+  year (at least 90 days), read by instance administrators through a read-only page, hold the A18e field set, and
+  refused attempts are recorded with outcome "denied" (ADR 0020 A18a–e, owned by area 2).
 - **Retention.** Previous-version retention accepts 1–3,650 days; a version's age runs from the moment a newer
   version replaced it, and it expires at exactly the end of the period (MSG-3; ADR 0020 Q16b).
 - **Backup and restore.** Deleted content may remain only in Concord-controlled backups (MSG-5), kept 90 days,
   configurable from 7 to 365, and deleted by the backup tooling after that; the supported minimum is a daily
-  `pg_dump` in custom format (ADR 0020 Q16c, area 6 O5). The ledger is an append-only, hash-chained JSON-lines
-  file outside the database and its backups, written and fsynced before each deletion commits, holding no content
-  (MSG-7; ADR 0020 Q16d, area 4 M4b). A restore runs `concord restore` in restore mode, which refuses user traffic
-  with `503` until it has verified the ledger, reapplied deletions, enforced retention, invalidated every session
-  and invitation, locked affected accounts, and verified the result (MSG-8; ADR 0020 Q16e, area 4 M4d). Every
-  account whose password changed after the backup is locked until an operator reset, so an old password never
-  authenticates again (MSG-9, MSG-12; ADR 0020 Q16g). Event-log rows carry no content and expire with normal event
-  retention (ADR 0020 Q16f, area 4 M4g). Independently saved recipient copies are outside Concord's control and
-  approve no other retention.
+  `pg_dump` in custom format (ADR 0020 Q16c, O5a, O5f). The ledger is an append-only, hash-chained JSON-lines
+  store outside the database and its backups, holding identifiers and times and never content (MSG-7; ADR 0020
+  Q16d, M4b). It records message, channel, server, and account deletion, password changes, deactivation and
+  reactivation, instance-administrator grants and revokes, and removing an agent from a channel (MSG-12, MSG-13;
+  ADR 0021 AG15). Each ledgered transaction, after
+  all authorization and validation, records its ledger sequence and the ledger head in the database, appends the
+  entry with a durable acknowledgement, and then commits; a refused action writes no entry, and crash
+  reconciliation resolves pending entries against the database's recorded sequence, never by whether the target
+  exists (ADR 0021; area 4/6). Every backup therefore carries its anchor, and `concord setup` writes a genesis
+  anchor. A restore runs `concord restore`, which refuses user traffic with `503` until it has verified the ledger,
+  reapplied every entry after the restored anchor, enforced retention, invalidated every session and invitation,
+  locked affected accounts, and verified the result, including that every reapplied target is in its post-action
+  state (MSG-8; ADR 0020 M4d; ADR 0021). At every start the backend enters the same restore-required mode when the
+  ledger's committed tail is ahead of the database's anchor or a restore-in-progress flag is set, so a manual
+  `pg_restore` is gated too (ADR 0021). Every account whose password changed after the backup is locked until an
+  operator reset with a single-use one-time password, so an old password never authenticates again; a reset does
+  not reactivate a deactivated account (MSG-9, MSG-12; ADR 0020 Q16g; ADR 0021). Event-log rows carry no content
+  and expire with normal event retention (ADR 0020 M4g). Independently saved recipient copies, and content sent to
+  an external agent's provider or service, are outside Concord's control and approve no other retention (MSG-5,
+  MSG-11, AGT-20).
 - **Real-time delivery.** Events are recorded transactionally, ordered per stream, delivered at least once
   without bodies, and authorized at delivery; a lost resource authorization filters that resource only, while a
   revoked or ended session's connections close (RT-1 to RT-7, WS-8, WS-9). Mechanics belong to area 4; counter
@@ -269,6 +338,7 @@ This document names no configuration key; keys belong to areas 2 and 6 or are de
 | Backup retention (MSG-5) | 90 days | 7–365 days (ADR 0020 Q16c) | Area 6 |
 | Invitation-acceptance rate limit (AUTH-14) | Implementer's safe default per 15-minute sliding window, keyed by client source and by account (ADR 0020 Q7g) | Operator-configurable | Delegated (Q7k) |
 | Invitation-issuance limit (ADR 0020 Q7i) | 20 per account per hour | Operator-configurable | Delegated (Q7k pattern) |
+| Conversation-start limit (ADR 0021) | 30 per account per hour | Operator-configurable | Area 6 |
 
 Fixed values, not configurable: username 3–32 characters, display name 1–64 code points, server name 1–100 code
 points, channel name 1–80 characters, message body at most 4,000 code points, invitation validity 24 hours, edit
@@ -276,7 +346,9 @@ window 24 hours.
 
 ## Errors
 
-These are domain failures; their transport representation and error payloads belong to area 5.
+These are domain failures; their transport representation and error payloads belong to area 5. This document owns
+each identifier below unless the row names another area; in particular it owns `ServerRequiresAdministrator`,
+`RecoveryNotRequired`, `RecoveryTargetUnusable`, and `ServerNameConfirmationMismatch`, which areas 3 and 5 cite.
 
 | Error | Raised when |
 | --- | --- |
@@ -285,18 +357,27 @@ These are domain failures; their transport representation and error payloads bel
 | `UsernameReserved` | registration names a reserved username or an agent identifier (ADR 0020 Q2b; AGT-9) |
 | `DisplayNameInvalid` | a display name breaks the ADR 0020 Q3b rules |
 | `ServerCreationForbidden` | an account without instance-administrator authority creates a server |
-| `ServerNameInvalid` | a server name is empty or longer than 100 code points |
+| `ServerNameInvalid` | a server name is empty or longer than 100 code points after normalization, or holds a control or format character |
+| `ServerNameConfirmationMismatch` | a server deletion's typed name does not equal the server's name (name delegated, DOC-2) |
+| `InstanceIdentityInvalid` | `concord setup` receives an instance identity that is missing or not a lowercase DNS name (name delegated, DOC-2) |
 | `NotFound` | the caller cannot see the resource, including a non-member acting on a server (ADR 0020 R6h; see below) |
+| `ConversationReadOnly` | a participant sends in a DM whose other participant deleted their account (ADR 0021 Q15d) |
+| `Forbidden` | the caller can see the resource but lacks the permission: appointment, demotion, history access, editing another's message, deleting another's message or a DM, channel or server rename or delete, private-channel management, invitation revocation or listing (ADR 0020 R6h) |
 | `NotAMember` | the target of an action is not a member of the server, such as an appointment of a non-member (ADR 0020 R2a, R6h) |
 | `AlreadyMember` | an account that already holds the membership accepts an invitation to that server; the code is not consumed |
 | `InvitationExpired` | an invitation is accepted at or after its issuance time plus 24 hours |
 | `InvitationAlreadyUsed` | an invitation that already produced a membership is accepted again |
-| `InvitationRevoked` | a revoked invitation is accepted |
+| `InvitationRevoked` | a revoked invitation, or one invalidated by its issuer's departure (SRV-14), is accepted |
+| `InvitationNotFound` | a presented code matches no stored digest, including a malformed code (name delegated, DOC-2) |
 | `InvitationIssuanceLimitReached` | an account exceeds the invitation-issuance limit |
 | `ChannelNameInvalid` | a channel name breaks the ADR 0020 Q9a form |
 | `ChannelNameTaken` | a channel name is already used in the server, case-insensitively |
 | `LastChannelDeletionForbidden` | deleting a server's only remaining channel is attempted |
-| `ServerRequiresAdministrator` | an operation, including account deletion, would leave a server with zero member administrators |
+| `ServerRequiresAdministrator` | any operation would leave a server with zero member administrators: leaving, removal, demotion, account deletion, or `concord admin revoke` — the one identifier for every ADM-9 refusal |
+| `InstanceAdministratorDeletionForbidden` | an account holding instance-administrator authority deletes itself (ADM-8; name delegated, DOC-2) |
+| `CurrentPasswordIncorrect` | account deletion presents the wrong current password (area 2's identifier) |
+| `RecoveryNotRequired` | recovery is invoked on a server that has a usable member administrator (ADM-15; name delegated, DOC-2) |
+| `RecoveryTargetUnusable` | recovery picks a member whose account is deactivated or restore-locked, or the actor self-joins while a usable member exists (ADR 0021 ADM-15a) |
 | `MemberRemovalForbidden` | an account without member-removal authority attempts to remove a member |
 | `EditWindowExpired` | an edit is attempted at or after 24 hours from the message's creation |
 | `MessageTooLong` | a message body exceeds 4,000 code points |
@@ -315,7 +396,9 @@ the caller can see it but lacks the permission (ADR 0020 R6h; area 3).
    Administrator, and names the first channel, which is non-private (SRV-1, SRV-2; ADR 0020 Q5a, Q9b).
 3. **Invite and join.** A member issues an invitation and shares its link or code (SRV-10; ADR 0020 Q7d); a
    signed-in account accepts a valid, unused, unrevoked one and becomes a member. A second acceptance, one at or
-   after 24 hours, or one by an existing member fails. Code handling and limits follow "Membership and invitation".
+   after 24 hours, or one by an existing member fails. A server administrator lists outstanding invitations and
+   revokes any; a departing member's unaccepted invitations die with their membership (SRV-14). Code handling and
+   limits follow "Membership and invitation".
 4. **Create a channel.** A member creates a channel, which may be private; a non-member, including a non-member
    instance administrator, fails. Naming, visibility, posting, and private-channel management follow "Channel".
 5. **Chat in a channel.** Members with access exchange messages in real time under the delivery rules in
@@ -343,10 +426,14 @@ the caller can see it but lacks the permission (ADR 0020 R6h; area 3).
     or removal, rejoining starts at Member, and direct messages are unaffected (SRV-9).
 11. **Recover a server with no administrators.** An instance administrator, including a non-member, picks a
     current member to receive Administrator, or makes themselves member and Administrator of a server with no
-    members; recovery grants no content access by itself and is audited (ADM-11, ADM-14, AUD-1; ADR 0020 Q6e).
+    members or none usable; recovery grants no content access by itself and is audited. A server whose only member
+    administrators are deactivated or restore-locked can be recovered; one with a usable member administrator
+    cannot, and a deactivated or restore-locked member cannot be picked (ADM-11, ADM-14, ADM-15, ADM-15a, AUD-1;
+    ADR 0020 Q6e; ADR 0021).
 12. **Delete an account.** An account deletes itself after re-entering its password, unless it is the sole member
-    administrator of a server; its messages stay attributed to "Deleted account" and its username is never reused
-    (ADR 0020 Q15a–c).
+    administrator of a server or holds instance-administrator authority; its messages stay attributed to "Deleted
+    account", its unaccepted invitations die, the deletion is ledgered, and its username is never reused (ADR 0020
+    Q15a–c; SRV-14; MSG-13).
 
 ## Out of scope
 
@@ -370,7 +457,11 @@ Q8 was resolved earlier by the membership decisions and is not listed.
 Answered by ADR 0020: Q1a, Q1b, Q2a–c, Q3a–c, Q5a–c, Q6a–f, Q7a–j (Q7g with A8b, Q7h with A8c), Q9a–c, Q10a–d,
 Q11a–g, Q12a–c, Q13b–e, Q13f (with A18a–e), Q14a–g, Q15a–c, Q16b–d, Q16e (with M4d), Q16f (with M4e, M4g, M3c),
 Q16g. For Q16f, no database replicas exist in v1, and the frontend holds message bodies only in memory, dropping a
-deleted one when its deletion event or a resync arrives.
+deleted one when its deletion event or a resync arrives. ADR 0021 settles the review's decisions for this
+document: SRV-14, MSG-13 (including agent removal from a channel), ADM-15, ADM-15a, the revised Q9c, and the
+conversation-start limit (30 per account per hour).
+
+Q15d is answered by ADR 0021: the conversation becomes read-only.
 
 #### Deferred until after the first release
 
@@ -385,6 +476,11 @@ deleted one when its deletion event or a resync arrives.
 - Markdown renderer and its pinned version — maintained, enforcing MSG-10 and ADR 0020 Q14b–c in the frontend.
 - Per-stream counter serialization against concurrent appends — a lower value always commits before a higher one
   (RT-2).
+- Choices made in this document under DOC-2, each recorded with the implementation: the `--instance-identity`
+  setup flag and `InstanceIdentityInvalid`; server-name normalization (NFC, trim, no control or format characters);
+  the error names `ServerNameConfirmationMismatch`, `InvitationNotFound`, `InstanceAdministratorDeletionForbidden`,
+  and `RecoveryNotRequired`; reuse of `InvitationRevoked` for SRV-14 invalidation; and appointment of an existing
+  Administrator as a no-op without an audit record.
 
 ### Part 3 — Delegated by ADR 0017
 
@@ -395,27 +491,33 @@ implementation's pinned dependencies.
   instance-qualified opaque identifier, or another form), provided it meets ID-1.
 - **Q7k — Rate-limit configuration keys.** Key names and accepted-value validation for invitation acceptance and
   issuance, following area 2 A8's pattern.
-- **Q7l — Acceptance refusal identifiers.** Error identifiers for a rate-limited acceptance and for the loser of a
-  concurrent acceptance, within area 5's error conventions.
+- **Q7l — Rate-limited acceptance identifier.** The error identifier for a rate-limited acceptance, within area 5's
+  error conventions. The loser of a concurrent acceptance is not delegated: it fails with `InvitationAlreadyUsed`
+  (ADR 0020 Q7f).
 - **Q9d — Concurrent last-channel deletion.** The mechanism that stops two concurrent deletions from both
   succeeding, provided SRV-2 always holds.
 - **Q13a — Late-edit error transport.** The transport representation of `EditWindowExpired`, within area 5's
   error envelope.
 - **Q16a — History-retention configuration key.** The key name for the MSG-3 retention period.
 
-Answered by ADR 0016: Q6 removal of authority from a sole member administrator (ADM-8, ADM-9: refused); Q11
-recovery's content-access effect (ADM-11);
-Q13 history retention duration (MSG-3).
+Three questions from this document's earliest draft, numbered before the current Q-IDs, were answered by ADR 0016:
+removal of authority from a sole member administrator (refused; ADM-8, ADM-9), recovery's content-access effect
+(none; ADM-11), and the history retention duration (90 days default; MSG-3).
 
 ## Testing
 
 These tests run against an isolated test database or in-memory repository, create their own instance data, and
-inject the clock used for invitation and edit expiry. They make no external network calls, use no wall-clock
-sleeps, and do not depend on test order. T14 and T79 must run against a local, isolated PostgreSQL database; an
-enforcing in-memory fake may supplement them but does not replace them. Tests needing administrator authority use
-a member holding Administrator or a member instance administrator (ADM-6); a non-member instance administrator is
-used only for the no-content-access and recovery cases. Invitations and setup completion may be constructed
-through test-only fixtures where a test is not about issuance or the setup command.
+inject one clock used for every time-dependent rule: invitation expiry, the edit window, previous-version retention,
+rate-limit and issuance windows, and audit and ledger timestamps. They make no external network calls, use no
+wall-clock sleeps, and do not depend on test order. T14, T32, T77, T79, T88, T93, T96, and every test asserting that
+a refused action changed no state or that an audit or ledger write is coupled to its action must run against a
+local, isolated PostgreSQL database; an enforcing in-memory fake may supplement them but does not replace them. The
+ledger is exercised through its storage adapter: a simulated append-only or write-once store that refuses
+truncation, rewrite, and deletion and can be made to fail an append, so no test needs a real file attribute or
+object store. Tests needing administrator authority use a member holding Administrator or a member instance
+administrator (ADM-6); a non-member instance administrator is used only for the no-content-access and recovery
+cases. Invitations and setup completion may be constructed through test-only fixtures where a test is not about
+issuance or the setup command.
 
 1. **T1 — Duplicate username is refused.** Given account `alice`, when a second registration uses `alice`, then
    it fails with `UsernameAlreadyTaken` and the account count is unchanged.
@@ -436,7 +538,7 @@ through test-only fixtures where a test is not about issuance or the setup comma
    T + 23:59:59, then it creates a membership; when the second is accepted at exactly T + 24:00:00, then it fails
    with `InvitationExpired` and creates no membership.
 9. **T9 — Direct messages have two participants.** Given accounts A, B, and C and a conversation between A and B,
-   when A writes a message, then B reads it and C cannot access the conversation.
+   when A writes a message, then B reads it and C's read fails with `NotFound`.
 10. **T10 — Administrator inherits every Member permission.** Given the two-position ladder and two test-defined
     capabilities, one granted at Member and one only at Administrator, when a member holding Administrator is
     checked for the Member capability, then it passes; when a member holding Member is checked for the
@@ -457,7 +559,8 @@ through test-only fixtures where a test is not about issuance or the setup comma
 16. **T16 — Creation grants membership, Administrator, and a named channel.** Given an instance administrator,
     when they create server `Ops` and name the first channel `general`, then they are a member holding
     Administrator, which counts as a server administrator, and the server contains that channel, which is
-    non-private (ADR 0020 Q9b). An empty server name, or one of 101 code points, fails with `ServerNameInvalid`.
+    non-private (ADR 0020 Q9b). An empty or whitespace-only server name, one of 101 code points after trimming, or
+    one holding a control character fails with `ServerNameInvalid`; `  Ops  ` is stored as `Ops`.
 17. **T17 — Last-channel deletion is refused.** Given a server with one channel, when its deletion is attempted,
     then it fails with `LastChannelDeletionForbidden` and the channel remains. The concurrency mechanism is
     delegated (Q9d).
@@ -468,13 +571,18 @@ through test-only fixtures where a test is not about issuance or the setup comma
 19. **T19 — Multiple instance administrators.** Given an instance whose setup established its first
     administrator, when `concord admin grant --username bob` runs, then both can create servers; when
     `concord admin revoke --username bob` runs while Bob is not a sole member administrator, then Bob can no
-    longer create servers, Bob's sessions remain valid, and an audit record names "operator" as the actor
-    (ADR 0020 Q6b, Q6c).
+    longer create servers, Bob's sessions remain valid, an audit record names "operator" as the actor, and one
+    ledger entry exists for each of the grant and the revoke (MSG-13). When Bob is a server's sole member
+    administrator, `revoke` fails with `ServerRequiresAdministrator`, Bob keeps the authority, and no ledger entry
+    is written (ADM-9; ADR 0020 Q6b, Q6c).
 20. **T20 — A member creates a private channel.** Given a member, when they create a private channel, then it
     exists and is recorded as private; visibility is T22.
 21. **T21 — Deployment setup establishes an administrator.** Given a fresh instance, when
-    `concord setup --username ops-admin` completes with the password from `--password-stdin`, then exactly one
-    instance administrator exists and setup is marked complete; a second run is refused and changes nothing; a run
+    `concord setup --username ops-admin --instance-identity chat.example.test` completes with the password from
+    `--password-stdin`, then exactly one instance administrator exists, the instance identity reads
+    `chat.example.test`, the ledger holds a genesis anchor, and setup is marked complete; with the identity
+    missing, `Chat.Example.Test`, or `chat example`, setup fails with `InstanceIdentityInvalid` and creates
+    nothing; a second run is refused and changes nothing; a run
     interrupted before commit leaves no administrator and can be run again (ADR 0020 Q6a). The username chosen must
     not be reserved.
 22. **T22 — Private-channel visibility.** Given a private channel, its creator, an added member, a member holding
@@ -483,39 +591,43 @@ through test-only fixtures where a test is not about issuance or the setup comma
 23. **T23 — Private-channel membership management.** Given a private channel and two unadded members, when its
     creator adds one and a server administrator adds the other, then both see it; when the creator removes the
     first and the administrator removes the second, then neither does. An added member who tries to add or remove
-    someone is refused (ADR 0020 R4b).
+    someone fails with `Forbidden` (ADR 0020 R4b).
 24. **T24 — Everyone who can see a private channel can send.** Given a private channel, its creator, an added
     member, a server administrator, and an unadded member, when each sends a message, then the first three
-    succeed and the unadded member is denied.
+    succeed and the unadded member fails with `NotFound`, since they cannot see it.
 25. **T25 — Non-private channels are visible to all members.** Given a non-private channel and a member who is
     neither its creator nor an administrator, when visibility is checked, then the member sees it.
 26. **T26 — A server administrator revokes a non-administrator creator's access.** Given a private channel whose
     creator is not a server administrator, when a server administrator revokes the creator's access, then the
-    creator can no longer see, send, or manage members, and the administrator still can. Restoration is T29; a
-    creator who is a server administrator is T73.
+    creator's reads, sends, and member changes fail with `NotFound`, and the administrator still can. Restoration is
+    T29; a creator who is a server administrator is T73.
 27. **T27 — Administrators control collectively after the creator leaves.** Given a private channel whose
     creator is no longer a member (fixture), when two server administrators independently add or remove
     members, then both can and both see the channel; no automatic transfer occurs.
 28. **T28 — Every member can send in non-private channels.** Given a non-private channel, a member, a non-member,
-    and a non-member instance administrator, when each sends, then the member succeeds and both others are
-    denied.
+    and a non-member instance administrator, when each sends, then the member succeeds and both others fail with
+    `NotFound` (ADR 0020 R6h).
 29. **T29 — A server administrator restores a non-administrator creator's access.** Given a revoked
     non-administrator creator, when a server administrator restores access, then the creator can see, send, and
     manage the channel again.
 30. **T30 — A member holding Administrator appoints another server administrator.** Given a member holding
     Administrator and another member, when the holder appoints the member and confirms, then the member counts as
     a server administrator immediately, with no acceptance step, instance administrator, higher role, or separate
-    approval, and an audit record is written; appointing a non-member fails with `NotAMember` (ADR 0020 Q11e).
-    *Determinable.*
+    approval, and an audit record is written; appointing a non-member fails with `NotAMember` (ADR 0020 Q11e);
+    appointing the new administrator again succeeds with no change and no further audit record; an ordinary
+    member's appointment attempt fails with `Forbidden`. *Determinable.*
 31. **T31 — The last member administrator cannot leave.** Given a server with exactly one member administrator,
     when that administrator attempts to leave, then it fails with `ServerRequiresAdministrator` and they remain a
     member and administrator. A non-member instance administrator elsewhere never counts.
 32. **T32 — The last member administrator cannot be removed.** Given a server with exactly one member
-    administrator, when their removal is attempted, then it fails with `ServerRequiresAdministrator` and they
-    remain a member and administrator.
-33. **T33 — The last member administrator cannot lose the role or be demoted.** Given a server with exactly one
-    member administrator, when role removal or demotion is attempted, then both fail with
-    `ServerRequiresAdministrator` and they remain a member and administrator.
+    administrator A and an ordinary member, when A removes themselves through the removal path or the member
+    removes A, then each fails with `MemberRemovalForbidden` (ADR 0020 R6f, ADM-12) and A remains a member and
+    administrator. Given two member administrators who remove each other concurrently against a local, isolated
+    PostgreSQL database, then at most one removal commits and a fresh transaction reads at least one member
+    administrator (ADM-9; mechanism delegated, DOC-2).
+33. **T33 — The last member administrator cannot be demoted.** Given a server with exactly one member
+    administrator, when they demote themselves (ADR 0020 R6g), then it fails with `ServerRequiresAdministrator`
+    and they remain a member and administrator; no role removal separate from demotion exists (ADR 0020 Q11d).
 34. **T34 — Replacing the sole administrator permits departure.** Given one administrator and another member,
     when the administrator appoints the member and then leaves, then the leave succeeds and the appointee remains
     an administrator (ADR 0020 Q11e). *Determinable.*
@@ -531,7 +643,8 @@ through test-only fixtures where a test is not about issuance or the setup comma
 39. **T39 — Removal retains messages.** Given a server administrator and a member with channel messages, when the
     administrator removes the member, then the messages remain.
 40. **T40 — Rejoining requires a new invitation and Member.** Given a former member, when they attempt to rejoin
-    without an invitation, then they are denied; when they accept a new one, then they are a member holding
+    without an invitation, then no operation admits them and their reads of the server fail with `NotFound`; when
+    they accept a new one, then they are a member holding
     Member.
 41. **T41 — Direct messages are unaffected by server membership.** Given two accounts with a conversation, when
     one leaves or is removed from a server, then the conversation and its messages remain accessible to both.
@@ -549,11 +662,12 @@ through test-only fixtures where a test is not about issuance or the setup comma
     `EditWindowExpired`.
 46. **T46 — Only server administrators see previous versions of server messages.** Given an edited channel
     message, when a server administrator views its history, then the previous version is visible; when a
-    non-administrator author or an ordinary member attempts it, then it is not.
+    non-administrator author or an ordinary member attempts it, then it fails with `Forbidden`.
 47. **T47 — Only instance administrators see previous versions of DM messages.** Given an edited direct message,
-    when an instance administrator views its history, then the previous version is visible; when a server
-    administrator who is not an instance administrator, a non-administrator author, or an ordinary member
-    attempts it, then it is not.
+    when an instance administrator views its history, then the previous version is visible; when its
+    non-administrator author attempts it, then it fails with `Forbidden`; when a server administrator who is not
+    an instance administrator, or an ordinary member, neither a participant, attempts it, then it fails with
+    `NotFound`.
 48. **T48 — No user blocking exists.** Given two registered users, when one attempts to prevent the other from
     starting a direct message, then no blocking facility exists and the conversation can be started.
 49. **T49 — UI hides edit at and after 24 hours.** Given a message, when rendered before T + 24:00:00, then the
@@ -564,7 +678,8 @@ through test-only fixtures where a test is not about issuance or the setup comma
 51. **T51 — Instance administrators view current DM contents.** Given a conversation between A and B, when an
     instance administrator requests it by naming A and B, then the messages are visible and an audit record is
     written without copying them (T66); no listing or search of conversations exists, and an attempt by the
-    instance administrator to delete a DM message they did not author is refused (ADR 0020 Q6d, Q13d).
+    instance administrator to delete a DM message they did not author fails with `Forbidden` (ADR 0020 Q6d,
+    Q13d).
 52. **T52 — Previous versions follow the retention period.** Given the default 90-day period and a version
     superseded at S, the version is available to a designated administrator just before S + 90 days and
     unavailable at exactly S + 90 days; with a configured period of 1 day, availability follows it; a configured
@@ -573,25 +688,29 @@ through test-only fixtures where a test is not about issuance or the setup comma
     its author deletes it, then neither the current content nor any previous version is available from the
     active store to the author, an ordinary member, a server administrator, or an instance administrator; a
     "Message deleted" placeholder shows the author and time and no content (ADR 0020 Q13e); its event-log rows
-    carry no content (ADR 0020 Q16f). After the deletion event, a connected client no longer
+    carry no content (ADR 0020 M4g). After the deletion event, a connected client no longer
     displays the body; no replica exists (ADR 0020 Q16f).
 54. **T54 — A server administrator deletes another member's message.** Given a server administrator and another
     member's channel message, when the administrator deletes it, then its content and history are unavailable in
     the active store and an audit record is written without content (T68); a non-member instance administrator's
-    attempt is refused, and an attempt by any administrator to edit the message is refused (ADR 0020 Q13b, Q13c).
-55. **T55 — Restored backups reapply deletions before exposure.** Given a Concord-controlled backup containing a
-    deleted message and its previous versions, when it is restored, then users cannot access that content before
-    or after the deletion ledger is reapplied. The ledger is read from a protected store outside the restored
-    database, and restoring the database or handling its backups gives no write access to it or ability to
-    discard it. Exposure waits until the hash chain is unbroken, the ledger reaches past the backup point, and no
-    named target remains; an unavailable, broken, or short ledger refuses exposure and restore mode keeps
-    refusing user traffic with `503` (MSG-7, MSG-8; ADR 0020 Q16d, area 4 M4b, M4c).
+    attempt fails with `NotFound`, and an attempt by any administrator to edit the message fails with `Forbidden`
+    (ADR 0020 Q13b, Q13c, R6h).
+55. **T55 — Restored backups reapply ledgered actions before exposure.** Given a simulated append-only ledger
+    store and a Concord-controlled backup taken before a message, a channel, and an account were deleted and
+    another account was deactivated, when the backup is restored, then users cannot reach any of that content or
+    any of those accounts before or after the reapply: every entry after the restored database's anchor is
+    reapplied, the deleted message and every message in the deleted channel have no content, the deleted account
+    is deleted, and the deactivated account is deactivated (MSG-7, MSG-8, MSG-13; ADR 0021). The restore process
+    holds no truncate, rewrite, or delete capability on the store. Exposure waits until the hash chain is
+    unbroken, the anchor appears in it, every reapplied target is in its post-action state, and every pending
+    entry is resolved; an unavailable, broken, or short ledger refuses exposure and restore mode keeps refusing
+    user traffic with `503` (ADR 0020 M4d; ADR 0021).
 56. **T56 — Default backup retention is 90 days.** Given the default configuration, when the backup retention
     period is read, then it is 90 days; a configured 7 or 365 is accepted and 6 or 366 is rejected (ADR 0020
     Q16c). (Configuration test.)
-57. **T57 — Registration is refused before setup completes.** Given a fresh instance whose setup has not
-    completed, when a visitor registers, then it is refused and no account is created; once setup is recorded
-    complete, registration creates an account.
+57. **T57 — Registration is refused before setup completes.** Given a fresh instance whose setup has not completed,
+    when a visitor registers, then it fails with `SetupRequired` (area 2) and no account is created; once setup is
+    recorded complete, registration creates an account.
 58. **T58 — The first registrant is never promoted.** Given a setup-complete instance, when the first ordinary
     account registers, then it holds no instance-administrator authority and cannot create a server; a second
     registration is treated identically.
@@ -615,8 +734,9 @@ through test-only fixtures where a test is not about issuance or the setup comma
     Given a server with no members, when an instance administrator recovers it by choosing themselves, then they
     become its member holding Administrator (ADM-14; ADR 0020 Q6e). *Determinable.*
 63. **T63 — Recovery does not relax the invariant.** Given a server with exactly one member administrator, when
-    leaving, removal, role removal, or demotion would leave zero, then it is refused with
-    `ServerRequiresAdministrator` even though recovery exists. A non-member instance administrator never counts.
+    leaving, self-demotion, account deletion, or `concord admin revoke` would leave zero, then each fails with
+    `ServerRequiresAdministrator` even though recovery exists; this holds when that administrator is deactivated or
+    restore-locked (ADM-15). A non-member instance administrator never counts.
 64. **T64 — An invitation code never appears in a log or a referrer.** Given an invitation whose code the test
     knows, when it is issued, accepted, refused, and presented after expiry, and delivered as a link with the code
     in the URL fragment, then no application log, access log, error body, crash report, metric label, or audit
@@ -632,18 +752,18 @@ through test-only fixtures where a test is not about issuance or the setup comma
 66. **T66 — Instance-administrator DM access is audited.** Given a conversation, when an instance administrator
     views its current contents, then an audit record holds an identifier, the time, the actor, the action, the
     target type and identifier, and the outcome, and contains no message content, credential, or session value
-    (ADR 0020 Q13f, area 2 A18e). *Determinable.*
+    (ADR 0020 A18a–e). *Determinable.*
 67. **T67 — Administrator access to previous versions is audited.** Given an edited server message and an edited
     direct message, when a server administrator views the first's previous version and an instance administrator
     the second's, then each produces a record naming the actor, the message, the action, the time, and, for the
     server message, the server, without the previous version; an ordinary member's refused attempt produces a
-    record with outcome "denied" (ADR 0020 Q13f). *Determinable.*
+    record with outcome "denied" (ADR 0020 A18a–e). *Determinable.*
 68. **T68 — Deletion of another member's server message is audited.** Given a server administrator and another
     member's message, when the administrator deletes it, then the deletion succeeds and a record names the actor,
     the message, the server, the action, and the time, without content. *Determinable.*
 69. **T69 — Server recovery is audited.** Given a server with no administrators, when an instance administrator
     restores one, then a record names the actor, the server, the action, the time, and the outcome, without
-    channel or message content (ADR 0020 Q6e, Q13f). *Determinable.*
+    channel or message content (ADR 0020 Q6e, A18a–e). *Determinable.*
 70. **T70 — Raw HTML is escaped and displayed as text.** Given raw HTML, including a script element and an
     event-handler attribute, in a channel message, a direct message, and a previous version, when each is
     rendered in the frontend, then nothing authored in the body is interpreted as markup and the body appears as
@@ -658,9 +778,9 @@ through test-only fixtures where a test is not about issuance or the setup comma
     *Determinable.*
 73. **T73 — A creator who counts as a server administrator cannot be revoked.** Given one private channel whose
     creator holds Administrator and another whose creator is a member instance administrator, when a server
-    administrator attempts to revoke either creator's access, then the attempt is refused or has no effect and
-    each creator can still see and manage the channel. When the first creator is then demoted to Member, they
-    still manage the channel, and a subsequent revocation of their access succeeds (ADR 0020 Q10d).
+    administrator attempts to revoke either creator's access, then each attempt fails with `Forbidden`, changes no
+    state, and each creator can still see and manage the channel. When the first creator is then demoted to Member,
+    they still manage the channel, and a subsequent revocation of their access succeeds (ADR 0020 Q10d).
 74. **T74 — Markdown image syntax loads no remote image.** Given image syntax pointing at a remote `https` URL and
     another pointing at a `javascript:` URL, when rendered, then no request is made to either, the first renders as
     a link labelled with its alt text, and the second renders inert (ADR 0020 Q14c). *Determinable.*
@@ -682,14 +802,14 @@ through test-only fixtures where a test is not about issuance or the setup comma
 78. **T78 — Restore completes its corrections before exposure.** Given a backup containing an expired previous
     version, a session, an outstanding invitation, and an account whose password changed after the backup point,
     when it is restored and the exposure gate is evaluated, then none of that history is visible, every restored
-    session and invitation is invalid, every account must sign in again, the changed-password account's sign-in is
-    refused until an operator reset with either password, and exposure is refused until the deletion and retention
-    corrections are verified (MSG-8, MSG-12; ADR 0020 Q16e, Q16g). *Determinable.*
+    session and invitation is invalid, every account must sign in again, the changed-password account's sign-in
+    fails with `InvalidCredentials` (area 2) with either password until an operator reset, and exposure is refused
+    until the deletion and retention corrections are verified (MSG-8, MSG-12; ADR 0020 M4d, Q16g). *Determinable.*
 79. **T79 — Concurrent invitation acceptance admits one membership.** Given one unused invitation and two
     accounts accepting it concurrently against a local, isolated PostgreSQL database, when both run, then exactly
     one membership is created, the first to commit wins, the other attempt is refused and changes no state, and a
-    fresh transaction reads exactly one membership (ADR 0020 Q7f). *Determinable;* the refusal identifier is
-    delegated (Q7l).
+    fresh transaction reads exactly one membership; the losing attempt fails with `InvitationAlreadyUsed` (ADR 0020
+    Q7f). *Determinable.*
 80. **T80 — A server administrator demotes an administrator to Member.** Given two member administrators, when
     one demotes the other and confirms, then the target keeps the membership, holds Member, no longer counts as a
     server administrator, is not asked to accept, and an audit record is written; the actor remains one. When the
@@ -706,25 +826,95 @@ through test-only fixtures where a test is not about issuance or the setup comma
     S and an unused invitation to S, when M accepts it, then it fails with `AlreadyMember`, M still holds one
     membership, and a non-member then accepts the same invitation successfully (ADR 0020 Q7f, Q7j).
 83. **T83 — Invitation revocation.** Given an invitation issued by member I, when another ordinary member tries to
-    revoke it, then the attempt is refused; when I revokes it, a later acceptance fails with `InvitationRevoked`;
-    a second invitation is revoked by a server administrator with the same result (ADR 0020 Q7e).
+    revoke it, then the attempt fails with `Forbidden`; when I revokes it, a later acceptance fails with
+    `InvitationRevoked`; a second invitation is revoked by a server administrator with the same result (ADR 0020
+    Q7e).
 84. **T84 — Server rename and deletion.** Given a server with channel messages, when an ordinary member tries to
-    rename or delete it, then both are refused; when a server administrator renames it, the new name is shown;
-    when they delete it without typing the matching name, nothing changes; when they type the name, the server,
+    rename or delete it, then both fail with `Forbidden`; when a server administrator renames it, the new name is
+    shown; when they delete it typing a different name, it fails with `ServerNameConfirmationMismatch` and nothing
+    changes; when they type the name, differing only by surrounding whitespace, the server,
     its channels, and its messages are gone from the active store, a ledger entry and an audit record exist, and
     no `ServerRequiresAdministrator` or `LastChannelDeletionForbidden` refusal arises (ADR 0020 Q5c).
 85. **T85 — Channel naming and management.** Given a server with channel `general`, when a member creates
     `General`, `dev ops`, an 81-character name, and `dev-ops`, then `General` fails with `ChannelNameTaken`, the
     next two fail with `ChannelNameInvalid`, `dev-ops` succeeds, and channels are listed `dev-ops`, `general`.
     The creator of `dev-ops` and a server administrator may each rename it; an ordinary member who did not create
-    it is refused; a private channel cannot be changed to non-private (ADR 0020 Q9a, Q9c, R4i).
+    it fails with `Forbidden`; no operation changes a private channel to non-private (ADR 0020 Q9a, Q9c, R4i).
+    Deletion of `dev-ops` is T90.
 86. **T86 — Account deletion.** Given account D, the sole member administrator of server S, when D deletes itself
     with the correct password, then it fails with `ServerRequiresAdministrator`; after another member is
     appointed, deletion succeeds: D's memberships and sessions end, D's channel messages remain attributed to
     "Deleted account", D's DM partner still reads the conversation, and a new registration of D's username fails
-    (ADR 0020 Q15a–c). A wrong password refuses deletion.
+    (ADR 0020 Q15a–c). A wrong password fails with `CurrentPasswordIncorrect`, changes nothing, and counts one
+    attempt against the sign-in limit for D's username (ADR 0021). Ledger and invitation effects are T91 and T88.
 87. **T87 — Message length limit.** Given a channel, when a member sends a body of 4,000 code points, then it
     succeeds; a body of 4,001 code points fails with `MessageTooLong` and nothing is stored (ADR 0020 Q14a).
+88. **T88 — A departing issuer's invitations die with the membership.** Against a local, isolated PostgreSQL
+    database, given members I1, I2, and I3 of server S, each holding one unaccepted invitation and I3 also one
+    already accepted, when I1 leaves, an administrator removes I2, and I3 deletes their account, then in the same
+    transaction as each departure every unaccepted invitation that member issued becomes invalid, a later
+    acceptance of each fails with `InvitationRevoked` and creates no membership, the accepted invitation's
+    membership is unaffected, and another member's invitation to S still admits a new member (SRV-14).
+    *Determinable.*
+89. **T89 — Server administrators list outstanding invitations.** Given server S with one unaccepted invitation,
+    one accepted, one revoked, and one past its expiry on the injected clock, when a server administrator lists
+    S's invitations, then exactly the unaccepted one appears with its issuer and its creation and expiry times, and
+    the response holds neither its code nor its digest; revoking it from the list makes acceptance fail with
+    `InvitationRevoked`. An ordinary member's listing fails with `Forbidden`, and a non-member's, including a
+    non-member instance administrator's, fails with `NotFound` (SRV-14; ADR 0020 R6h). *Determinable.*
+90. **T90 — Channel deletion removes its messages, grants, and assignments.** Given a non-last private channel
+    with an edited message, an added member's grant, and an agent assignment, when its creator with access, or a
+    server administrator, deletes it, then no message or previous version of it is available from the active
+    store, the grant and assignment are gone, exactly one ledger entry names the channel, and one audit record is
+    written without content; an ordinary member who can see a non-private channel fails with `Forbidden` deleting
+    it, and nothing changes (ADR 0021 Q9c; MSG-13; ADR 0020 A18a). *Determinable.*
+91. **T91 — Account deletion and deactivation are ledgered; an instance administrator cannot delete themselves.**
+    Given ordinary account D and instance administrator X, when the operator deactivates and reactivates D, then
+    one ledger entry exists for each; when D deletes itself, one ledger entry names D, and starting a new
+    conversation with D fails with `NotFound`. When X deletes itself with the correct password, it fails with
+    `InstanceAdministratorDeletionForbidden`, X keeps the account and authority, and no ledger entry is written;
+    after `concord admin revoke --username x`, X's deletion succeeds (ADM-8, MSG-13; ADR 0020 Q15a). *Determinable.*
+92. **T92 — Deleting an agent reply.** Given an agent reply to member T's tagging message in a non-private
+    channel, when another ordinary member deletes it, then it fails with `Forbidden`; when T deletes it, it is
+    deleted under MSG-4; a server administrator may delete another reply the same way (AGT-12; area 9 owns the
+    agent tests). *Determinable.*
+93. **T93 — Recovery counts only usable administrators.** Against a local, isolated PostgreSQL database, given
+    server S whose only member administrator A is deactivated, when an instance administrator invokes recovery,
+    then it succeeds and the picked member receives Administrator; given the same with A restore-locked, the same
+    holds. Given server S2 with a usable member administrator, recovery fails with `RecoveryNotRequired` and
+    changes nothing. When A's reactivation commits after the recovery's precondition was first read but before its
+    transaction commits, the in-transaction re-check refuses it with `RecoveryNotRequired` (ADM-15). *Determinable.*
+94. **T94 — An unknown or malformed code is refused and limited.** Given test-supplied acceptance limits, when an
+    account presents a well-formed code with no stored digest and then a malformed code, then each fails with
+    `InvitationNotFound`, creates no membership, and counts one attempt against the account's and the source's
+    acceptance budgets, so the limit's next attempt is refused (SRV-12; AUTH-14; ADR 0020 Q7g). *Determinable.*
+95. **T95 — A start ahead of its ledger enters restore-required mode.** Given a simulated ledger store whose
+    committed tail is beyond the database's anchored sequence, as after a manual `pg_restore`, or a set
+    restore-in-progress flag, when the backend starts, then every user HTTP and WebSocket request gets `503` and
+    readiness reports not-ready until `concord restore` completes (ADR 0021). *Determinable.*
+96. **T96 — Ledgered actions write the entry before commit, and refusals write none.** Against a local, isolated
+    PostgreSQL database and a simulated ledger store, when a message deletion commits, then the database records
+    its ledger sequence and head and the entry was durably acknowledged before commit; when a deletion is refused
+    for authorization or validation, then no entry is written; when the store fails the append, the action fails
+    and its transaction rolls back with no change (ADR 0021). *Determinable.*
+97. **T97 — A DM with a deleted account is read-only.** Given accounts A and B with a conversation, when B
+    deletes their account, A still reads the history and A's send fails with `ConversationReadOnly`; no message
+    or event is written. *Determinable* (ADR 0021 Q15d).
+98. **T98 — Recovery refuses an unusable target and allows self-join when none is usable.** Against a local, isolated
+    PostgreSQL database, given server S with no usable member administrator and members U (usable) and D
+    (deactivated), when an instance administrator picks D, then it fails with `RecoveryTargetUnusable` and nothing
+    changes; when they pick U, U receives Administrator. Given server S3 whose every member is deactivated or
+    restore-locked, when a non-member instance administrator recovers it by choosing themselves, then they become its
+    member holding Administrator and the action is audited; given S, the same self-join fails with
+    `RecoveryTargetUnusable` because U is usable. When D is picked after D's reactivation commits, the pick succeeds;
+    when U is deactivated after the pick was first read but before its transaction commits, the in-transaction
+    re-check refuses it with `RecoveryTargetUnusable` (ADR 0021 ADM-15a). *Determinable.*
+99. **T99 — Starting conversations is rate limited.** Given an injected clock and a test-supplied limit of 3 per
+    account per hour, when account A starts conversations with three distinct usernames, then each succeeds; the
+    fourth, naming either an existing or a non-existent username, is refused with `rate_limited` and creates nothing,
+    so the refusal does not reveal whether the username exists; a repeat start with an existing peer is refused the
+    same way, while reading an existing conversation by its identifier still succeeds; another account's starts are
+    unaffected; and after the clock advances one hour A can start again (ADR 0021). *Determinable.*
 
 ## Acceptance criteria
 
@@ -743,12 +933,16 @@ through test-only fixtures where a test is not about issuance or the setup comma
 - [ ] A member instance administrator is a server administrator with the ADM-4 powers without appointment; a
   non-member instance administrator is not and gains no server content access.
 - [ ] An instance administrator, including a non-member, can restore a server administrator to a server with none
-  by picking a member, or by joining a server with no members; recovery grants no content access, does not relax
-  the invariant, and is audited.
+  by picking a usable member, or by joining a server with no members or none usable; picking a deactivated or
+  restore-locked member fails with `RecoveryTargetUnusable`; recovery grants no content access, does not relax the
+  invariant, and is audited (ADR 0021 ADM-15a).
 - [ ] An instance can have multiple administrators; `concord setup` creates the first, and `concord admin grant`
   and `revoke` appoint and remove them subject to ADM-9.
 - [ ] Any server member can issue an invitation, up to 20 per hour by default; the issuer or a server
   administrator can revoke one.
+- [ ] A member's leaving, removal, or account deletion invalidates every unaccepted invitation they issued; server
+  administrators can list outstanding invitations without codes and revoke them (SRV-14).
+- [ ] An unknown or malformed code fails with `InvitationNotFound` and counts against the acceptance limit.
 - [ ] An invitation code carries 128 bits of CSPRNG entropy and is stored only as its SHA-256 digest.
 - [ ] One invitation produces at most one membership, including under concurrent acceptance; a second acceptance
   is refused and changes no state; an existing member's acceptance fails with `AlreadyMember` without consuming
@@ -775,8 +969,9 @@ through test-only fixtures where a test is not about issuance or the setup comma
 - [ ] Only server administrators can remove members, without a reason, including another administrator while one
   member administrator remains; a non-administrator's attempt is refused, and a non-member instance administrator
   cannot remove.
-- [ ] A server never exists with zero member administrators: leaving, removal, role removal, demotion, or account
-  deletion that would cause it is refused with `ServerRequiresAdministrator`; after another member administrator
+- [ ] A server never exists with zero member administrators: leaving, removal, demotion, account deletion, or
+  `concord admin revoke` that would cause it is refused with `ServerRequiresAdministrator`, the one identifier for
+  every ADM-9 refusal; after another member administrator
   is appointed, the former sole administrator can leave.
 - [ ] Existing messages remain after a member leaves or is removed; rejoining needs a new invitation and starts at
   Member; direct messages are unaffected by membership changes.
@@ -796,11 +991,24 @@ through test-only fixtures where a test is not about issuance or the setup comma
   and are then unavailable.
 - [ ] Deletion removes current content and all previous versions from every actor's active-store read path;
   Concord-controlled backups (90 days default) are the only approved exception.
+- [ ] Channel deletion removes every message in the channel, its grants, and its agent assignments, and is
+  ledgered and audited; channel, server, and account deletion, deactivation and reactivation,
+  instance-administrator grants and revokes, and removing an agent from a channel are each ledgered and reapplied
+  by a restore (MSG-13).
+- [ ] A ledgered action records its sequence in its transaction, appends durably before commit, and writes no
+  entry when refused; a backend whose ledger is ahead of its database, or whose restore flag is set, starts in
+  restore-required mode (ADR 0021).
+- [ ] An account holding instance-administrator authority cannot delete itself; the operator revokes the authority
+  first.
+- [ ] Recovery is available exactly when a server has no usable member administrator; a deactivated or
+  restore-locked administrator does not count for it but does count for ADM-9 (ADM-15).
 - [ ] A restore does not expose data until the MSG-8 steps complete, and an unavailable, broken, or short ledger
   refuses exposure; accounts whose password changed after the backup are locked until an operator reset.
 - [ ] Instance administrators can view current DM contents by naming the two accounts, and users acknowledge a
   notice that they can.
-- [ ] Each audited action produces a durable record with the ADR 0020 Q13f fields, without content or secrets;
+- [ ] Starting a conversation is limited to 30 per account per hour by default, refused with `rate_limited`
+  whether or not the named username exists (ADR 0021).
+- [ ] Each audited action produces a durable record with the ADR 0020 A18e fields, without content or secrets;
   the action fails if its record cannot be written.
 - [ ] A revoked or ended session's open WebSocket connections close without waiting for revalidation, while a
   lost resource authorization stops only that resource's delivery (WS-8, WS-9; mechanics area 4).
@@ -808,31 +1016,36 @@ through test-only fixtures where a test is not about issuance or the setup comma
 
 ## Dev plan
 
-Stages 1–6 cover the domain layer only. Integration with storage, authentication, roles, API, and real-time
-delivery follows areas 2–5.
+Each stage implements domain rules with their storage in PostgreSQL and passes its tests before the next starts.
+Tests that need another area's surface run when that area lands and are listed with it: the CLI tests (T19, T21,
+T91's operator steps) with area 6's operator commands, the restore tests (T55, T78, T95) with area 6's restore,
+the rendering and UI tests (T43, T49, T70–T72, T74) with the frontend, the rate-limit source test (T76) with
+area 2's limiter, and T92 with area 9.
 
-1. Define the domain entities and instance-qualified identity: instance, account, server, membership,
-   invitation, channel, role ladder, direct-message conversation, and message (T11).
-2. Enforce registration, username and display-name rules and uniqueness, account deletion, multiple memberships
-   with at most one per server, and the member-administrator invariant on leaving, removal, role removal,
-   demotion, and account deletion (ADM-9). Implement removal by server administrators without a reason, demotion
-   to Member, and recovery with its audit record (ADM-10 to ADM-12, ADM-14, AUD-1). Retain messages on departure,
-   require a new invitation and Member to rejoin, and leave direct messages unaffected (T1–T3, T13, T14, T31–T33,
-   T35–T41, T62, T63, T69, T80, T81, T86).
-3. Enforce administrator-only server creation, server naming, rename, and deletion, multiple instance
-   administrators, setup before registration with no promotion, creator membership and Administrator with a named
-   non-private first channel, the two-position ladder, membership-conditioned instance-administrator status, the
-   at-least-one-channel invariant, member channel creation and naming, and the non-private and private channel
-   visibility, posting, management, revocation, and grant-clearing rules (SRV-1 to SRV-8; T4–T6, T16, T17,
-   T19–T29, T57–T61, T73, T84, T85).
-4. Enforce single-use, revocable invitations valid before issuance plus 24 hours with an injected clock, issuance
-   by any member within the issuance limit, CSPRNG codes stored only as digests, code secrecy in logs and
-   referrers, the already-member refusal, and a separate acceptance rate-limit domain keyed through the trusted
-   proxy chain (SRV-10 to SRV-13, AUTH-14; T7, T8, T15, T18, T64, T65, T75, T76, T79, T82, T83).
-5. Enforce the 24-hour author edit window in the UI and API, the message length limit, previous-version
-   retention and visibility, deletion scope and placeholder, administrator deletion, audit durability and
-   coupling, the backup exception and restore gate, the DM disclosure, MSG-10 rendering with a pinned renderer,
-   and 1:1 direct messages with no blocking (MSG-1 to MSG-10, MSG-12, DM-1, DM-2, AUD-1 to AUD-5; T9, T12,
-   T42–T56, T66–T68, T70–T72, T74, T77, T78, T87).
-6. Enforce role inheritance across Member and Administrator (T10, T59), and server-administrator appointment
-   with confirmation and audit (T30, T34).
+1. Define the domain entities and instance-qualified identity, the two-position ladder, and role inheritance:
+   instance, account, server, membership, invitation, channel, role ladder, direct-message conversation, and message
+   (ID-1, ADM-1 to ADM-3; T10, T11, T59).
+2. Enforce setup before registration with the instance identity, registration with username and display-name
+   rules, and no promotion (AUTH-13; T1–T3, T21, T57, T58, T81).
+3. Enforce administrator-only server creation, naming, rename, and deletion; creator membership and Administrator
+   with a named non-private first channel; membership-conditioned instance-administrator status; channel creation,
+   naming, deletion with its grants and assignments, and the at-least-one-channel invariant; and private-channel
+   visibility, posting, management, revocation, and grant clearing (ADM-6, ADM-7, SRV-1 to SRV-8; T4–T6, T16, T17,
+   T20, T22–T29, T60, T61, T73, T84, T85, T90).
+4. Enforce memberships with at most one per server, appointment, demotion, removal, leaving, the member-administrator
+   invariant with its single refusal identifier, recovery under ADM-15 and ADM-15a, account deletion and deactivation
+   including the instance-administrator refusal, and multiple instance administrators (ADM-8 to ADM-12, ADM-14,
+   ADM-15; T13, T14, T19, T30–T41, T62, T63, T69, T80, T86, T91, T93, T98).
+5. Enforce single-use, revocable invitations with an injected clock, issuance within its limit, CSPRNG codes stored
+   only as digests, code secrecy, the already-member and unknown-code refusals, departure invalidation and the
+   administrator listing, and the separate acceptance rate-limit domain (SRV-10 to SRV-14, AUTH-14; T7, T8, T15,
+   T18, T64, T65, T75, T76, T79, T82, T83, T88, T89, T94).
+6. Enforce the edit window, the message length limit, previous-version retention and visibility, deletion scope
+   and placeholder, administrator and agent-reply deletion, audit durability and coupling, the DM disclosure,
+   MSG-10 rendering, and 1:1 direct messages with no blocking, the conversation-start limit, and read-only
+   conversations with a deleted account (MSG-1 to MSG-6, MSG-10, DM-1, DM-2, AUD-1 to AUD-5, AGT-12; T9, T12,
+   T42–T54, T66–T68, T70–T72, T74, T77, T87, T92, T97, T99).
+7. Wire every ledgered action through the ledger adapter in the ADR 0021 write order, and the backup exception,
+   restore gate, and restore-required start (MSG-5, MSG-7 to MSG-9, MSG-12, MSG-13; T55, T56, T78, T95, T96).
+8. Record every DOC-2 choice this document makes (Open questions, part 2) and those of part 3 with the
+   implementation's pinned dependencies, before the stage that first relies on each.

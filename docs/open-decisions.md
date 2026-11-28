@@ -41,6 +41,10 @@ These are not decided. Each will be answered in the specification for its later 
 
 ## 3. Delegated to the implementer (DOC-2)
 
+This section lists the delegations that ADRs name. Specs also make smaller mechanism and naming choices, marked
+"(delegated, DOC-2)" in the text, such as `04` D3 and D4, `05` D7–D9, `03` R6p, and `06`'s ledger segment format.
+Those are recorded in the owning spec and are reviewed with it; they are not repeated here.
+
 ### Named in ADR 0016
 
 - The OpenAPI-to-TypeScript generator, its version, and its command (API-1; `05` D-items, `06` D1).
@@ -51,7 +55,7 @@ These are not decided. Each will be answered in the specification for its later 
 - The invitation code encoding (SRV-12).
 - Safe default rate-limit thresholds, which the operator can override (AUTH-14; `02` A8a).
 - Agent run concurrency cap and timeout defaults, and in-process run queueing (AGT-19; `09`); the pinned
-  `pydantic-ai` version.
+  `pydantic-ai` version and provider client libraries.
 
 ### Mechanism and naming choices (ADR 0017)
 
@@ -65,10 +69,9 @@ apply.
   A15f password-change HTTP shape; A18f atomic coupling of audit record and action (AUD-4); A19d end-session
   refusal identifier; A20a credential length and encoding (at least 128 bits); A21a whether revocation deletes or
   marks the row; A22d origin configuration keys and malformed-origin reporting; A23b revocation propagation and
-  enforcement of the 30-second check; A23c close code and reason; A23d keepalive and subscription re-check.
-- **`03`:** R1b whether member floors are stored as permissions or as baseline rights; R5a extra checks at subscribe
-  and handshake; R5c in-process revocation path (same as A23b and A23c); R5e refusal message shape; R6i denial
-  error identifiers; R6k audit coupling (same as A18f); R6l concurrency for ADM-9 and SRV-2.
+  enforcement of the 30-second check; A23c close code and reason; A23d keepalive (subscription re-checks are decided by ADR 0020 M5a).
+- **`03`:** R1b whether member floors are stored as permissions or as baseline rights; R5c in-process revocation path (same as A23b and A23c); R5e refusal message shape; R6i the audit-write-failure identifier
+  (`AuditWriteFailed`) and the remaining denial identifiers; R6k audit coupling (same as A18f); R6l concurrency for ADM-9 and SRV-2.
 - **`04`:** M2b replay-to-live handoff order (RT-3); M2d queue size; M2e resync thresholds and the
   `ReplayUnavailable` name; M2g handling of unknown event types (API-2); M2h dispatcher poll interval; M4h how a
   restore carries out MSG-8 steps 2–5 (the evidence it produces stays with `06` O6g); M5e push invalidation beyond RT-5; M6h
@@ -77,7 +80,7 @@ apply.
   direction; S3c list order and tie-break; S3d invalid-cursor response; S4a types-only output or a client; S4b
   artifact locations and how the CI check runs; S4c schema hash recorded in the output; S4d a separate schema for
   WebSocket frames; S5a frame names; S5b close codes after the upgrade; S5c wire form of a handshake refusal;
-  S6d proxy product; S6e proxy timeouts; S6f health checks.
+  S6e proxy timeouts. (S6d and S6f are decided by ADR 0020 O3a and O7b.)
 - **`06`:** O2a configuration format and precedence; O2b behaviour on an unknown key; O2d operational error
   identifiers; O3c proxy timeouts; O4a how migration versions and checksums are recorded; O4b migration lock; O4d
   non-transactional migrations; O4f extension migrations; O7a log format and sink; O7c metrics; O7g audit

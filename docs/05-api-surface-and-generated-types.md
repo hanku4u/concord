@@ -37,9 +37,10 @@ Three distinctions run through the whole document:
 
 ## Confirmed requirements
 
-Governing decisions: ARCH-1 to ARCH-4, ID-1 to ID-3, AUTH-1 to AUTH-16, WS-1 to WS-9, ADM-1 to ADM-14, SRV-1 to
-SRV-13, MSG-1 to MSG-12, DM-1, DM-2, RT-1 to RT-8, AUD-1 to AUD-5, API-1 to API-3, OPS-1 to OPS-3, EXT-1 to EXT-5,
-DOC-1 to DOC-3, and the ADR 0020 answers cited below. The subsections below name the IDs each part of the contract
+Governing decisions: ARCH-1 to ARCH-4, ID-1 to ID-3, AUTH-1 to AUTH-16, WS-1 to WS-9, ADM-1 to ADM-15, SRV-1 to
+SRV-14, MSG-1 to MSG-13, DM-1, DM-2, RT-1 to RT-8, AUD-1 to AUD-5, API-1 to API-3, OPS-1 to OPS-3, EXT-1 to EXT-3
+and EXT-5 (EXT-4 is superseded), AGT-17 (run-record reads), DOC-1 to DOC-3, the ADR 0020 answers cited below, and
+ADR 0021, which wins where it revises ADR 0020 A1d, M4b, or M4c. The subsections below name the IDs each part of the contract
 leans on, and record what this area adds.
 
 ### Transport, schema, and packaging
@@ -62,13 +63,18 @@ leans on, and record what this area adds.
 - Governing decisions: AUTH-2 to AUTH-14 (sessions, cookie, CSRF, passwords, setup, rate limits) and WS-1 to WS-9
   (handshake, origin, revalidation, and closure).
 - Answered in ADR 0020:
-  - A1b: the cookie is persistent, expiring at the 30-day absolute deadline. A1d: the CSRF token mechanics (P8).
+  - A1b: the cookie is persistent, expiring at the 30-day absolute deadline. A1d, as revised by ADR 0021: the CSRF
+    token is derived by HMAC from the session identifier and stored nowhere (P8).
   - A5, A11, S5d: one generic sign-in refusal; missing, expired, and revoked sessions are indistinguishable; one
     undifferentiated handshake refusal.
   - A6a–c: at most 10 sessions per account (the 11th sign-in revokes the oldest); an account lists and ends its
     own sessions; sign-out ends only the current one.
   - A8b–d: windows, keying, and `X-Forwarded-For` trust (see "Configuration").
-  - A15a–e: the password change re-enters the current password, is serialized per account, and is audited.
+  - A15a–e: the password change re-enters the current password, is serialized per account, and is audited. ADR
+    0021: re-entering the current password, for a password change or account deletion, counts against the sign-in
+    limit for that username.
+  - A9a with ADR 0021: an operator one-time password carries 128 bits, is single-use, and expires 24 hours after
+    issuance; a session it opens may only complete the change (P31).
   - A22a–c: origin schemes and normalized exact comparison; invalid configuration stops startup.
   - A23a: an expiry-only session's WebSocket closes within 30 seconds with the revoked-session close code.
 - Delegated (ADR 0017): the cookie name suffix (A1a), the token's header name (A1c), and the close code (A23c).
@@ -90,8 +96,16 @@ leans on, and record what this area adds.
     audited.
   - R1a, R6b: Administrator holds the ADM-4 powers plus renaming and deleting the server and any channel and
     managing agents; instance administrators have no powers beyond the confirmed ones.
-  - R2c (ADM-14): recovery lists members and grants Administrator to one, or makes the actor member and
-    Administrator of a server with no members.
+  - R2c (ADM-14): an administration page lists the servers that have no member administrator, by name and
+    identifier only; recovery lists a server's members and grants Administrator to one, or makes the actor member
+    and Administrator of a server with no members.
+  - ADM-15 (ADR 0021): only a usable member administrator counts for recovery, so a deactivated or restore-locked
+    one does not. Recovery's precondition, no usable member administrator, is read from current state and
+    re-checked inside the recovery transaction, and recovery is refused otherwise. ADM-9 refusals still count every
+    member administrator.
+  - ADM-15a (ADR 0021): recovery cannot grant Administrator to a deactivated or restore-locked member
+    (`RecoveryTargetUnusable`); when a server has members but none is usable, the actor may make themselves member
+    and Administrator, as for a server with no members.
   - R4d: a creator who loses administrator status keeps creator management while access stands, and becomes
     subject to the revoke power.
   - R6h: a caller who cannot see a resource gets `not_found`; `forbidden` only when the resource is visible.
@@ -109,6 +123,9 @@ leans on, and record what this area adds.
   - Q7f, Q7j: a refused acceptance does not consume the code; of two racing acceptances the first commit wins; an
     existing member is refused with `AlreadyMember`.
   - Q7i: issuance is limited to 20 per account per hour, its own domain.
+  - SRV-14 (ADR 0021): a member's unaccepted invitations become invalid the moment they leave, are removed, or
+    delete their account; server administrators list a server's outstanding invitations (issuer, creation and expiry
+    times, never the code) so they can revoke them.
 - Acceptance is limited by client source and by account over 15 minutes (ADR 0020 A8b), with thresholds under D5.
   Proxy access logging is allowed because the code never reaches a server in the fragment (ADR 0020 O7i).
 
@@ -132,7 +149,12 @@ leans on, and record what this area adds.
     events on a per-account stream, with no order against message events. Serialization is D6.
   - M2a, M2c, M3a: the client holds the cursor; queue overflow closes with a "resync required" close code; event
     rows are kept 7 days.
-  - M4a–M4i (MSG-12): tombstones, the ledger, verification, and the restore order.
+  - M4a–M4i (MSG-12), with ADR 0021's write order, anchoring, and restore-required mode: tombstones, the ledger,
+    verification, and the restore order.
+  - MSG-13 and Q9c (ADR 0021): the ledger also records channel deletion, account deletion, operator deactivation
+    and reactivation, instance-administrator grants and revokes, and removing an agent from a channel (AG15);
+    deleting a channel deletes every message in it
+    and writes one ledger entry for the channel.
   - M6a–g, Q14g: the CommonMark subset, image syntax as an alt-text link, frontend rendering, source-text storage,
     a 4,000-code-point body limit, and no threads, reactions, or user mentions. The renderer is D3.
   - Q12a–c: one reused conversation per pair, self-messaging allowed, private per-account read positions.
@@ -180,7 +202,7 @@ Out of scope:
 | **Error category** | A transport classification such as unauthenticated or conflict. It does not replace a confirmed domain identifier. |
 | **Cursor** | An opaque position in a list or stream (API-3). The encoding is D2; order, size, direction, and invalid-cursor handling are S3. It is proposed that a message cursor carries area 4's `(stream, sequence)` position. |
 | **Resync** | Fetching current state over HTTP after replay is unavailable or a cursor is unusable (RT-3). |
-| **Deletion ledger** | The external, independently protected record a restore reapplies (MSG-7, MSG-8, MSG-12). ADR 0020 M4b–M4d fixes its format, contents, and procedure; area 4 specifies them. |
+| **Deletion ledger** | The external, independently protected record a restore reapplies (MSG-7, MSG-8, MSG-12, MSG-13). ADR 0020 M4b–M4d, as revised by ADR 0021, fixes its format, contents, and procedure; area 4 specifies them. |
 
 ## Contract boundaries
 
@@ -212,7 +234,7 @@ None of these is a user-facing contract operation:
 - deployment setup, `concord setup` (AUTH-13; ADR 0020 A10a–c);
 - appointment to and removal from instance-administrator authority, `concord admin grant` and `revoke` (ADM-8;
   ADR 0020 A10d);
-- the operator password reset, `concord account reset-password` (ADR 0020 A9a);
+- the operator password reset, `concord account reset-password` (ADR 0020 A9a; its one-time password per ADR 0021);
 - account deactivation and reactivation by an operator (ADR 0020 Q15a);
 - backup, restore, and ledger pruning, `concord restore` and `concord ledger prune` (MSG-8; ADR 0020 M4b, M4d);
 - direct database access;
@@ -255,22 +277,33 @@ Columns:
 
 | Action | Actor and check | Proposed call shape | Confirmed refusals | Decided by |
 | --- | --- | --- | --- | --- |
-| Register | A visitor, only after setup completes, with an `Origin` that exactly matches the approved origin. Takes a username, a password, and an optional display name, and nothing else; signs the new account in. Creates no membership (AUTH-13). | `POST /…/registrations` | `UsernameAlreadyTaken`; `UsernameInvalid`; `UsernameReserved`; `DisplayNameInvalid`; `PasswordTooShort`, `PasswordTooLong`, `PasswordTooCommon`; `OriginNotApproved` | ADR 0020 A2a–c, A3, A4, A7a–d, Q2a–c, Q3b, A1d |
+| Register | A visitor, only after setup completes, with an `Origin` that exactly matches the approved origin. Takes a username, a password, and an optional display name, and nothing else; signs the new account in. Creates no membership (AUTH-13). | `POST /…/registrations` | `UsernameAlreadyTaken`; `UsernameInvalid`; `UsernameReserved`; `DisplayNameInvalid`; `PasswordTooShort`, `PasswordTooLong`, `PasswordTooCommon`; `OriginNotApproved`; `SetupRequired` before setup completes | ADR 0020 A2a–c, A3, A4, A7a–d, Q2a–c, Q3b, A1d, A10c; `06` |
 | Sign in | A visitor with a local username and password, with an exactly matching `Origin`. Creates a server-side session; an 11th concurrent session revokes the oldest. A locked or deactivated account is refused the same way. | `POST /…/sessions` | `InvalidCredentials`, one generic refusal for every cause; `OriginNotApproved` | ADR 0020 A5, A6a, A8b, A1d, M4i, Q15a |
-| Sign out | A session holder. Ends only the current session; a repeat is harmless (`02` P14). | `DELETE /…/session` | None named | ADR 0020 A6c, A21b |
+| Sign out | A session holder, including one restricted under P31. Ends only the current session; a repeat is harmless (`02` P14). | `DELETE /…/session` | None named | ADR 0020 A6c, A21b |
 | List one's own sessions | **ADR 0020.** A session holder. Returns creation time, last use, and a coarse client description for each of the account's sessions; never a credential or digest. | `GET /…/account/sessions` | None named | ADR 0020 A6b |
 | End one of one's own sessions | **ADR 0020.** A session holder, for a session of the same account. This is "sign out everywhere else" (A6c). The ended session's WebSocket closes (WS-8). | `DELETE /…/account/sessions/{session}` | None named | ADR 0020 A6b, A6c |
 | End another account's sessions | An instance administrator, after a confirmation step in the administration page. Ends one session or all of the account's sessions, including another instance administrator's. Audited without any session value, and never touches the password (AUTH-12). | `DELETE /…/accounts/{account}/sessions[/{session}]` (illustrative) | None named; refusal identifier delegated (A19d) | ADR 0020 A19a–c, A18e |
 | List another account's sessions | **Supporting, ADR 0020.** An instance administrator, to choose the session A19a ends. Same fields as the own-session list. | `GET /…/accounts/{account}/sessions` (illustrative) | None named | ADR 0020 A19a |
-| Change a known password | A signed-in account (including one holding an A9a one-time password, whose other requests get `PasswordChangeRequired` until the change commits) that re-enters its current password. Carries the synchronizer token. Ends the account's other sessions and keeps the current one (AUTH-11); rotates the CSRF token; counts as authenticated use; serialized per account; audited. Also completes the change A9a requires at the next sign-in. | `POST /…/account/password` (illustrative) | `CurrentPasswordIncorrect`; `PasswordTooShort`, `PasswordTooLong`, `PasswordTooCommon` | ADR 0020 A15a–e, A7d, A1d, A9a; HTTP shape delegated (A15f) |
-| Delete one's own account | **ADR 0020.** A session holder that re-enters its password. Refused while the account is the sole member administrator of any server (ADM-9). Ends memberships, keeps messages attributed to "Deleted account", leaves DMs to the other participant, removes sessions and credentials, and clears the display name; the username is never reused. | `DELETE /…/account` (illustrative) | `ServerRequiresAdministrator`; `CurrentPasswordIncorrect` (proposed reuse from `02`) | ADR 0020 Q15a–c |
+| Change a known password | A signed-in account that re-enters its current password, including a session opened with an A9a one-time password (P31). Carries the synchronizer token. Ends the account's other sessions and keeps the current one (AUTH-11); the current session continues under a new session identifier and credential, so its CSRF token changes (ADR 0021 A1d; reissue mechanism delegated, DOC-2); counts as authenticated use; serialized per account; audited; writes a ledger password-change entry (MSG-12). Each re-entry counts against the sign-in limit for that username (ADR 0021). Also completes the change A9a requires. | `POST /…/account/password` (illustrative) | `CurrentPasswordIncorrect`; `PasswordTooShort`, `PasswordTooLong`, `PasswordTooCommon`; `rate_limited` | ADR 0020 A15a–e, A7d, A9a, M4i; ADR 0021 A1d and re-entry limit; HTTP shape delegated (A15f) |
+| Delete one's own account | **ADR 0020.** A session holder that re-enters its password; the re-entry counts against the sign-in limit for that username (ADR 0021). Refused while the account is the sole member administrator of any server (ADM-9). Ends memberships, invalidates the account's unaccepted invitations (SRV-14), keeps messages attributed to "Deleted account", leaves DMs to the other participant read-only (ADR 0021 Q15d), removes sessions and credentials so every one of its WebSockets closes (WS-8), clears the display name, and writes a ledger entry (MSG-13); the username is never reused. | `DELETE /…/account` (illustrative) | `ServerRequiresAdministrator`; `InstanceAdministratorDeletionForbidden` while holding instance-administrator authority; `CurrentPasswordIncorrect` (proposed reuse from `02`); `rate_limited` | ADR 0020 Q15a–c; ADM-8; ADR 0021 |
+| Change one's own display name | A session holder, for its own account only; no account may change another's (`01`). The value follows Q3b; an empty value restores the username default (delegated, DOC-2). | `PATCH /…/account` (illustrative) | `DisplayNameInvalid` | ADR 0020 Q3a, Q3b; `01` |
 | Acknowledge the DM-access notice | **ADR 0020.** A session holder. Records that the account acknowledged "Instance administrators can read direct messages. Each access is recorded." Required before the account's first DM send. | `POST /…/account/notice-acknowledgements` (illustrative) | None named | ADR 0020 R6e |
-| Read the current account | **Supporting.** A session holder. Returns the account the session names, the session's CSRF token in the body (A1d), and whether the DM-access notice is acknowledged. | `GET /…/session` | One unauthenticated refusal for a missing, expired, or revoked session | ADR 0020 A1d, A11, Q3, R6e |
-| Read the instance's public setup state | **Supporting.** A visitor. Reports whether registration is open, and may carry the instance display name (Q1b). | `GET /…/instance` | None named | ADR 0020 A10c, A2c, Q1a, Q1b |
-| Read the backend release version | **Supporting, ADR 0020.** Any caller. The frontend compares it with its own and shows a "please reload" banner on a difference; nothing is refused. Health endpoints never carry it (O7b). | Carrier delegated: a field of the instance read or the `hello` frame | None | ADR 0020 O8d, S1c |
+| Read the current account | **Supporting.** A session holder, including one restricted under P31, which the read reports. Returns the account the session names, the session's derived CSRF token in the body (ADR 0021 A1d; the same token on every read of that session), whether the DM-access notice is acknowledged, and the backend release version (D7). | `GET /…/session` | One unauthenticated refusal for a missing, expired, or revoked session | ADR 0020 A11, Q3, R6e, O8d; ADR 0021 A1d |
+| Read the instance's public setup state | **Supporting.** A visitor. Reports whether registration is open, and may carry the instance display name (Q1b). It never carries the release version (D7). | `GET /…/instance` | None named | ADR 0020 A10c, A2c, Q1a, Q1b |
+| Read the backend release version | **Supporting, ADR 0020.** A session holder. The frontend compares it with its own and shows a "please reload" banner on a difference; nothing is refused. It is carried only by the current-account read and the `hello` frame, never by an unauthenticated response or a health endpoint, so a visitor cannot fingerprint the release (D7; O7b). | Field of the current-account read and of `hello` | None | ADR 0020 O8d, S1c; D7 |
 
 The frontend needs the current-account read before it can render. That read creates no authority and returns no
-session material other than the CSRF token, which is not a credential. The setup-state read is not the setup
+session material other than the CSRF token, which is not a credential.
+
+**P31 — A one-time-password session may only finish the change (ADR 0020 A9a; ADR 0021).** A session opened with
+an operator one-time password may make exactly three requests: the current-account read (it supplies the CSRF token
+the change needs), the known-password change, and sign-out. Every other HTTP request is refused with
+`PasswordChangeRequired` and changes nothing, and a WebSocket handshake under that session is refused as
+`handshake_refused`. The allowed set is the minimum that makes A9a's required change reachable; it is recorded as a
+delegated mechanism (DOC-2); `02` P38 states the same rule. The change ends the restriction. An expired or
+already-used one-time password fails sign-in with `InvalidCredentials` (A5).
+
+`SetupRequired` (`06`) refuses registration until `concord setup` completes (AUTH-13). The setup-state read is not the setup
 action: it only reports whether setup has completed. Registration and sign-in carry no CSRF token because no session
 exists yet; the exact `Origin` match protects them (ADR 0020 A1d). The password identifiers name the failed rule
 (ADR 0020 A7d); they and `CurrentPasswordIncorrect`, `PasswordChangeRequired`, and `OriginNotApproved` are `02`'s.
@@ -280,41 +313,44 @@ The username and display-name identifiers are `01`'s (ADR 0020 Q2b, Q3b).
 
 | Action | Actor and check | Proposed call shape | Confirmed refusals | Decided by |
 | --- | --- | --- | --- | --- |
-| Create a server | An instance administrator on the resource's instance (ADM-7, SRV-1, SRV-2). Requires a name of 1–100 code points, not unique, and the first channel's name (suggested `general`; non-private). Unlimited. | `POST /…/servers` | `ServerCreationForbidden` | ADR 0020 Q5a, Q5b, Q9a, Q9b; `01` T16 |
+| Create a server | An instance administrator on the resource's instance (ADM-7, SRV-1, SRV-2). Requires a name of 1–100 code points, not unique, and the first channel's name (suggested `general`; non-private). Unlimited. | `POST /…/servers` | `ServerCreationForbidden`; `ServerNameInvalid`; `ChannelNameInvalid` | ADR 0020 Q5a, Q5b, Q9a, Q9b; `01` T16 |
 | List servers the account can see | **Supporting.** A current member. Returns the account's servers; a non-member instance administrator sees none. | `GET /…/servers` | None named | ADR 0020 R6b |
 | Read a server and its roster | **Supporting for the roster.** A current member. The roster shows each display name with its `@username`. A non-member instance administrator is refused. | `GET /…/servers/{server}` | `NotFound` for a non-member | ADR 0020 Q3c, R6h |
-| Rename a server | **ADR 0020.** A server administrator. | `PATCH /…/servers/{server}` | Not named | ADR 0020 Q5c, R1a |
-| Delete a server | **ADR 0020.** A server administrator, after typing the server's name to confirm in the interface. Deletes every message under MSG-4, records the deletion in the ledger, and is audited. | `DELETE /…/servers/{server}` | Not named | ADR 0020 Q5c, M4b, A18a |
-| Create a channel, private or non-private | Any current member (SRV-3). Name of 1–80 characters from `a–z`, `0–9`, `-`, `_`, unique in the server ignoring case. Privacy is fixed at creation. A non-member instance administrator is refused. | `POST /…/servers/{server}/channels` | `NotFound` for a non-member | ADR 0020 Q9a, R4i |
+| Rename a server | **ADR 0020.** A server administrator. A member who is not one gets `Forbidden`. | `PATCH /…/servers/{server}` | `ServerNameInvalid`; `Forbidden`; `NotFound` for a non-member | ADR 0020 Q5a, Q5c, R1a, R6h |
+| Delete a server | **ADR 0020.** A server administrator, who types the server's name to confirm; the backend checks the typed name, carried in the request body. Deletes every message under MSG-4, invalidates its invitations, records the deletion in the ledger, and is audited. | `DELETE /…/servers/{server}` | `ServerNameConfirmationMismatch`; `Forbidden`; `NotFound` for a non-member | ADR 0020 Q5c, M4b, A18a; ADR 0021 ledger write order |
+| Create a channel, private or non-private | Any current member (SRV-3). Name of 1–80 characters from `a–z`, `0–9`, `-`, `_`, unique in the server ignoring case. Privacy is fixed at creation. A non-member instance administrator is refused. | `POST /…/servers/{server}/channels` | `ChannelNameInvalid`; `ChannelNameTaken`; `NotFound` for a non-member | ADR 0020 Q9a, R4i |
 | List a server's channels | **Supporting.** A current member. Returns the channels the account can see, alphabetically. | `GET /…/servers/{server}/channels` | `NotFound` for a non-member | ADR 0020 Q9a |
 | Read a non-private channel | Any current member (SRV-4). A non-member instance administrator is refused. | `GET /…/channels/{channel}` | `NotFound` for a non-member | ADR 0020 R6h |
-| Read a private channel | The audience in SRV-5, including a member instance administrator. SRV-7 limits revocation. A newly added member sees the full current history. | `GET /…/channels/{channel}` | Not named; `not_found` for a caller outside the audience | ADR 0020 R4f, R6h |
-| Rename or delete a channel | **ADR 0020.** A server administrator, or the creator while the creator has access. Deleting the last channel is refused (SRV-2). Deletion is audited. | `PATCH`/`DELETE /…/channels/{channel}` | `LastChannelDeletionForbidden` | ADR 0020 Q9c, R4g, R6o |
+| Read a private channel | The audience in SRV-5, including a member instance administrator. SRV-7 limits revocation. A newly added member sees the full current history. A creator whose access is revoked is outside the audience and gets `NotFound` like any other caller outside it. | `GET /…/channels/{channel}` | `NotFound` for a caller outside the audience | ADR 0020 R4f, R6h |
+| Rename or delete a channel | **ADR 0020.** A server administrator, or the creator while the creator has access. Deleting the last channel is refused (SRV-2). Deletion deletes every message in the channel under MSG-4, removes its assignments and grants, writes one ledger entry for the channel (ADR 0021 Q9c; MSG-13), and is audited. | `PATCH`/`DELETE /…/channels/{channel}` | `LastChannelDeletionForbidden`; `ChannelNameInvalid`, `ChannelNameTaken` on rename; `Forbidden`; `NotFound` | ADR 0020 R4g, R6o; ADR 0021 Q9c |
 | Manage private-channel access (add or remove a member) | Per SRV-6: the creator while it has access, or a server administrator. An added member cannot manage access. A non-member instance administrator cannot. Audited. | `POST`/`DELETE /…/channels/{channel}/access/{account}` | Not named | ADR 0020 R4b, R4e, R6o |
 | Revoke or restore the creator's access | A server administrator, subject to SRV-7. A creator who lost administrator status becomes subject to revocation from that moment. Revocation leaves the creator's messages in place. Audited. | `POST`/`DELETE /…/channels/{channel}/creator-access` | Not named | ADR 0020 R4d, R4j, R6o |
-| Leave a server | The member themselves. Refused under ADM-9. Clears any private-channel grant at once. | `DELETE /…/servers/{server}/membership` | `ServerRequiresAdministrator` | ADR 0020 R4e; concurrency delegated (DOC-2) |
-| Remove a member | A server administrator, with no reason required (ADM-12), and not themselves (they leave instead). Refused under ADM-9. Clears grants at once. Audited. | `DELETE /…/servers/{server}/members/{account}` | `MemberRemovalForbidden` (also for self-removal); `ServerRequiresAdministrator` | ADR 0020 R6f, R4e, R4h, R6o |
+| Leave a server | The member themselves. Refused under ADM-9. Clears any private-channel grant at once and invalidates the member's unaccepted invitations (SRV-14). | `DELETE /…/servers/{server}/membership` | `ServerRequiresAdministrator` | ADR 0020 R4e; SRV-14; concurrency delegated (DOC-2) |
+| Remove a member | A server administrator, with no reason required (ADM-12), and not themselves (they leave instead). Refused under ADM-9. Clears grants at once and invalidates the removed member's unaccepted invitations (SRV-14). Audited. | `DELETE /…/servers/{server}/members/{account}` | `MemberRemovalForbidden` (also for self-removal); `ServerRequiresAdministrator`; `NotAMember` for a non-member target | ADR 0020 R6f, R4e, R4h, R6o; SRV-14 |
 | Appoint a server administrator | Any server administrator (ADM-10), after confirming in the interface. Takes effect immediately with no acceptance step. Audited. | `POST /…/servers/{server}/administrators` | `NotAMember` for a non-member target | ADR 0020 R2a, R2f |
-| Demote a server administrator to Member | Any server administrator (ADM-10), including self-demotion and demotion of the creator, after confirming. The target learns through the membership event. Demoting a member instance administrator changes no authority. Refused under ADM-9. Audited. | `DELETE /…/servers/{server}/administrators/{account}` (illustrative) | `ServerRequiresAdministrator` | ADR 0020 R2b, R2d, R2f, R6g |
-| List members for recovery | **ADR 0020.** An instance administrator, member or not. Returns the server's current members by display name and username only, with no content. | `GET /…/servers/{server}/recovery/members` (illustrative) | Not named | ADR 0020 R2c |
-| Recover a server with no administrators | An instance administrator, member or not (ADM-11, ADM-14). Grants Administrator to one picked current member; on a server with no members, the actor may make themselves its member and Administrator, the only case recovery confers membership. Leaves only the new position and the audit record. | `POST /…/servers/{server}/recovery` | Not named | ADR 0020 R2c, R2g, A18a |
-| Identify a server that needs recovery | **ADR 0020 R2c.** An instance administrator. Lists the servers with no member administrator, by name and identifier only, without granting membership, channel, message, or history access. | `GET /…/servers/needing-recovery` (illustrative) | None named | ADR 0020 R2c covers the member list only |
+| Demote a server administrator to Member | Any server administrator (ADM-10), including self-demotion and demotion of the creator, after confirming. The target learns through the membership event. Demoting a member instance administrator changes no authority. Refused under ADM-9. Audited. | `DELETE /…/servers/{server}/administrators/{account}` (illustrative) | `ServerRequiresAdministrator`; `NotAMember` for a non-member target | ADR 0020 R2a, R2b, R2d, R2f, R6g, R6h |
+| Identify servers that need recovery | **ADR 0020.** An instance administrator. Lists the servers with no usable member administrator (ADM-15), by name and identifier only, without granting membership, channel, message, or history access. | `GET /…/admin/servers-needing-recovery` (illustrative) | `Forbidden` for an account without instance-administrator authority (`03`) | ADR 0020 R2c; ADR 0021 ADM-15 |
+| List members for recovery | **ADR 0020.** An instance administrator, member or not, for a server that has no usable member administrator (ADM-15). Returns the server's current members by display name and username only, with no content. | `GET /…/servers/{server}/recovery/members` (illustrative) | `RecoveryNotRequired` when a usable member administrator exists; an account without instance-administrator authority gets `NotFound` when it is not a member of the server and `Forbidden` when it is (R6h; `03`) | ADR 0020 R2c; ADR 0021 ADM-15 |
+| Recover a server with no administrators | An instance administrator, member or not (ADM-11, ADM-14). Precondition: the server has no usable member administrator, read from current state and re-checked inside the recovery transaction (ADM-15). Grants Administrator to one picked current member, who must be usable: a deactivated or restore-locked pick is refused (ADM-15a). On a server with no members, or with members of whom none is usable, the actor may make themselves its member and Administrator, the only cases recovery confers membership; a self-join while a usable member exists is refused. Target usability is re-checked in the same transaction. Leaves only the new position, any membership the self-join created, and the audit record. | `POST /…/servers/{server}/recovery` | `RecoveryNotRequired` when the precondition fails, with no state change; `RecoveryTargetUnusable` for a deactivated or restore-locked pick or a self-join while a usable member exists, with no state change; `NotAMember` for a picked account that is not a current member; a non-instance-administrator gets `NotFound` (non-member) or `Forbidden` (member) (R6h) | ADR 0020 R2c, R2g, A18a; ADR 0021 ADM-15, ADM-15a |
 
 ADM-9 refusals apply wherever an operation would leave no member administrator. How concurrent attempts are kept
 from both succeeding is an implementation choice within the invariant. There is no role change other than
 appointment, demotion, and recovery (ADR 0020 R2e, R2g), and the ladder cannot be edited (R1d).
 
-ADR 0020 R2c fixes what recovery shows once a server is named, but not how a non-member instance administrator
-learns which server needs it. The "Identify" row stays a proposed convenience read, and the recovery power must not
-be read as approving a directory of servers.
+A deactivated or restore-locked member administrator does not make a server ineligible for recovery (ADM-15), but
+it still counts for ADM-9 refusals, so recovery never coexists with a route that removes the last member
+administrator. The identify list is the only server listing an instance administrator gets; it carries no content.
+`RecoveryNotRequired` is `01`'s delegated name (DOC-2), and `RecoveryTargetUnusable` is `01`'s name from ADR 0021
+ADM-15a.
 
 ### Invitations and membership entry
 
 | Action | Actor and check | Proposed call shape | Confirmed refusals | Decided by |
 | --- | --- | --- | --- | --- |
-| Issue an invitation | Any current server member (SRV-10), at most 20 per account per hour. A non-member instance administrator is refused. Returns the code once, as a bare value and as a link carrying it in the URL fragment. | `POST /…/servers/{server}/invitations` | `NotFound` for a non-member; `rate_limited` | ADR 0020 Q7a, Q7b, Q7d, Q7i; encoding is D4 |
-| Revoke an invitation | **ADR 0020.** The issuer, or any server administrator. | `DELETE /…/invitations/{invitation}` (illustrative) | Not named | ADR 0020 Q7e |
-| Accept an invitation | Any authenticated account holding a valid, unused, unrevoked code, looked up by its SHA-256 digest (SRV-11, SRV-12). Limited by source and by account over 15 minutes (AUTH-14). A refusal does not consume the code; of two racing acceptances, the first commit wins. | `POST /…/invitation-acceptances`, with the code in the request body (illustrative) | `InvitationExpired`; `InvitationAlreadyUsed`; `AlreadyMember`; `rate_limited` | ADR 0020 Q7c, Q7f, Q7j, A8b; thresholds D5; identifiers for other refusals delegated (Q7l) |
+| Issue an invitation | Any current server member (SRV-10), at most 20 per account per hour. A non-member instance administrator is refused. Returns the code once, as a bare value and as a link carrying it in the URL fragment. | `POST /…/servers/{server}/invitations` | `NotFound` for a non-member; `InvitationIssuanceLimitReached` (category `rate_limited`) | ADR 0020 Q7a, Q7b, Q7d, Q7i; encoding is D4 |
+| List a server's outstanding invitations | **ADR 0021.** A server administrator. Returns each unaccepted, unexpired, unrevoked invitation's identifier, issuer, creation time, and expiry time, never the code or its digest. A member who is not a server administrator gets `Forbidden`. | `GET /…/servers/{server}/invitations` (illustrative) | `Forbidden`; `NotFound` for a non-member | SRV-14 |
+| Revoke an invitation | **ADR 0020.** The issuer, or any server administrator. Another member gets `Forbidden`. | `DELETE /…/invitations/{invitation}` (illustrative) | `Forbidden`; `NotFound` | ADR 0020 Q7e |
+| Accept an invitation | Any authenticated account holding a valid, unused, unrevoked code, looked up by its SHA-256 digest (SRV-11, SRV-12). Limited by source and by account over 15 minutes (AUTH-14). A refusal does not consume the code; of two racing acceptances, the first commit wins. | `POST /…/invitation-acceptances`, with the code in the request body (illustrative) | `InvitationExpired`; `InvitationAlreadyUsed`; `InvitationRevoked` (also for an invitation SRV-14 invalidated, `01`); `InvitationNotFound` for an unknown or malformed code, counted against the limit; `AlreadyMember`; `rate_limited` | ADR 0020 Q7c, Q7f, Q7j, A8b; thresholds D5; identifiers for other refusals delegated (Q7l) |
 | Rejoin after leaving or removal | A new valid invitation. The account starts at Member (SRV-9), with no earlier grant or creator entitlement. | Same as acceptance | Invitation errors | ADR 0020 R4e |
 
 The frontend reads the code from the link's fragment and sends it in the acceptance body; the fragment never reaches
@@ -326,16 +362,17 @@ invitation response never returns the code again after issuance, because only th
 | Action | Actor and check | Proposed call shape | Confirmed refusals | Decided by |
 | --- | --- | --- | --- | --- |
 | Read current channel messages | Whoever can see the channel. A deleted message appears as a content-free "Message deleted" placeholder with author and time, from its tombstone. | `GET /…/channels/{channel}/messages` | Not named | ADR 0020 Q13e, M4a |
-| Send a channel message | Whoever can see the channel. Authorized before any write or event (RT-7). The body is Markdown source text of at most 4,000 code points. | `POST /…/channels/{channel}/messages` | `validation_failed` over the limit | ADR 0020 M2f, M6e–g |
-| Edit one's own message | The author, before 24 hours (MSG-1). An edit that loses a race to a delete gets `not_found`. No administrator may edit another account's message. | `PATCH /…/messages/{message}` | `EditWindowExpired` | ADR 0020 Q13c, M4e; transport delegated (Q13a) |
+| Send a channel message | Whoever can see the channel. Authorized before any write or event (RT-7). The body is Markdown source text of at most 4,000 code points. | `POST /…/channels/{channel}/messages` | `MessageTooLong` over the limit | ADR 0020 M2f, M6e–g; `01` |
+| Edit one's own message | The author, before 24 hours (MSG-1). An edit that loses a race to a delete gets `not_found`. No administrator may edit another account's message. | `PATCH /…/messages/{message}` | `EditWindowExpired`; `MessageTooLong` | ADR 0020 Q13c, M4e; transport delegated (Q13a) |
 | Delete one's own message | The author. No time limit is stated. | `DELETE /…/messages/{message}` | None named | ADR 0020 M4a, M4e |
 | Delete another member's server message | A server administrator, including a member instance administrator (MSG-6). A non-member instance administrator is refused. Audited. | `DELETE /…/messages/{message}` | Not named | ADR 0020 R6m |
 | View previous versions of a server message | A server administrator, including a member instance administrator (MSG-2). Audited. | `GET /…/messages/{message}/versions` | Not named | ADR 0020 Q16b |
-| Start or read a 1:1 conversation | Any registered account (DM-1). Each pair has exactly one conversation, which a repeat start returns; an account may message itself. | `POST /…/conversations`; `GET /…/conversations/{conversation}` | Not named | ADR 0020 Q12a, Q12b |
-| Resolve a peer account for a direct message | **Supporting, proposed; not an approved endpoint.** Any registered account. Returns the display name and `@username`, no conversation content, and no authority. | `GET /…/accounts/{account}` (illustrative) | None named | ADR 0020 Q2a, Q3c |
+| Start or read a 1:1 conversation | Any registered account (DM-1). The start names the peer by its case-insensitive username in the request body (Q2a); an unknown or deleted username gets `NotFound`. Each pair has exactly one conversation, which a repeat start, from either side, returns rather than creating another; an account may message itself. Starting a conversation, and resolving a peer, is limited to 30 per account per hour (configurable; ADR 0021); over the limit gets `rate_limited`. | `POST /…/conversations`; `GET /…/conversations/{conversation}` | `NotFound` | ADR 0020 Q12a, Q12b |
+| List one's own conversations | **ADR 0020.** A session holder. Returns only the conversations it takes part in, each with the other participant (display name and `@username`) and the last activity time, never content. | `GET /…/conversations` (illustrative) | None named | ADR 0020 Q12a, Q3c |
+| Resolve a peer account for a direct message | **Supporting, proposed; not an approved endpoint.** Any registered account, by exact username only; there is no prefix, partial, or bulk lookup. Returns the opaque account identifier, display name, and `@username`, no conversation content, and no authority. An unknown username gets `NotFound`. Starting a conversation, and resolving a peer, is limited to 30 per account per hour (configurable; ADR 0021); over the limit gets `rate_limited`. | `GET /…/accounts/by-username/{username}` (illustrative) | `NotFound` | ADR 0020 Q2a, Q3c |
 | Read current direct-message contents | A participant. | `GET /…/conversations/{conversation}/messages` | Not named | DM-1 |
-| View a DM as an instance administrator | **ADR 0020.** An instance administrator, who names the two accounts; there is no listing or search of conversations. Read over HTTP only. Each view is audited. | `GET /…/admin/direct-messages?accounts={a},{b}` (illustrative; account references, never content or secrets) | Not named | ADR 0020 R6b, M5d; DM-2 |
-| Send a direct message | A participant who has acknowledged the DM-access notice. | `POST /…/conversations/{conversation}/messages` | Category only before acknowledgement (no identifier is named) | ADR 0020 R6e, M6g |
+| View a DM as an instance administrator | **ADR 0020.** An instance administrator, who names the two accounts; there is no listing or search of conversations. Read over HTTP only. Every attempt is audited, including one that names a pair with no conversation (outcome "denied", A18e), so probing which pairs have talked leaves a record. | `GET /…/admin/direct-messages?accounts={a},{b}` (illustrative; account references, never content or secrets) | Not named | ADR 0020 R6b, M5d; DM-2 |
+| Send a direct message | A participant who has acknowledged the DM-access notice. | `POST /…/conversations/{conversation}/messages` | `DirectMessageNoticeNotAcknowledged` (`03`) before acknowledgement, with nothing written; `ConversationReadOnly` when the other participant deleted their account (ADR 0021 Q15d); `MessageTooLong` | ADR 0020 R6e, M6g |
 | Read or set one's own read position | **ADR 0020.** The account itself, for a channel it can see or a conversation it takes part in. Never returned to another account; there are no read receipts. | `GET`/`PUT /…/channels/{channel}/read-position`; `…/conversations/{conversation}/read-position` | Not named | ADR 0020 Q12c |
 | View previous versions of a direct message | An instance administrator only (MSG-2). Audited. | `GET /…/direct-messages/{message}/versions` | Not named | ADR 0020 Q16b |
 | Subscribe to channel, server-control, or account events | Whoever can see the stream. Checked at subscribe and reconnect, and each event is authorized at delivery (RT-5). | WebSocket subscribe | `stream_ended` on lost access | ADR 0020 M1a, M5a, M5c |
@@ -366,17 +403,19 @@ The confirmed instance-administrator powers in this inventory are:
 - the DM view by naming two accounts, and DM previous versions;
 - listing and ending another account's sessions;
 - server-administrator status where the administrator is a member;
-- recovery, including the recovery member list;
-- reading audit records.
+- recovery, including the list of servers needing it and the recovery member list (ADM-15);
+- reading audit records;
+- reading every agent run record (AGT-17), an operation `09` stage 1 adds to this inventory.
 
 Instance administrators have no other power (ADR 0020 R6b). The contract must not expose a general "read any
 server" operation, any listing or search of conversations, any in-product appointment or removal of instance
 administrators, or any password set, reset, or recovery.
 
-Starting a direct-message conversation is confirmed, but how an account names its peer is not fixed beyond the
-case-insensitive username (ADR 0020 Q2a). The contract must not expose or imply an account directory, a username
-search, or a conversation listing for administrators. A participant lists only its own conversations, with the
-other participant and the last activity, and nothing beyond its own visibility (ADR 0020 Q12a).
+An account names its DM peer by the case-insensitive username (ADR 0020 Q2a). A username lookup confirms only that
+the exact username exists, the same disclosure registration already makes (ADR 0020 A5). The contract must not
+expose or imply an account directory, a username search or prefix match, or a conversation listing for
+administrators. Account identifiers are opaque and not sequential (D8), so they cannot be walked. A participant
+lists only its own conversations (ADR 0020 Q12a).
 
 ## Actions with no first-release contract
 
@@ -429,7 +468,8 @@ Relative paths are illustrative and sit under `/api/v1`. Whether the WebSocket e
 
 **P3 — Opaque identifiers on the wire.** The client treats every server, channel, message, conversation, account,
 and invitation identifier as an opaque string. It never parses or constructs one, or infers an instance from one.
-The identifier form is delegated (Q4a), and remote identities are deferred (Q4b). The contract may treat the instance as implied by the
+The identifier form is delegated (Q4a) but is not sequential or otherwise enumerable (D8), and remote identities
+are deferred (Q4b). The contract may treat the instance as implied by the
 session and deployment, but must not bake in a local numeric identifier that a later federation would break
 (ID-1).
 
@@ -459,21 +499,27 @@ frontend (API-2). The request models follow ADR 0020's input rules:
   A7a);
 - a server name of 1–100 code points (Q5a) and a channel name of 1–80 of `a–z`, `0–9`, `-`, `_` (Q9a);
 - a message body of Markdown source text, at most 4,000 code points (M6f, M6g);
-- an invitation code as an opaque value in the acceptance body (Q7d).
+- an invitation code as an opaque value in the acceptance body (Q7d);
+- a peer username to start a conversation (Q2a).
 
-The contract must not invent a required field beyond these.
+Other request fields are only the inputs the inventory names for an operation: the current and new password, the
+first channel's name, a channel's privacy flag, a picked member, an opaque identifier, a read position, or a cursor.
+The contract must not add a required field that neither this list nor an inventory row names.
 
 **P7 — Validation failures never change state and never echo secrets.** Each of these produces a validation error
 and no state change: a malformed body, an unknown field, an out-of-range value, or an invalid identifier. No error,
 log, or response ever contains a password, a session credential, a digest, or a password hash (`02` P2, P5, P35;
 AUTH-4).
 
-**P8 — State-changing requests carry the synchronizer token (AUTH-8; ADR 0020 A1d).** One token per session, at
-least 128 bits from a CSPRNG, stored only as its SHA-256 digest beside the session. The current-account read
-returns it in its body. Every `POST`, `PUT`, `PATCH`, and `DELETE` carries it in a request header, sign-out and
-password change included; safe reads do not. It rotates at sign-in and at a password change. Registration and
-sign-in instead require an `Origin` exactly matching the approved origin. The header name (A1c) and error
-identifier (A1e) are delegated.
+**P8 — State-changing requests carry the synchronizer token (AUTH-8; ADR 0021 A1d).** The token is
+`HMAC-SHA256(server CSRF secret, session identifier)`: 256 bits, the secret from the secret channel (ADR 0020 O2c),
+and the identifier the stored session row's id, never the credential. Nothing about the token is stored. Every
+current-account read of a session returns the same token in its body, so every tab works. Every `POST`, `PUT`,
+`PATCH`, and `DELETE` carries it in a request header, sign-out and password change included; safe reads do not.
+Validation recomputes it and compares in constant time. A new session gets a new token, so it rotates at sign-in
+and at a password change; rotating the server secret invalidates every token, and the next read issues fresh ones.
+Registration and sign-in instead require an `Origin` exactly matching the approved origin. The header name (A1c)
+and error identifier (A1e) are delegated.
 
 **P9 — The first release defines no client-supplied idempotency key.** A client must not automatically retry a
 write whose outcome it did not observe, because a retry may create a duplicate. This is a recorded limitation, not
@@ -488,13 +534,19 @@ The confirmed invariants produce these conflicts:
 
 | Refused request | Identifier |
 | --- | --- |
-| Leaving, removal, or demotion that would leave no member administrator (ADM-9) | `ServerRequiresAdministrator` |
+| Leaving, removal, demotion, or account deletion that would leave no member administrator (ADM-9); the single ADM-9 identifier | `ServerRequiresAdministrator` |
 | Deleting the last channel | `LastChannelDeletionForbidden` |
 | Accepting an invitation twice | `InvitationAlreadyUsed` |
 | Accepting an invitation to a server the account already belongs to (the code is not consumed) | `AlreadyMember` |
 | Editing at or after 24 hours | `EditWindowExpired` |
 | Editing a message whose delete committed first | `NotFound` |
 | Deleting an account that is the sole member administrator of a server | `ServerRequiresAdministrator` |
+| Creating or renaming a channel to a name the server already uses, ignoring case | `ChannelNameTaken` |
+| Accepting a revoked or SRV-14-invalidated invitation | `InvitationRevoked` |
+| Recovering a server that has a usable member administrator (ADM-15) | `RecoveryNotRequired` |
+| Recovery picking a deactivated or restore-locked member, or self-joining while a usable member exists (ADM-15a) | `RecoveryTargetUnusable` |
+| Sending in a DM whose other participant deleted their account | `ConversationReadOnly` |
+| Registering before setup completes | `SetupRequired` |
 
 No role removal exists apart from demotion (ADR 0020 R2e). How concurrent attempts are serialized is an implementation
 choice within each invariant (DOC-2). The contract promises only two things: a successful operation never leaves
@@ -523,15 +575,15 @@ exists and carries one undifferentiated refusal (ADR 0020 S5d).
 | Category | Meaning | Typical cause |
 | --- | --- | --- |
 | `unauthenticated` | No usable session, or an expired or revoked one | Missing cookie, expiry, sign-out, revocation. One client-visible outcome, `SessionRequired`; the cause is logged server-side only (ADR 0020 A11) |
-| `forbidden` | A valid session whose account can see the resource but lacks the permission (ADR 0020 R6h) | A member who is not an administrator; a creator whose access was revoked |
+| `forbidden` | A valid session whose account can see the resource but lacks the permission (ADR 0020 R6h) | A member who is not an administrator renaming the server; a send before the DM-access notice is acknowledged; a one-time-password session making any request but those P31 allows. A creator whose private-channel access was revoked cannot see the channel and gets `not_found` |
 | `not_found` | Absent, or not visible to the caller (ADR 0020 R6h) | A non-member acting on a server, an unadded member on a private channel, a non-participant on a conversation |
-| `conflict` | Conflicts with current state or an invariant | `ServerRequiresAdministrator`, `LastChannelDeletionForbidden`, `InvitationAlreadyUsed`, `InvitationExpired`, `AlreadyMember`, `UsernameAlreadyTaken` |
+| `conflict` | Conflicts with current state or an invariant | `ServerRequiresAdministrator`, `LastChannelDeletionForbidden`, `InvitationAlreadyUsed`, `InvitationExpired`, `AlreadyMember`, `UsernameAlreadyTaken`, `RecoveryNotRequired`, `RecoveryTargetUnusable` |
 | `validation_failed` | Malformed, or violates a confirmed input rule | Unknown field, bad identifier, invalid body, a name or body outside its ADR 0020 limits, a rejected password |
-| `rate_limited` | A registration, sign-in, invitation-acceptance, or invitation-issuance limit was reached (AUTH-14; ADR 0020 Q7i) | Source from `X-Forwarded-For` through trusted proxies (A8c); the refusal identifier and retry guidance are delegated (A8g) |
+| `rate_limited` | A registration, sign-in, invitation-acceptance, invitation-issuance, or conversation-start limit was reached, including a current-password re-entry counted against the sign-in limit and a peer resolution counted against the conversation-start limit (30 per account per hour, configurable; AUTH-14; ADR 0020 Q7i; ADR 0021) | Source from `X-Forwarded-For` through trusted proxies (A8c); the refusal identifier and retry guidance are delegated (A8g) |
 | `replay_unavailable` | A WebSocket cursor is outside retention or otherwise unusable | A cursor older than the 7-day retention (ADR 0020 M3a); the name is delegated (M2e) |
-| `internal` | A server failure with no safe detail | Database or event-log failure. No stack trace is returned |
+| `internal` | A server failure with no safe detail | Database or event-log failure, or `AuditWriteFailed` (AUD-4). No stack trace is returned |
 | `handshake_refused` | A handshake refused before the upgrade | Missing or invalid session, unapproved origin, missing or malformed `Origin`, all undifferentiated (ADR 0020 S5d); wire form delegated (S5c) |
-| `unavailable` | The backend is in restore mode and refuses all user HTTP and WebSocket traffic with `503` (ADR 0020 M4d) | A restore in progress |
+| `unavailable` | The backend refuses with `503` because serving would be unsafe: restore mode, restore-required mode, or a deletion ledger that a ledgered action cannot append to (ADR 0020 M4d; ADR 0021) | Three distinct identifiers: `RestoreInProgress` while `concord restore` runs; `RestoreRequired` after a start that found a persisted restore-in-progress flag or a ledger ahead of the database's anchor (including after a manual `pg_restore`), or after a failed restore, until `concord restore` succeeds; `DeletionLedgerUnavailable` for a ledgered action whose append fails or whose writer lock cannot be taken (`06`) |
 
 ### Confirmed and proposed domain identifiers
 
@@ -542,6 +594,10 @@ exists and carries one undifferentiated refusal (ADR 0020 S5d).
 | `UsernameReserved` | `01` (ADR 0020 Q2b) | `validation_failed` |
 | `DisplayNameInvalid` | `01` (ADR 0020 Q3b) | `validation_failed` |
 | `ServerCreationForbidden` | `01` | `forbidden` |
+| `ServerNameInvalid` | `01` (ADR 0020 Q5a) | `validation_failed` |
+| `ChannelNameInvalid` | `01` (ADR 0020 Q9a) | `validation_failed` |
+| `ChannelNameTaken` | `01` (ADR 0020 Q9a) | `conflict` |
+| `MessageTooLong` | `01` (ADR 0020 M6g) | `validation_failed` |
 | `NotFound` | `01`, `03` (ADR 0020 R6h, M4e); also a non-member acting on a server | `not_found` |
 | `Forbidden` | `03` (ADR 0020 R6h) | `forbidden` |
 | `NotAMember` | `01`, `03`; only when the *target* of an action is not a member (ADR 0020 R2a) | `forbidden` |
@@ -552,14 +608,29 @@ exists and carries one undifferentiated refusal (ADR 0020 S5d).
 | `EditWindowExpired` | `01` | `conflict` |
 | `InvitationExpired` | `01` | `conflict` |
 | `InvitationAlreadyUsed` | `01` | `conflict` |
+| `InvitationRevoked` | `01` (ADR 0020 Q7e; also when the issuer departed, SRV-14) | `conflict` |
+| `InvitationIssuanceLimitReached` | `01` (ADR 0020 Q7i) | `rate_limited` |
+| `RecoveryNotRequired` | `01`; name delegated (DOC-2); precondition ADM-15 | `conflict` |
+| `InvitationNotFound` | `01`; an unknown or malformed code; counts against the acceptance limit; name delegated (DOC-2) | `not_found` |
+| `ServerNameConfirmationMismatch` | `01`; a server deletion's typed name, checked by the backend, differs; name delegated (DOC-2) | `validation_failed` |
+| `InstanceAdministratorDeletionForbidden` | `01` (ADM-8); self-deletion while holding instance-administrator authority; name delegated (DOC-2) | `forbidden` |
+| `ConversationReadOnly` | `01` (ADR 0021 Q15d); a send in a DM whose other participant deleted their account | `forbidden` |
+| `RecoveryTargetUnusable` | `01` (ADR 0021 ADM-15a); a recovery pick that is deactivated or restore-locked, or a self-join while a usable member exists | `conflict` |
+| `DirectMessageNoticeNotAcknowledged` | `03` (ADR 0020 R6e); a DM send before the DM-access notice is acknowledged; name delegated (DOC-2) | `forbidden` |
+| `AuditWriteFailed` | `03` (AUD-4; R6i); an audited action's record cannot be written, so the action fails and changes no state | `internal` |
+| `InstanceIdentityInvalid` | `01`; a `concord setup` refusal, not an HTTP response; name delegated (DOC-2) | — |
 | `InvalidCredentials` | `02`; one generic sign-in refusal for every cause (ADR 0020 A5) | `unauthenticated` |
 | `SessionRequired` | `02`; the single outcome for a missing, expired, or revoked session (ADR 0020 A11). `SessionExpired` and `SessionRevoked` are retired | `unauthenticated` |
 | `PasswordTooShort`, `PasswordTooLong`, `PasswordTooCommon` | `02` (ADR 0020 A7d) | `validation_failed` |
 | `CurrentPasswordIncorrect` | `02` (ADR 0020 A15a) | `forbidden` or `validation_failed` (S2b) |
 | `PasswordChangeRequired` | `02` (ADR 0020 A9a) | `forbidden` (S2b) |
 | `OriginNotApproved` | `02` (ADR 0020 A1d) | `forbidden` (S2b) |
+| `SetupRequired` | `06` (AUTH-13); registration before setup completes | `conflict` (S2b) |
 | `SetupAlreadyCompleted` | `02` (ADR 0020 A10c); a CLI refusal, not an HTTP response | — |
 | `ReplayUnavailable` | `04`; name delegated (M2e) | `replay_unavailable` |
+| `DeletionLedgerUnavailable` | `06` (MSG-7; ADR 0021 ledger write order); a ledgered action's append fails or the writer lock cannot be taken, so the action fails and nothing commits | `unavailable` |
+| `RestoreInProgress` | `06` (ADR 0020 M4d); any user request while `concord restore` runs | `unavailable` |
+| `RestoreRequired` | `06` (P55; ADR 0021); any user request in restore-required mode, entered at a start that finds the ledger ahead of the anchor or a restore-in-progress flag set, or after a failed restore | `unavailable` |
 
 The `02` identifiers are proposed names there. No `ContractVersionMismatch` exists: a frontend/backend version
 difference shows a banner and refuses nothing (ADR 0020 O8d, S1c).
@@ -568,7 +639,7 @@ Some denials have no name, and they get no invented identifier:
 
 - in `03`: beyond `NotFound` and `Forbidden`, private-channel access, history access, appointment, message
   modification, channel access, and conversation access carry no further identifier (identifiers delegated, R6i);
-- in `04`: backlog overflow (a close, ADR 0020 M2c) and a send before the DM-access notice is acknowledged.
+- in `04`: backlog overflow (a close code, ADR 0020 M2c).
 
 They use a category, or `NotFound`/`Forbidden` under R6h, and no invented identifier.
 
@@ -727,6 +798,9 @@ pinned dependencies.
 | D4 | The invitation code's encoding | It meets SRV-12 and SRV-13 and carries 128 bits of entropy (ADR 0020 Q7b) | SRV-12; DOC-2 |
 | D5 | Safe default thresholds for the three AUTH-14 rate-limit domains | The windows and keys are ADR 0020 A8b's; each domain stays separate and operator-configurable, counts a trusted-proxy-established source, and defaults to a limit that is neither unlimited nor effectively unenforced | AUTH-14; DOC-2 |
 | D6 | How the per-stream counter is serialized against concurrent appends | It meets the RT-2 ordering rule | RT-2; DOC-2 |
+| D7 | Where the backend release version is carried: chosen here as a field of the current-account read and of `hello` | Only authenticated responses carry it; no unauthenticated response or health endpoint does | ADR 0020 O8d, O7b; DOC-2 |
+| D8 | The opaque identifier form | Random or otherwise non-sequential, so identifiers cannot be enumerated, and never a bare local integer (ID-1) | ADR 0020 Q4a; DOC-2 |
+| D9 | The compatibility check for T36: CI compares the generated schema with the last released `/api/v1` schema and fails on a removed or renamed response field, a changed type, a newly required request field, or a removed operation | It enforces P13 at build time and adds no runtime rejection (P14) | API-2; DOC-2 |
 
 The pure mechanism choices in S1 to S6 listed under "Open questions" are delegated by ADR 0017. The invitation
 entropy floor and digest algorithm, and the trusted-proxy hop rule, were never delegated; ADR 0020 Q7b, Q7c, and
@@ -755,11 +829,11 @@ origin, or a malformed `Origin` (ADR 0020 S5d, A11).
 
 ### Connection and subscription
 
-**P24 — A server `hello` frame opens the protocol.** It carries the protocol version, a connection identifier,
-and, proposed for diagnosis, the server's schema version. It carries no credential and no authority. The client
+**P24 — A server `hello` frame opens the protocol.** It carries the protocol version, a connection identifier, the
+backend release version (D7), and, proposed for diagnosis, the server's schema version. It carries no credential and no authority. The client
 then sends `subscribe` frames naming streams and, where it has one, the last cursor per stream.
 
-**P25 — Delivery is authorized against current state per event (RT-5, RT-6).** A subscription to a stream the
+**P25 — Delivery is authorized against current state per event (RT-5, RT-6; `04` P16).** A subscription to a stream the
 account cannot see is refused at subscribe and at reconnect (ADR 0020 M5a), with no more disclosure than R6h's
 `NotFound`; the RT-5 delivery check stays the gate. When access to a subscribed stream is lost, the client receives
 a `stream_ended` frame that names the stream and gives no reason (M5c). There is no timing bound beyond the
@@ -861,12 +935,17 @@ A repeated delete is proposed to be idempotent in effect. The message stays abse
 more about whether it existed than R6h permits. An author deleting their own message is not an administrator action
 and is not audited under AUD-1.
 
-Backups may hold deleted content (MSG-5). No API route reads a backup or triggers a restore, and the restore gate
-is MSG-7 to MSG-9 and MSG-12. ADR 0020 M4b–M4d fixes the ledger (append-only JSON lines, hash-chained,
-content-free, written before commit) and the restore order: verify the ledger, reapply deletions, enforce
-retention, invalidate every session and invitation, lock every account whose password changed after the backup,
-verify the result. Throughout, restore mode refuses all user HTTP and WebSocket traffic with `503`. A locked
-account cannot sign in until an operator reset (M4i).
+Backups may hold deleted content (MSG-5). No API route reads a backup or triggers a restore, and the restore gate is
+MSG-7 to MSG-9, MSG-12, and MSG-13. ADR 0020 M4b–M4d, as revised by ADR 0021, fixes the ledger (append-only,
+hash-chained, content-free; each ledgered transaction records its sequence and the head anchor in the database,
+appends durably after authorization and validation, then commits) and the restore order: verify the ledger, reapply
+every entry after the restored anchor (message, channel, server, and account deletions, password changes,
+deactivations and reactivations, authority grants and revokes, and agent removals from channels), enforce retention,
+invalidate every session and invitation, lock every account whose password changed after the backup, verify the
+result. A refused API request therefore writes no ledger entry. Restore-required mode refuses all user HTTP and
+WebSocket traffic with `503`, and the backend enters it at every start when the ledger is ahead of the database's
+anchor or the restore-in-progress flag is set (ADR 0021). A locked account cannot sign in until an operator reset
+(M4i).
 
 No cache, replica, event-log, or client-copy guarantee is approved. This contract does not retract
 already-delivered events (RT-6). A deleted message's event metadata may remain in a client's local state, and the
@@ -887,8 +966,9 @@ link with the code in the URL fragment (ADR 0020 Q7d). The synchronizer token is
 Audit records follow AUD-1 to AUD-5 and ADR 0020 A18a–e: the audited set adds own password changes, operator
 grants, revokes, resets, deactivation and reactivation, role changes, member removals, private-channel access
 changes, channel and server deletion, recovery, and restores; records are kept 1 year; refused attempts are
-recorded with outcome "denied". Instance administrators read them through the read-only audit operation, which is
-not itself audited. The contract exposes no export, edit, or deletion of audit records and no read of
+recorded with outcome "denied", including an instance administrator's DM view that names a pair with no
+conversation. Instance administrators read them through the read-only audit operation, which is not itself
+audited. The contract exposes no export, edit, or deletion of audit records and no read of
 authentication logs.
 
 ## Configuration
@@ -903,12 +983,12 @@ This document names no configuration key; keys are area 6's. The values the cont
 | Page-size default and cap | Bounded, never unlimited; delegated | S3a |
 | Session lifetimes and cookie attributes | Fixed and not configurable; cookie expires at the 30-day absolute deadline | AUTH-6, AUTH-7, AUTH-16; ADR 0020 A1b |
 | Concurrent sessions per account | 10; the 11th sign-in revokes the oldest | ADR 0020 A6a |
-| CSRF token | 128 bits, SHA-256 digest stored, header on every state-changing request, rotated at sign-in and password change | ADR 0020 A1d |
+| CSRF token | `HMAC-SHA256(server CSRF secret, session id)`, stored nowhere, same on every read of a session, header on every state-changing request, new with every new session (sign-in, password change); the secret comes from the secret channel | ADR 0021 A1d; ADR 0020 O2c |
 | The approved origin | One explicit `https` entry; normalized exact comparison; invalid configuration stops startup | OPS-2; ADR 0020 A22a–c |
 | Development mode | Explicit setting, loopback only, plain `http` for loopback origins; refuses to start on a non-loopback bind | ADR 0020 O3d |
 | Trusted proxies | Explicit list of IPs or CIDR ranges; only `X-Forwarded-For`; rightmost untrusted address; required outside development mode | ADR 0020 A8c, A8d |
 | Registration limit | Per client source, 1-hour sliding window, in memory; threshold D5 | ADR 0020 A8b |
-| Sign-in limit | Per client source and per target username, 15-minute window; threshold D5 | ADR 0020 A8b |
+| Sign-in limit | Per client source and per target username, 15-minute window; threshold D5. Current-password re-entry for a password change or account deletion counts against the per-username limit | ADR 0020 A8b; ADR 0021 |
 | Invitation-acceptance limit | Per client source and per account, 15-minute window; threshold D5 | ADR 0020 A8b |
 | Invitation-issuance limit | 20 per account per hour (configurable) | ADR 0020 Q7i |
 | Message body limit | 4,000 code points | ADR 0020 M6g |
@@ -917,7 +997,8 @@ This document names no configuration key; keys are area 6's. The values the cont
 | Event-log retention | 7 days, at least 1 | ADR 0020 M3a |
 | Audit retention | 1 year, at least 90 days | ADR 0020 A18c |
 | Instance display name | Defaults to the instance identity | ADR 0020 Q1b |
-| CSP, TLS, health checks | Proxy-served Concord CSP; TLS at the proxy only; unauthenticated liveness and readiness returning status only | ADR 0020 O3e, O3g, O7b |
+| CSP, TLS, health checks | Proxy-served Concord CSP, `Strict-Transport-Security: max-age=31536000`, and `X-Content-Type-Options: nosniff`; TLS at the proxy only; unauthenticated liveness and readiness returning status only | ADR 0020 O3e, O3g, O7b; ADR 0021 |
+| Restore-required mode | Entered at every start when the ledger is ahead of the database's anchor or the restore-in-progress flag is set; `503` to all user traffic until `concord restore` completes | ADR 0021 |
 
 The contract must not hard-code an unlimited page, or a threshold that stands in for a default no one has chosen.
 
@@ -935,6 +1016,7 @@ pin, lockfile, or suite result is claimed.
 | --- | --- | --- |
 | ADR 0016 | The decisions listed under "Confirmed requirements" | Nothing open. Delegated and deferred items are in `docs/open-decisions.md` |
 | ADR 0020 | The answers cited throughout | Deferred items A24, S1a, Q4b, E8b, F1–F12 |
+| ADR 0021 | Revised A1d (P8), ADM-15, ADM-15a, SRV-14, MSG-13 (including AG15 agent removal), Q9c, the re-entry limit, the conversation-start limit, the one-time password, HSTS, restore-required mode | Nothing open |
 | `01-product-domain.md` | Confirmed actions, vocabulary, named errors, input rules | Username, naming, invitation, DM, edit, retention, Markdown, and account-lifecycle detail |
 | `02-authentication-and-sessions.md` | Registration, sign-in, sign-out, sessions, password change, session errors, bootstrap, rate limits, audit content, its error identifiers | Mechanics behind the contract; A24 deferred |
 | `03-roles-and-permissions.md` | The action matrix, current-state checks, R6h disclosure, `NotFound`/`Forbidden` | Role catalogue, private-channel detail, recovery detail |
@@ -942,9 +1024,10 @@ pin, lockfile, or suite result is claimed.
 | Area 6 | Configuration keys, packaging, setup command, TLS and proxy, backup tooling, audit storage, proxy access logs | The contract names none of those keys |
 | Area 7 | The frontend extension API v1 (EXT-2, EXT-3) | Manifest format, navigation contract, extension-point catalogue |
 | Area 8 | Instance-qualified identifiers and cross-instance trust | Federation protocol and discovery |
+| `09-backend-agents.md` | Nothing yet. Its dev-plan stage 1 amends this document: operations to list registered agents and a channel's agents, add and remove an assignment, acknowledge an external agent's notice (AGT-13, AGT-20), and read run records (AGT-17), plus the author representation for agent messages | Agent contracts until that amendment lands |
 
-ADR 0020 answers every question this contract waited on from `01` to `04` and its own S items that needed the
-user. What remains is delegated (D1 to D6 and the ADR 0017 list) or deferred (S1a).
+ADR 0020 and ADR 0021 answer every question this contract waited on from `01` to `04` and its own S items that
+needed the user. What remains is delegated (D1 to D9 and the ADR 0017 list) or deferred (S1a).
 
 ## Testing
 
@@ -957,16 +1040,19 @@ Hermeticity applies to every test:
 - Generated-code tests run in a temporary directory outside the repository.
 - No test writes to a real user's configuration or data directory, calls a package registry, or starts a broker.
 - Fixtures for accounts and administrators are test-only and decide no open question.
+- Ledger-touching cases use an in-memory append-only storage adapter, never a real file or bucket.
 
-Every test is **determinable**: ADR 0020 answered the questions that blocked them. Where a delegated choice (D1 to
-D6, or an S item) is the subject, the test runs once that choice is recorded. Contract tests do not assert a method,
+Every test is **determinable**: ADR 0020 and ADR 0021 answered the questions that blocked them. Where a delegated
+choice (D1 to D9, or an S item) is the subject, the test runs once that choice is recorded. Contract tests do not assert a method,
 relative path, or field name that a delegated S item has not settled. They may assert the `/api/v1` prefix. Where a
 proposal is the subject, the test uses the proposed shape.
 
 1. **T1 — The OpenAPI schema is generated deterministically and offline.** Given the backend and no database or
    network, when the artifact is generated twice from the same source, then the two documents are byte-identical.
-   They contain every operation the inventory lists, including the ADR 0020 rows, and none under "Actions with no
-   first-release contract". *Determinable* (P16). The location is S4b's.
+   A committed table maps every inventory row to the `operationId` (or WebSocket frame) that implements it, rows
+   sharing an operation map to the same one, and the test fails on a row with no mapping, a mapped `operationId`
+   absent from the artifact, or an artifact operation no row maps to. No operation implements an action under
+   "Actions with no first-release contract". *Determinable* (P16). The location is S4b's.
 2. **T2 — Every exposed operation with a confirmed success path has a stable identifier and documented responses.**
    Given the artifact, then each such operation has a unique, non-empty `operationId`, at least one success
    response, and the error envelope schema. No operation has an untyped response. A refusal-only case, such as
@@ -977,9 +1063,10 @@ proposal is the subject, the test uses the proposed shape.
 4. **T4 — CI rejects stale generated output.** Given a schema change and unchanged committed output, when the check
    runs, then it fails and names the differing files. With regenerated files, it passes. *Determinable once D1 is
    chosen* (API-1; P18).
-5. **T5 — No hand-maintained duplicate request or response types exist.** Given the frontend source, then the only
-   definitions of wire shapes are the generated output, plus domain and view types that do not mirror the schema.
-   No hand-written registration, sign-in, or session model exists. *Determinable* (API-1; P17).
+5. **T5 — No hand-maintained duplicate request or response types exist.** Given the frontend source outside the
+   generated output, when a static check lists every exported type or interface, then none has the name of an
+   OpenAPI schema component or the same set of field names as one; a fixture file that redeclares the session
+   response makes the check fail. *Determinable* (API-1; P17).
 6. **T6 — Every protected operation refuses an unauthenticated request and changes no state.** Given each
    session-requiring operation, when it is called with no cookie, an expired session, and a revoked session, then
    each gets the same `unauthenticated` response with `SessionRequired`, indistinguishable by cause, and no row,
@@ -1009,12 +1096,15 @@ proposal is the subject, the test uses the proposed shape.
     account cannot see, and an identifier for one that does not exist, then both get the identical `NotFound`
     response. Given a resource the account can see but may not act on, then it gets `Forbidden`. *Determinable*
     (ADR 0020 R6h).
-14. **T14 — State-changing requests require the synchronizer token.** Given a cookie session, when a `POST`,
-    `PUT`, `PATCH`, or `DELETE` (sign-out and password change included) is sent without the token header or with a
-    stale one, then it is refused and no state changes; with the token from the current-account read, it succeeds.
-    After sign-in and after a password change, the previous token is refused. Only the token's SHA-256 digest is
-    stored. Registration and sign-in without an exactly matching `Origin` are refused with `OriginNotApproved`. The
-    cookie stays `HttpOnly` throughout. *Determinable* (AUTH-8; ADR 0020 A1d).
+14. **T14 — State-changing requests require the derived synchronizer token.** Given a cookie session and a
+    test-supplied CSRF secret, when a `POST`, `PUT`, `PATCH`, or `DELETE` (sign-out and password change included)
+    is sent without the token header, with another session's token, or with a stale one, then it is refused and no
+    state changes; with the token from the current-account read, it succeeds. Two reads of one session return the
+    same token, equal to `HMAC-SHA256(secret, session id)`, and two tabs using it both succeed. No table or column
+    holds the token or a digest of it. After sign-in and after a password change, the previous token is refused.
+    After the secret is rotated, every old token is refused and the next read returns a working one. Registration
+    and sign-in without an exactly matching `Origin` are refused with `OriginNotApproved`. The cookie stays
+    `HttpOnly` throughout. *Determinable* (AUTH-8; ADR 0021 A1d).
 15. **T15 — Rate limits use the decided windows, keys, and trusted-proxy source.** Setup: test-supplied thresholds,
     an injected clock, and a configured trusted-proxy CIDR. Registration is refused with `rate_limited` once the
     per-source limit is reached within 1 hour; sign-in is refused once either the per-source or the per-username
@@ -1059,21 +1149,21 @@ proposal is the subject, the test uses the proposed shape.
 23. **T23 — Deleted content is absent from every read path the contract exposes.** Given a message with versions
     that its author deletes, then the author, an ordinary member, a server administrator, and an instance
     administrator receive no body or version from the current, list, or history reads; list reads show a
-    "Message deleted" placeholder with author and time only. No event payload carries the body (`04` P11). An edit
+    "Message deleted" placeholder with author and time only. No event payload carries the body (`04` P11c). An edit
     racing the delete that commits second gets `NotFound`. *Determinable* (MSG-4; ADR 0020 Q13e, M4a, M4e).
 24. **T24 — No contract operation reads a backup or triggers a restore.** Given the artifact, then no operation
     exposes backup contents or a restore trigger. *Determinable* (P16; MSG-8; area 6).
-25. **T25 — A restore does not expose deleted content before reapplication and fails closed.** Setup: a backup
-    holding a message deleted after it was taken, and a protected ledger recording the deletion. Running the restore
-    procedure: no API response exposes the message before the reapply or after it. The ledger is protected
-    independently, so handling the restored database or its backups cannot write to it or discard it. The procedure
-    establishes the ledger's integrity, its coverage, and the reapply's completion before exposure. An unavailable,
-    incomplete, or unverifiable ledger stops the restore before exposure. Before exposure the procedure also
-    enforces expired edit-history retention and invalidates every restored session and outstanding invitation, so
-    every account signs in again. An account whose password changed after the backup is locked, and its sign-in is
-    refused until an operator reset. During the restore every user HTTP request and WebSocket handshake gets `503`.
-    The restore receipt records each step's counts. *Determinable* (MSG-7 to MSG-9, MSG-12; ADR 0020 M4b–M4d,
-    M4i, O6g, Q16b).
+25. **T25 — The contract exposes nothing a restore must remove, and restore-required mode refuses all traffic.**
+    Setup: an isolated PostgreSQL database restored from a fixture backup whose anchor precedes ledger entries
+    (held in an in-memory append-only ledger adapter) for a deleted message, a deleted channel, a deleted account,
+    and a password change; an injected clock. Before `concord restore` completes, the backend starts in
+    restore-required mode: every user HTTP request and WebSocket handshake gets `503` with category `unavailable`.
+    The same holds when the ledger and the anchor agree but the restore-in-progress flag is set. After the restore
+    completes, no read returns the message, any message of the deleted channel, or the deleted account's display
+    name; every pre-restore session gets `SessionRequired`; every pre-restore invitation is refused; and the account
+    whose password changed is refused sign-in with `InvalidCredentials` until an operator reset. The procedure's own
+    steps are tested in `04` and `06`. *Determinable* (MSG-7 to MSG-9, MSG-12, MSG-13; ADR 0020 M4d, M4i; ADR
+    0021).
 26. **T26 — Pagination uses a cursor and meets S3's chosen duplicate/skip guarantee.** Given a list with a cursor
     and a concurrent insert or delete, then the next page is bounded and continued by an opaque cursor, not an
     offset. It meets the duplicate and skip behaviour S3 chooses. The test assumes no snapshot isolation,
@@ -1114,14 +1204,17 @@ proposal is the subject, the test uses the proposed shape.
     connection whose account loses private-channel access or membership, when events for that resource and for an
     unrelated direct message are dispatched, then the first is not delivered, the second is, and the connection
     stays open (RT-6; WS-9). This is not a session revocation. *Determinable*.
-35. **T35 — HTTP and WebSocket versions move independently.** An HTTP contract change leaves `event_version` and the
-    protocol version unchanged. An event schema change leaves the HTTP path and the error envelope unchanged.
-    *Determinable* once the protocol version signal (S1b) is recorded. `/api/v1` is API-2.
-36. **T36 — An additive backend change keeps an older generated client working.** Given a client generated from the
-    `/api/v1` schema, and a backend that adds an optional response field and a new operation: every operation the
-    older client calls succeeds, with the same paths and statuses. The unknown field is ignored, and the backend
-    does not reject the client for a schema mismatch. A change that cannot be made additively is not deployed inside
-    `/api/v1`. *Determinable* (API-2; P13, P14).
+35. **T35 — HTTP and WebSocket versions move independently.** Given the committed OpenAPI artifact and the
+    WebSocket frame schema (or, if S4d generates none, the frame definitions' recorded `event_version` and protocol
+    version), when a fixture adds an optional HTTP response field, then the frame schema, every `event_version`, and
+    the `hello` protocol version are unchanged; when a fixture adds an event field, then the OpenAPI artifact is
+    byte-identical. *Determinable* (P15); the signal's carrier is S1b's. `/api/v1` is API-2.
+36. **T36 — An additive backend change keeps an older generated client working, and a breaking change fails CI.**
+    Given a client generated from the `/api/v1` schema, and a backend that adds an optional response field and a new
+    operation: every operation the older client calls succeeds, with the same paths and statuses. The unknown field
+    is ignored, and the backend does not reject the client for a schema mismatch. Given fixture schemas that remove a
+    response field, change a field's type, make an optional request field required, or remove an operation, the D9
+    check fails and names the change; the additive fixture passes. *Determinable* (API-2; P13, P14; D9).
 37. **T37 — An instance administrator has no general server-content operation.** Given the artifact and the
     inventory, then: no operation gives a non-member instance administrator server-channel content or a "read any
     server" route; a member instance administrator reaches content through membership (ADM-6); the DM read is scoped
@@ -1188,12 +1281,14 @@ proposal is the subject, the test uses the proposed shape.
     `https`, and `mailto` links, a link with a disallowed scheme, and remote-image syntax, when the D3 renderer
     renders it, then the HTML appears as text, the three links are navigable, the disallowed link is inert text, and
     no remote image request is made. Image syntax with an allowed scheme renders as a link labelled with its alt
-    text; headings, tables, and reference-style links render as literal text; a body over 4,000 code points is
-    refused with `validation_failed`. *Determinable* (MSG-10; ADR 0020 M6a–c, M6g).
+    text; headings, tables, and reference-style links render as literal text; a send or edit of a body of 4,001
+    code points is refused with `MessageTooLong` and writes nothing, while 4,000 succeeds. *Determinable* (MSG-10;
+    ADR 0020 M6a–c, M6g).
 49. **T49 — An instance administrator views a DM only by naming its two accounts.** Given a conversation between A
     and B, when an instance administrator names A and B, then the current contents are returned and one audit
     record names the actor, the conversation, the action, and the time without content. Naming A and an account with
-    no conversation with A returns `NotFound`. A non-administrator using the same operation gets `NotFound`, and no
+    no conversation with A returns `NotFound` and writes one audit record with outcome "denied" naming the actor and
+    the two accounts, so the audit trail cannot be bypassed by probing pairs. A non-administrator using the same operation gets `NotFound`, and no
     operation lists or searches conversations. The administrator's WebSocket receives no event for that
     conversation. *Determinable* (DM-2; ADR 0020 R6b, M5d).
 50. **T50 — An account lists and ends its own sessions, capped at 10.** Given an account with ten sessions, when it
@@ -1215,21 +1310,97 @@ proposal is the subject, the test uses the proposed shape.
     member administrator of a server, deletion is refused with `ServerRequiresAdministrator` and nothing changes.
     With a wrong password it gets `CurrentPasswordIncorrect`. Otherwise deletion ends its memberships and sessions,
     its messages stay attributed to "Deleted account", its DMs stay readable by the other participant, its display
-    name is cleared, and registering its username again gets `UsernameAlreadyTaken`. *Determinable* (ADR 0020
-    Q15a–c).
+    name is cleared, its open WebSocket closes, one ledger entry records the deletion, and registering its username
+    again gets `UsernameAlreadyTaken`. The other participant can still read their DM but a send gets
+    `ConversationReadOnly`. An account holding instance-administrator authority gets
+    `InstanceAdministratorDeletionForbidden` and nothing changes. *Determinable* (ADR 0020 Q15a–c; ADR 0021 Q15d;
+    ADM-8; WS-8; MSG-13).
 54. **T54 — Invitations can be revoked and an existing member is refused without consuming the code.** Given an
     invitation, the issuer or a server administrator can revoke it, after which acceptance is refused; another
     member cannot revoke it. Given an account already a member, acceptance gets `AlreadyMember` and a different
     account can still accept the same code. Of two concurrent acceptances, exactly one creates a membership.
     *Determinable* (ADR 0020 Q7e, Q7f, Q7j).
+55. **T55 — A one-time-password session can only finish the change.** Setup: an isolated database and an account
+    whose operator reset issued a one-time password at `t`, with an injected clock. Signing in with it before
+    `t + 24h` opens a session whose current-account read succeeds and reports the restriction; every other request
+    (a server list, a message send, a session list) gets `PasswordChangeRequired` and changes nothing; a WebSocket
+    handshake is refused. Changing the password with the token from that read succeeds and lifts the restriction;
+    sign-out also works while restricted. A second sign-in with the same one-time password, or a first at
+    `t + 24h`, gets `InvalidCredentials`. *Determinable* (P31; ADR 0020 A9a; ADR 0021).
+56. **T56 — Registration is refused before setup.** Given a database where setup has not completed, registration
+    with valid inputs gets `SetupRequired` and creates no account, and the setup-state read reports registration
+    closed; after setup the same request succeeds. *Determinable* (AUTH-13; `06`).
+57. **T57 — Recovery works only when no usable member administrator exists.** Setup: an isolated database. Given a
+    server whose only member administrator is deactivated by the operator command, the identify list includes it by
+    name and identifier only; the member list returns names and usernames; recovery granting Administrator to a picked
+    member succeeds, writes one audit record, and the actor gains no membership or content access. Given a server with
+    a usable member administrator, it is absent from the identify list, and the member list and recovery get
+    `RecoveryNotRequired` with no state change. Given a recovery whose precondition is made false by a concurrent
+    operator reactivation committed after the read but before the recovery transaction's re-check, the recovery is
+    refused. Picking a non-member gets `NotAMember`. An account without instance-administrator authority gets
+    `Forbidden` from the identify list; from the member list and the recovery grant it gets `Forbidden` when it is a
+    member of that server and `NotFound` when it is not (R6h; `03`). Given a server with no usable member
+    administrator and members U (usable) and D (deactivated), picking D, or a restore-locked member, gets
+    `RecoveryTargetUnusable` with no state change, and so does a self-join by the actor; picking U succeeds. Given a
+    server whose every member is deactivated or restore-locked, the actor's self-join makes them member and
+    Administrator and writes one audit record. *Determinable* (ADM-11, ADM-14, ADM-15; ADR 0020 R2c; ADR 0021
+    ADM-15a).
+58. **T58 — A conversation is reused per pair and lists only one's own.** Given A, B, and C: A starting with `b`
+    (any case) and then B starting with A return the same conversation; A starting with itself returns a
+    self-conversation; starting with an unknown username gets `NotFound` and creates nothing. A's conversation list
+    holds exactly its two conversations with the other participant and the last activity and no content, and C's
+    list is empty. The peer lookup accepts an exact username only and refuses a prefix with `NotFound`.
+    *Determinable* (ADR 0020 Q12a, Q12b, Q2a).
+59. **T59 — Server and channel rename and deletion follow their authority and leave no content.** Setup: an
+    isolated database and an in-memory append-only ledger adapter. A server administrator renames the server (an
+    empty or 101-code-point name gets `ServerNameInvalid`) and renames a channel (a bad form gets
+    `ChannelNameInvalid`, an existing name in another case gets `ChannelNameTaken`); an ordinary member doing either
+    gets `Forbidden`; the private channel's creator may rename it while it has access. Deleting a channel with
+    messages makes every message unreadable, removes its grants, appends exactly one ledger entry for the channel,
+    and writes one audit record; a refused deletion appends nothing. Deleting the server after it makes every
+    channel and message `NotFound` and invalidates its invitations; a deletion whose typed name differs gets
+    `ServerNameConfirmationMismatch` and changes nothing. *Determinable* (ADR 0020 Q5a, Q5c, Q9a; ADR 0021
+    Q9c; MSG-13).
+60. **T60 — Only the account changes its own display name.** A valid change shows in the roster beside `@username`;
+    a value with a control character gets `DisplayNameInvalid`; there is no operation by which B changes A's
+    display name. *Determinable* (ADR 0020 Q3a–c).
+61. **T61 — Administrators list outstanding invitations, and a departing member's invitations die.** Given
+    invitations from M1 and M2 and an injected clock: a server administrator's list shows both with issuer and
+    times and no code or digest; an expired, accepted, or revoked one is absent; an ordinary member gets
+    `Forbidden`. When M1 leaves, is removed, or deletes its account (three cases), M1's invitation is refused with
+    `InvitationRevoked` immediately and M2's still works. An unknown or malformed code gets `InvitationNotFound` and
+    counts one attempt against the acceptance limit. *Determinable* (SRV-14; `01`).
+62. **T62 — Current-password re-entry is rate limited as sign-in.** With a test-supplied per-username sign-in
+    threshold `n` and an injected clock, `n` wrong re-entries in a password change or account deletion make the next
+    re-entry and the next sign-in for that username get `rate_limited`, even with the right password, and nothing
+    changes; after the window slides both work. *Determinable* (ADR 0021; ADR 0020 A8b).
+63. **T63 — The release version and identifiers do not fingerprint or enumerate.** No unauthenticated response,
+    including the setup-state read, health endpoints, and error bodies, contains the release version; the
+    current-account read and `hello` do. Identifiers of two accounts created in sequence are not consecutive
+    integers and do not reveal creation order. *Determinable* (D7, D8).
+64. **T64 — Starting conversations is rate limited.** Given an account and an injected clock, when it starts 30
+    conversations (or peer resolutions) within an hour, the 31st gets `rate_limited` and creates nothing; after the
+    window passes it succeeds again. *Determinable* (ADR 0021).
+65. **T65 — The added identifiers map to their categories and stay distinct.** Setup: an isolated PostgreSQL
+    database, an in-memory ledger adapter that can be made to fail, an audit store that can be made to refuse
+    writes, and an injected clock. A DM send before acknowledgement gets category `forbidden` with
+    `DirectMessageNoticeNotAcknowledged` and writes nothing. An administrator's deletion of another member's message
+    with the audit store refusing gets category `internal` with `AuditWriteFailed`, and the message remains. A
+    message deletion with the ledger adapter failing its append gets `503`, category `unavailable`, with
+    `DeletionLedgerUnavailable`, and the message remains. While `concord restore` runs, a user HTTP request and a
+    WebSocket handshake get `503` with `RestoreInProgress`; after a start that finds the restore-in-progress flag
+    set, or the ledger ahead of the anchor, they get `503` with `RestoreRequired`, and never `RestoreInProgress`,
+    until `concord restore` succeeds. Each body uses the P10 envelope and carries no secret or content.
+    *Determinable* (AUD-4; MSG-7; ADR 0020 R6e, M4d; ADR 0021; `03`, `06`).
 
 ## Acceptance criteria
 
 - [ ] Every action whose authority areas 1 to 4 or ADR 0020 confirm appears exactly once in the inventory, with its
   actor, check, named errors, and deciding answers. That includes the known-password change, demotion, ending a
   session, and the ADR 0020 rows (own sessions, account self-deletion, the DM-access acknowledgement, read
-  positions, invitation revocation, server and channel rename and deletion, the recovery member list, the
-  instance-administrator DM view, and the audit read). Reset and recovery are absent, and every action without a
+  positions, invitation revocation, server and channel rename and deletion, the recovery server and member lists,
+  the instance-administrator DM view, and the audit read), the own display-name change and conversation list, and
+  the server invitation list (SRV-14). Reset and recovery are absent, and every action without a
   contract is listed as deliberately absent.
 - [ ] No endpoint, method, relative path, field, status, frame, generator command, or dependency version is
   presented as approved. Each is marked `P<n>`, `S<n>`, or `D<n>`.
@@ -1237,7 +1408,7 @@ proposal is the subject, the test uses the proposed shape.
   code.
 - [ ] Every HTTP operation sits under `/api/v1`, and changes are additive (API-2). Retirement is deferred (S1a), and
   skew shows only the O8d banner.
-- [ ] The deployment matches OPS-2 and ADR 0020 O3a–O3g. Split-origin and CORS deployments are excluded.
+- [ ] The deployment matches OPS-2, ADR 0020 O3a–O3g, and ADR 0021's HSTS and `nosniff` headers. Split-origin and CORS deployments are excluded.
 - [ ] HTTP carries request and response, and all writes (ADR 0020 M2f). WebSocket carries subscriptions and events
   and is never an authentication step.
 - [ ] Generated TypeScript meets API-1, the generator follows D1, and the output details are S4's. No runtime schema
@@ -1246,8 +1417,15 @@ proposal is the subject, the test uses the proposed shape.
   chooses to generate them.
 - [ ] The handshake and connection lifecycle meet WS-1 to WS-9 and ADR 0020 A23a; handshake refusals are
   undifferentiated (S5d).
-- [ ] The synchronizer token is a browser-held defence value, not a credential, with the ADR 0020 A1d mechanics,
-  and the cookie stays `HttpOnly`.
+- [ ] The synchronizer token is a browser-held defence value, not a credential, derived and stored nowhere per
+  ADR 0021 A1d, and the cookie stays `HttpOnly`.
+- [ ] A one-time-password session can make only the P31 requests, and `SetupRequired` refuses registration before
+  setup.
+- [ ] Recovery and its lists require no usable member administrator, re-checked in the transaction (ADM-15).
+- [ ] Departing members' invitations die and administrators can list outstanding ones (SRV-14).
+- [ ] Every instance-administrator DM-view attempt is audited, including a pair with no conversation.
+- [ ] Current-password re-entry counts against the sign-in limit (ADR 0021).
+- [ ] The release version appears only on authenticated responses (D7), and identifiers are not enumerable (D8).
 - [ ] Every operation declares whether it is public or session-required. Every protected operation declares its
   instance scope, resource scope, and current-state authorization inputs.
 - [ ] A denial changes no state, follows R6h (`NotFound` when not visible, `Forbidden` otherwise), and gets no
@@ -1260,16 +1438,17 @@ proposal is the subject, the test uses the proposed shape.
 - [ ] The rate-limit domains meet AUTH-14 and ADR 0020 A8b, A8c, and Q7i, with thresholds chosen under D5.
 - [ ] The audited actions meet AUD-1 to AUD-5, DM-2, and ADR 0020 A18a–e. The audit read is read-only and
   instance-administrator-only.
-- [ ] Deleted content is absent from every read path (placeholders carry no content), and no operation reads a
-  backup or triggers a restore. The restore gate is MSG-7 to MSG-9 and MSG-12, with the ADR 0020 M4b–M4d order.
+- [ ] Deleted content is absent from every read path (placeholders carry no content), and no operation reads a backup
+  or triggers a restore. The restore gate is MSG-7 to MSG-9, MSG-12, and MSG-13, with the ADR 0020 M4b–M4d order as
+  revised by ADR 0021.
 - [ ] Delivery meets RT-3 to RT-6 and ADR 0020 M1a, M2a, M2c, M3a, and M5a–d.
 - [ ] Rendering meets MSG-10 and ADR 0020 M6a–g, with the renderer chosen under D3.
 - [ ] Lists paginate by cursor (API-3), with the encoding chosen under D2. Message order follows RT-2, with
   serialization chosen under D6. Pagination tests assume no snapshot isolation.
 - [ ] The extension floor is stated as EXT-2. No extension adds a backend operation (EXT-5).
-- [ ] The recovery-identification and peer-resolution reads stay proposed, not approved endpoints or disclosure
-  rules.
-- [ ] S1 to S6 are recorded and classified under "Open questions", and D1 to D6 as delegated.
+- [ ] The peer-resolution read stays proposed and exact-username only; the recovery server list is ADR 0020 R2c's
+  and carries names and identifiers only.
+- [ ] S1 to S6 are recorded and classified under "Open questions", and D1 to D9 as delegated.
 - [ ] The known-password change meets AUTH-11 and ADR 0020 A15a–e, and no self-service reset or recovery path
   exists.
 - [ ] Appointment and demotion meet ADM-9, ADM-10, and ADR 0020 R2a–R2f.
@@ -1287,7 +1466,7 @@ proposal is the subject, the test uses the proposed shape.
   (area 6).
 - Frontend extension points (area 7).
 - Federation (area 8).
-- Agent contracts (`09`; AGT-1 to AGT-19).
+- Agent contracts (`09`; AGT-1 to AGT-20), until `09` stage 1 adds its operations here.
 - File uploads, voice, video, horizontal scaling, runtime plugins, and GitLab SSO (ARCH-6, ARCH-7).
 - Presence, typing indicators, read receipts, reactions, threads, user mentions, search, notifications, and push.
 
@@ -1324,6 +1503,9 @@ Answered by ADR 0020: S1c, S5d, S6a, S6b, S6c (and, from the delegated list, S6d
 - D4 — the invitation code's encoding. It must meet SRV-12 and SRV-13.
 - D5 — safe default rate-limit thresholds. They must meet AUTH-14.
 - D6 — per-stream counter serialization. It must meet RT-2.
+- D7 — the release-version carrier: authenticated responses only.
+- D8 — the opaque identifier form: not enumerable.
+- D9 — the CI schema-compatibility check behind T36. It must enforce P13 at build time only.
 
 ### Delegated by ADR 0017
 
@@ -1351,75 +1533,73 @@ implementation's pinned dependencies.
 - **S4c — Whether the generated output records a schema version or hash.** It is for diagnosis only, never runtime
   rejection (P14).
 - **S4d — Whether WebSocket frame types get their own generated schema and CI check.** Within P20.
-- **S5a — WebSocket frame names and fields.** For `hello`, `subscribe`, `subscribed`, `event`, `error`,
-  `resync_required`, and close. Constrained by P24 to P30.
-- **S5b — Post-upgrade close codes and error frames.** For a revoked session, a replay refusal, and backlog
-  overflow ("resync required"). Constrained by ADR 0020 M2c, M3a, and M5c (`stream_ended`).
+- **S5a — WebSocket frame names and fields.** For `hello`, `subscribe`, `subscribed`, `event`, `error` (including
+  a replay refusal), and `stream_ended` (ADR 0020 M5c). "Resync required" is a close code, not a frame (M2c).
+  Constrained by P24 to P30.
+- **S5b — Post-upgrade close codes and error frames.** Close codes for a revoked or expired session and for backlog
+  overflow ("resync required", M2c); the error frame for a replay refusal (M3a). Constrained by ADR 0020 M2c, M3a,
+  A23a, and M5c.
 - **S5c — The wire form of the pre-upgrade handshake refusal.** A status, a body, or both. Constrained by P23 and
   the single undifferentiated refusal (ADR 0020 S5d).
 - **S6e — Proxy timeouts and WebSocket keepalive.** Within OPS-2 and WS-8.
 
 ## Dev plan
 
-Stages are provisional. D1 to D6 and the ADR 0017 S items are implementation choices, made and recorded at the
-stage that needs them. Implementation starts only when the user asks (DOC-1).
+Stages are provisional. D1 to D9 and the ADR 0017 S items are implementation choices, made and recorded at the
+stage that needs them. Implementation starts only when the user asks (DOC-1). `09` stage 1 amends this document
+with the agent operations before stage 1 here begins, so the skeleton enumerates them too.
 
-1. **Contract skeleton and schema generation.** Enumerate every confirmed operation from the inventory as an
-   OpenAPI operation, with a stable `operationId`, explicit request and response models, the security scheme, and
-   the error envelope. Emit the artifact deterministically, without a database or network. No business logic.
-   Every path sits under `/api/v1`. Relative paths and error mapping follow S2 once recorded.
-2. **Generated TypeScript pipeline.** Choose the generator under D1. Generate types and request functions into a
-   committed output, and add the CI drift check that names differing files (API-1). Add the frontend import
-   boundary. Add no runtime schema-hash or version rejection; any recorded version or hash is S4c's. Add no
-   hand-maintained duplicate types.
-3. **Error and input conventions.** Implement the S2 envelope and status mapping, and P5 to P8, with the ADR 0020
-   A1d token mechanics and input limits. Map the confirmed identifiers, apply R6h (`NotFound` versus `Forbidden`),
-   and leave unnamed denials unnamed.
-4. **List and history reads.** Implement cursor pagination (API-3; the encoding under D2; the details under S3),
-   stable ordering, and message history in RT-2 order (the serialization under D6; control events on their own stream, ADR 0020 M1a). Add
-   the refusal and resync rule for an unusable cursor. Keep message content out of list responses the
-   authorization rule forbids. Show deleted messages as content-free placeholders (ADR 0020 Q13e).
+1. **Error and input conventions.** Record S2a, S2b, and the S3 choices first, because every later stage maps to
+   them. Implement the envelope and status mapping, P5 to P8 with the ADR 0021 A1d derived token, P31, and the
+   ADR 0020 input limits. Map the confirmed identifiers, apply R6h (`NotFound` versus `Forbidden`), and leave
+   unnamed denials unnamed. Tests T6 to T14, T55, T56.
+2. **Contract skeleton and schema generation.** Enumerate every inventory row as an OpenAPI operation, with a
+   stable `operationId`, explicit request and response models, the security scheme, and the envelope, and commit
+   the row-to-operation table. Emit the artifact deterministically, without a database or network. Every path sits
+   under `/api/v1`. Tests T1, T2, T24, T38, T42.
+3. **Generated TypeScript pipeline.** Choose the generator under D1. Generate into a committed output, add the CI
+   drift check (API-1) and the D9 compatibility check, and add the frontend import boundary. Add no runtime
+   schema-hash or version rejection; any recorded version or hash is S4c's. Tests T3 to T5, T35, T36.
+4. **List and history reads.** Implement cursor pagination (API-3; D2; S3), stable ordering, and message history
+   in RT-2 order (D6; control events on their own stream, ADR 0020 M1a), with the refusal and resync rule for an
+   unusable cursor and content-free placeholders (ADR 0020 Q13e). Tests T22, T23, T26, T27.
 5. **HTTP operations for confirmed actions.** Implement:
-   - registration, sign-in, sign-out, the current-account read, and own-session listing and ending (ADR 0020 A3,
-     A4, A5, A6a–c);
-   - the known-password change and account self-deletion (A15a–e; Q15a–c);
+   - registration, sign-in, sign-out, the current-account read, the display-name change, and own-session listing
+     and ending (ADR 0020 A3 to A6c, Q3a);
+   - the known-password change and account self-deletion, with the re-entry limit (A15a–e; Q15a–c; ADR 0021);
    - administrator session listing and ending (AUTH-12; A19a–c);
-   - server and channel creation, reads, rename, and deletion (Q5a–c, Q9a–c);
-   - invitations, including revocation (Q7a–j);
-   - leaving, removal, appointment, demotion, and recovery (R2a–g; ADM-14);
-   - message send, edit, and delete, DM reads and sends, the DM-access acknowledgement, and read positions (Q12a–c,
-     R6e, M6g);
-   - the instance-administrator DM view and the audit read (R6b; A18d).
+   - server and channel creation, reads, rename, and deletion, with the ledger entries (Q5a–c, Q9a; ADR 0021 Q9c,
+     MSG-13);
+   - invitations, including revocation, the administrator list, and SRV-14 invalidation (Q7a–j);
+   - leaving, removal, appointment, demotion, and recovery with its lists, ADM-15 precondition, and ADM-15a target
+     usability (R2a–g; ADM-14; ADR 0021);
+   - message send, edit, and delete, DM start, the own conversation list, DM reads and sends, the DM-access
+     acknowledgement, and read positions (Q12a–c, R6e, M6g);
+   - the instance-administrator DM view with attempt auditing, and the audit read (R6b; A18d, A18e).
 
    Each operation calls the area 3 authorization decision and the area 4 write path, and each refusal changes no
-   state. Rate-limit thresholds are chosen under D5 and the renderer under D3. Each audited action writes its
-   A18e record atomically. Instance-administrator appointment and removal stay outside the contract (ADM-8). The
-   recovery-identification and peer-resolution reads stay proposed. Tests T19, T39, T40, T41, T45, T47, T48, and
-   T49 to T54.
+   state and writes no ledger entry. Rate-limit thresholds are chosen under D5 and the renderer under D3. Each
+   audited action writes its A18e record atomically. Tests T10, T13, T15 to T21, T39 to T41, T45, T47 to T54,
+   T57 to T65.
 6. **WebSocket contract.** Implement:
    - the cookie handshake (WS-2) and the origin boundary (ADR 0020 A22a–c);
    - 30-second revalidation and immediate closure of a revoked session (WS-8), and closure of an expiry-only
      session at revalidation (A23a);
-   - the S5 frames, including `stream_ended` (M5c) and the "resync required" close (M2c);
+   - the S5 frames, including `stream_ended` (M5c), and the "resync required" close code (M2c);
    - per-server control and per-account personal streams (M1a);
    - delivery-time authorization (RT-5), with any subscription check never the only gate;
-   - the body-free envelope;
+   - the body-free envelope with the release version in `hello` (D7);
    - replay and resync, duplicate handling, and the pre-upgrade refusal.
 
    A lost access filters only that resource (RT-6; WS-9). Keep the WebSocket free of writes (M2f). Check access at
-   subscribe and reconnect as well (M5a), and send instance administrators no live DM events (M5d).
-7. **Privacy, deletion, and restore boundary.** Verify that:
-   - private channels, DMs, history, and administrator reads expose only the confirmed audiences, and a non-member
-     instance administrator has no server content;
-   - each audited action writes its record durably and atomically with the action (AUD-3, AUD-4), and no
-     operation reads or edits audit records;
-   - deleted content is absent from every read path and event payload;
-   - no operation reads a backup or triggers a restore;
-   - the MSG-7 to MSG-9 and MSG-12 restore gate holds in the ADR 0020 M4d order, with restore mode returning `503`,
-     retention enforcement (Q16b), session and invitation invalidation, and the M4i account lock.
-8. **Versioning and deployment compatibility.** Report the backend release version for the O8d banner and document
-   the compatibility promise; retirement waits for a `v2` (S1a). Add no runtime schema rejection. Keep the committed
-   output and the drift check, with any recorded version or hash per S4c. Apply the ADR 0020 O3 deployment rules. Add the additive-change compatibility test
-   and the rule that a non-additive change needs a new contract version.
-9. **Acceptance.** Run the contract tests across every exposed operation. Confirm that no operation exists for an open or deferred action, and review the final contract
-   against the inventory. This pass authorizes no implementation.
+   subscribe and reconnect as well (M5a), and send instance administrators no live DM events (M5d). Tests T28 to
+   T34, T43, T44, T46.
+7. **Privacy, deletion, and restore boundary.** Verify that private channels, DMs, history, and administrator
+   reads expose only the confirmed audiences; that audit records are durable and atomic with their actions
+   (AUD-3, AUD-4); that deleted content is absent from every read path and event payload; and that restore-required
+   mode returns `503` at every start it applies to (ADR 0021). Tests T23, T25, T37, T41.
+8. **Versioning and deployment compatibility.** Report the release version for the O8d banner on authenticated
+   responses only, document the compatibility promise, and apply the ADR 0020 O3 rules and the ADR 0021 headers.
+   Retirement waits for a `v2` (S1a). Tests T35, T36, T63.
+9. **Review.** Run every test above, confirm against the inventory that no operation exists for an absent or
+   deferred action, and record each D choice. Promotion to `active` follows `docs/README.md`.
