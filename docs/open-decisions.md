@@ -1,22 +1,21 @@
 # Open decisions
 
 This file lists every open item in the specification set. Decisions already made are in
-`adr/0016-consolidated-first-release-decisions.md`. Each item carries the question ID its owning spec uses:
-`Q` = `01`, `A` = `02`, `R` = `03`, `M` = `04`, `S` = `05`, `O` = `06`, `E` = `07`, `F` = `08`,
-`AG` = `09`. The spec holds
-the detail. Where several specs ask the same question, the owning spec's ID comes first and the others are given
-as "also".
+`adr/0016-consolidated-first-release-decisions.md`. Each item carries the question ID its owning spec uses: `Q` =
+`01`, `A` = `02`, `R` = `03`, `M` = `04`, `S` = `05`, `O` = `06`, `E` = `07`, `F` = `08`, `AG` = `09`. The spec
+holds the detail. Where several specs ask the same question, the owning spec's ID comes first and the others are
+given as "also".
 
 It has three parts:
 
-1. (Interpretations to confirm: none remain. I-1 to I-4 were confirmed in ADR 0017.)
-2. **Needs the user.** None for the first release. ADR 0020 answered them all. Only the deferred post-release
-   items remain.
+1. **Interpretations to confirm.** None remain; ADR 0017 confirmed I-1 to I-4.
+2. **Needs the user.** None for the first release. ADRs 0020 and 0021 answered them all. Only the deferred
+   post-release items remain.
 3. **Delegated to the implementer.** Choices delegated under DOC-2, either by ADR 0016 itself or by ADR 0017's
    approval of the mechanism and naming list.
 
-Each delegated choice is recorded with the implementation's pinned dependencies. When the user answers an item, the answer is recorded in a new ADR, and the item is removed here and in its spec
-in the same change.
+Each delegated choice is recorded with the implementation's pinned dependencies. When the user answers an item, the
+answer is recorded in a new ADR, and the item is removed here and in its spec in the same change.
 
 ## 1. Interpretations to confirm
 
@@ -29,7 +28,8 @@ mechanism for ADM-9 and SRV-2 is delegated.
 ### Before the first release
 
 None. On 2026-11-28 the user delegated every remaining question, and ADR 0020 answers G1–G20 by question ID. G21
-(agents) was settled by ADRs 0018 and 0019. To revisit an answer, record a new ADR that names the question ID.
+(agents) was settled by ADRs 0018, 0019, and 0021 (AG15). To revisit an answer, record a new ADR that names the
+question ID.
 
 ### Deferred until after the first release
 
@@ -47,7 +47,8 @@ Those are recorded in the owning spec and are reviewed with it; they are not rep
 
 ### Named in ADR 0016
 
-- The OpenAPI-to-TypeScript generator, its version, and its command (API-1; `05` D-items, `06` D1).
+- The OpenAPI-to-TypeScript generator, its version, and its command (API-1; `05` D1, `06` D1). Closed at `06` stage
+  1: `openapi-typescript` 7.13.0.
 - The migration tool, and whether migrations run automatically or as an operator step (OPS-3; `06` D2).
 - The cursor encoding (API-3).
 - The per-stream counter's serialization (RT-2; `04` D1).
@@ -69,18 +70,21 @@ apply.
   A15f password-change HTTP shape; A18f atomic coupling of audit record and action (AUD-4); A19d end-session
   refusal identifier; A20a credential length and encoding (at least 128 bits); A21a whether revocation deletes or
   marks the row; A22d origin configuration keys and malformed-origin reporting; A23b revocation propagation and
-  enforcement of the 30-second check; A23c close code and reason; A23d keepalive (subscription re-checks are decided by ADR 0020 M5a).
-- **`03`:** R1b whether member floors are stored as permissions or as baseline rights; R5c in-process revocation path (same as A23b and A23c); R5e refusal message shape; R6i the audit-write-failure identifier
-  (`AuditWriteFailed`) and the remaining denial identifiers; R6k audit coupling (same as A18f); R6l concurrency for ADM-9 and SRV-2.
+  enforcement of the 30-second check; A23c close code and reason; A23d keepalive (subscription re-checks are decided
+  by ADR 0020 M5a).
+- **`03`:** R1b whether member floors are stored as permissions or as baseline rights; R5c in-process revocation
+  path (same as A23b and A23c); R5e refusal message shape; R6i the audit-write-failure identifier
+  (`AuditWriteFailed`) and the remaining denial identifiers; R6k audit coupling (same as A18f); R6l concurrency for
+  ADM-9 and SRV-2.
 - **`04`:** M2b replay-to-live handoff order (RT-3); M2d queue size; M2e resync thresholds and the
   `ReplayUnavailable` name; M2g handling of unknown event types (API-2); M2h dispatcher poll interval; M4h how a
-  restore carries out MSG-8 steps 2–5 (the evidence it produces stays with `06` O6g); M5e push invalidation beyond RT-5; M6h
-  renderer proof tests.
-- **`05`:** S1b WebSocket version signalling; S2a error envelope shape; S2b status mapping; S3a page size; S3b history paging
-  direction; S3c list order and tie-break; S3d invalid-cursor response; S4a types-only output or a client; S4b
-  artifact locations and how the CI check runs; S4c schema hash recorded in the output; S4d a separate schema for
-  WebSocket frames; S5a frame names; S5b close codes after the upgrade; S5c wire form of a handshake refusal;
-  S6e proxy timeouts. (S6d and S6f are decided by ADR 0020 O3a and O7b.)
+  restore carries out MSG-8 steps 2–5 (the evidence it produces stays with `06` O6g); M5e push invalidation beyond
+  RT-5; M6h renderer proof tests.
+- **`05`:** S1b WebSocket version signalling; S2a error envelope shape; S2b status mapping; S3a page size; S3b
+  history paging direction; S3c list order and tie-break; S3d invalid-cursor response; S4a a typed fetch helper over
+  the types-only output (S4b is closed at `06` stage 1); S4c schema hash recorded in the output; S4d a separate
+  schema for WebSocket frames; S5a frame names; S5b close codes after the upgrade; S5c wire form of a handshake
+  refusal; S6e proxy timeouts. (S6d and S6f are decided by ADR 0020 O3a and O7b.)
 - **`06`:** O2a configuration format and precedence; O2b behaviour on an unknown key; O2d operational error
   identifiers; O3c proxy timeouts; O4a how migration versions and checksums are recorded; O4b migration lock; O4d
   non-transactional migrations; O4f extension migrations; O7a log format and sink; O7c metrics; O7g audit

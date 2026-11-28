@@ -23,9 +23,9 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 
 ## Rules for agents
 
-- **Decisions.** ADR 0016 is authoritative. If a task needs something it rules out, or contradicts it, say so and
-  ask; never choose a design silently. Where 0016 omits or misstates something a superseded record decided, the
-  superseded record applies and 0016 is corrected (DOC-3).
+- **Decisions.** ADR 0016, as amended by ADRs 0017–0021, is authoritative. If a task needs something it rules out,
+  or contradicts it, say so and ask; never choose a design silently. Where 0016 omits or misstates something a
+  superseded record decided, the superseded record applies and 0016 is corrected (DOC-3).
 - **Open items.** Anything under "Needs the user" in `docs/open-decisions.md` is the user's to decide: ask before
   settling it in a specification. Items under "Delegated to the implementer" are the implementer's choice within
   the stated constraint (DOC-2), recorded with the implementation's pinned dependencies.
@@ -37,11 +37,10 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 - **Contradictions.** When documentation and an accepted decision disagree, correct the documentation. Approved
   policy changes only through a new record (DOC-3).
 
-## Current state: planning, no code
+## Current state: implementation started
 
-The repository contains documentation only: this file, `docs/README.md`, the decision record ADR 0016 with the
-superseded ADRs 0001–0015 kept for rationale, the amending ADRs 0017 to 0021, `docs/open-decisions.md`, and nine
-`proposed` specifications:
+The documentation is `docs/README.md`, the decision record ADR 0016 (amended by ADRs 0017–0021; ADRs 0001–0015 are
+superseded and kept for rationale), `docs/open-decisions.md`, and nine `proposed` specifications:
 
 1. `01-product-domain.md` — product and domain model
 2. `02-authentication-and-sessions.md` — registration, sign-in, sessions, setup, abuse prevention, recovery
@@ -53,17 +52,45 @@ superseded ADRs 0001–0015 kept for rationale, the amending ADRs 0017 to 0021, 
 8. `08-federation-boundaries-and-coherence.md` — constraints that keep later federation possible
 9. `09-backend-agents.md` — PydanticAI agents plugged in through a backend interface, tagged in channels
 
-On 2026-11-28 the ADRs were merged into ADR 0016 and the specifications were condensed against it. That pass changed no
-policy. ADR 0020 then answered every remaining first-release question, and ADR 0021 recorded the pre-implementation
-review's decisions. Every specification stays `proposed`; none is approved for
-implementation, and promoting one to `active` follows `docs/README.md`.
+ADRs 0020 and 0021 answered every first-release question; only the post-release items in `docs/open-decisions.md`
+stay open. The user asked for implementation on 2026-11-28. Work follows each spec's dev plan one stage at a time,
+and a completed stage is marked `**Completed YYYY-MM-DD**` in its spec. Specs stay `proposed` until their stages are
+complete and their tests pass.
 
-The repository has no application code, build files, frontend or backend directories, tests, or dependency
-manifests. Nothing builds, tests, or serves yet, so take any command, directory name, or framework convention from
-the files as they appear rather than from how projects like this usually look. The frontend and backend directory
-names are undecided.
+### Layout
+
+- `backend/` — the `concord-server` Python package (import name `concord`), managed with `uv`. The FastAPI app factory
+  is `concord.app:create_app`, and the operator CLI is `concord` (`concord.cli:main`).
+- `frontend/` — the `@concord-chat/web` package: Vue 3, Vite, and TypeScript 5.9. TypeScript is pinned to 5.x because
+  `openapi-typescript` 7.13 does not yet accept TypeScript 6.
+- `.github/workflows/` — `ci.yml` (tests, both drift checks, frontend build) and `publish.yml` (trusted publishing on
+  a GitHub release only; building never publishes).
+
+### Commands
+
+- Backend tests: `cd backend && uv run pytest`. The build tests (`-m build`) copy each package to a temporary
+  directory and build it offline. They and the generated-TypeScript tests need `frontend/node_modules` (`cd frontend
+  && npm ci`); without it they are skipped, not failed, so a plain `uv run pytest` can pass without running them.
+- Schema artifact: `cd backend && uv run concord schema export -o src/concord/openapi.json`. Check it with
+  `--check src/concord/openapi.json`.
+- Generated TypeScript: `cd frontend && npm run api:generate`, checked with `npm run api:check`. Both read the
+  committed schema artifact. Regenerate both whenever an HTTP operation or model changes, and commit both.
+- Frontend build: `cd frontend && npm run build` (type check, then Vite build with `dist/build-manifest.json`).
+- Both packages share one release version: `backend/src/concord/_version.py` and `frontend/package.json` must
+  match. The `-m build` tests check this.
+
+### Gotchas
+
+- The schema's `info.version` is the API contract version (`1`), not the release version. A release bump must
+  never change the generated TypeScript.
+- Vite inlines no assets (`assetsInlineLimit: 0`), because the mandated CSP blocks `data:` URIs.
+- `starlette.testclient` warns that `httpx` is deprecated in favour of `httpx2`. That switch was not made: the
+  permission check blocked installing an unfamiliar package name.
 
 ## Repository rules
 
 The global agent rules in `~/.config/opencode/AGENTS.md` apply here, including the documentation pass before
-every commit and the rule that commands requiring root are handed to the user to run.
+every commit and the rule that commands requiring root are handed to the user to run. In a Claude Code session,
+which has no `DocsWriter` agent, the user chose an equivalent pass. Before every commit, an independent read-only
+reviewer runs the `docs/README.md` review checklist over the exact staged changes and must report clear or updated.
+Blocked findings go to the user.

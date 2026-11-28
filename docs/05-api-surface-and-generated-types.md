@@ -780,10 +780,11 @@ mark operations as session-required without naming it.
 
 ### Generator choice
 
-**P21 — No generator is selected in this document.** The candidates are a types-only generator, a generated fetch
-client, and a full client generator. The choice depends on whether the frontend needs a typed fetch wrapper, a
-framework-specific client, or only types, and on how each handles the S2 envelope and the A1d token header. It
-is made under D1. No dependency is pinned, because the repository has no manifest.
+**P21 — The generator is `openapi-typescript` 7.13.0, types only (chosen under D1 at `06` stage 1).** It reads
+the committed schema artifact `backend/src/concord/openapi.json` and writes the committed
+`frontend/src/api/schema.d.ts` (`npm run api:generate`). `npm run api:check` regenerates in memory and fails, naming
+the file, on drift. A types-only output keeps the S2 envelope and the A1d token header in one hand-written host
+request service rather than in generated code. Whether a typed fetch helper is added on top is S4a's choice.
 
 ### Delegated choices
 
@@ -792,7 +793,7 @@ pinned dependencies.
 
 | # | Delegated choice | Constraint the choice must satisfy | Source |
 | --- | --- | --- | --- |
-| D1 | The OpenAPI-to-TypeScript generator, its exact version, and the command | The OpenAPI schema is the source; the output is committed, deterministic, and not hand-edited; CI regenerates it and fails on drift; tests stay hermetic | API-1; DOC-2 |
+| D1 | The OpenAPI-to-TypeScript generator, its exact version, and the command. **Chosen:** `openapi-typescript` 7.13.0, `npm run api:generate` (P21) | The OpenAPI schema is the source; the output is committed, deterministic, and not hand-edited; CI regenerates it and fails on drift; tests stay hermetic | API-1; DOC-2 |
 | D2 | The cursor's encoding and the details of its opacity | A cursor marks a position in a defined order and is never an offset | API-3; DOC-2 |
 | D3 | The maintained Markdown sanitizer or allowlist renderer and its exact version | It meets every MSG-10 rule | MSG-10; DOC-2 |
 | D4 | The invitation code's encoding | It meets SRV-12 and SRV-13 and carries 128 bits of entropy (ADR 0020 Q7b) | SRV-12; DOC-2 |
@@ -1004,11 +1005,11 @@ The contract must not hard-code an unlimited page, or a threshold that stands in
 
 ## Additional dependencies
 
-None. The repository has no dependency manifest. This document selects no OpenAPI generator, schema validator,
-TypeScript client library, WebSocket library, Markdown renderer, or test framework. FastAPI and Vue are not new
-dependencies (OPS-1). When D1 selects the generator, D3 selects the renderer, or S5 chooses a WebSocket schema
-tool, that change records each dependency here with an exact version and adds the pin once manifests exist. No
-pin, lockfile, or suite result is claimed.
+- `openapi-typescript` 7.13.0, exact pin in `frontend/package.json` (D1; P21). It requires TypeScript 5, so the
+  frontend pins `typescript` to ~5.9.3.
+
+FastAPI and Vue are not new dependencies (OPS-1); `06` "Additional dependencies" lists the stage 1 versions. D3 (the
+renderer) and any S5 WebSocket schema tool are recorded here when they are chosen.
 
 ## Dependencies on other documents
 
@@ -1497,7 +1498,7 @@ Answered by ADR 0020: S1c, S5d, S6a, S6b, S6c (and, from the delegated list, S6d
 
 ### Delegated to the implementer (DOC-2)
 
-- D1 — the OpenAPI-to-TypeScript generator, its version, and its command. It must meet API-1.
+- D1 — closed at `06` stage 1: `openapi-typescript` 7.13.0, `npm run api:generate` (P21).
 - D2 — the cursor encoding and its opacity. A cursor marks a position, never an offset (API-3).
 - D3 — the Markdown renderer or sanitizer and its version. It must meet MSG-10.
 - D4 — the invitation code's encoding. It must meet SRV-12 and SRV-13.
@@ -1527,9 +1528,10 @@ implementation's pinned dependencies.
   must be stable (P12).
 - **S3d — Invalid or expired cursor response.** For a non-message list, and whether the event-resume position
   reuses the list cursor form. Refusal, never a silent restart (P12).
-- **S4a — Types-only output or a client with request functions.** Within D1 and P19.
-- **S4b — Locations of the schema artifact and the generated output, and how CI runs the drift check.** Within
-  API-1, P16, and P18.
+- **S4a — Whether a typed fetch helper sits on top of the generated types.** The generated output is types only
+  (chosen at `06` stage 1; P21). Within D1 and P19.
+- **S4b — Closed at `06` stage 1.** The schema artifact is `backend/src/concord/openapi.json`, the generated output
+  is `frontend/src/api/schema.d.ts`, and CI runs `concord schema export --check` and `npm run api:check` (P21).
 - **S4c — Whether the generated output records a schema version or hash.** It is for diagnosis only, never runtime
   rejection (P14).
 - **S4d — Whether WebSocket frame types get their own generated schema and CI check.** Within P20.
@@ -1557,9 +1559,9 @@ with the agent operations before stage 1 here begins, so the skeleton enumerates
    stable `operationId`, explicit request and response models, the security scheme, and the envelope, and commit
    the row-to-operation table. Emit the artifact deterministically, without a database or network. Every path sits
    under `/api/v1`. Tests T1, T2, T24, T38, T42.
-3. **Generated TypeScript pipeline.** Choose the generator under D1. Generate into a committed output, add the CI
-   drift check (API-1) and the D9 compatibility check, and add the frontend import boundary. Add no runtime
-   schema-hash or version rejection; any recorded version or hash is S4c's. Tests T3 to T5, T35, T36.
+3. **Generated TypeScript pipeline.** The generator (D1), the committed output, and the API-1 CI drift check were
+   done at `06` stage 1. This stage adds the D9 compatibility check and the frontend import boundary. Add no
+   runtime schema-hash or version rejection; any recorded version or hash is S4c's. Tests T3 to T5, T35, T36.
 4. **List and history reads.** Implement cursor pagination (API-3; D2; S3), stable ordering, and message history
    in RT-2 order (D6; control events on their own stream, ADR 0020 M1a), with the refusal and resync rule for an
    unusable cursor and content-free placeholders (ADR 0020 Q13e). Tests T22, T23, T26, T27.

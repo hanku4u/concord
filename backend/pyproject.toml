@@ -1,0 +1,40 @@
+[project]
+name = "concord-server"
+dynamic = ["version"]
+description = "Concord chat server: FastAPI backend"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "click>=8.5.1",
+    "fastapi>=0.165.0",
+]
+
+[project.scripts]
+concord = "concord.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/concord/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/concord"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/concord", "README.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "build: builds packages from a clean copy (slow)",
+]
+
+[dependency-groups]
+dev = [
+    "hatchling>=1.33.0",
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]

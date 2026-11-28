@@ -20,8 +20,8 @@ proposed `01` to `05` and `09`. It authorizes no implementation or deployment (D
 The operator commands named here (`concord setup`, `concord admin grant|revoke`, `concord account …`,
 `concord restore`, `concord ledger prune`) come from ADR 0020; `concord agents list` is this area's (`P57`,
 delegated, DOC-2). Taking, encrypting, storing, and expiring backups is external operator tooling, not a `concord`
-command (`P39`). No package pin, registry account, image, or configuration key is selected here; key names are
-delegated (`O2a`). The repository has no build files, dependency manifest, or lockfile, and this document adds none.
+command (`P39`). No registry account, image, or configuration key is selected here; key names are delegated
+(`O2a`). The dependency manifests, lockfiles, and pins are listed under "Additional dependencies".
 
 ### How statements are classified
 
@@ -731,11 +731,23 @@ one.
 
 ## Additional dependencies
 
-None. The repository has no dependency manifest. This document names PostgreSQL's `pg_dump` (custom format) as the
-minimum backup tool and nginx only as a shipped sample configuration (ADR 0020 O5a, O3a); it selects no build tool,
-package manager, migration tool, backup product beyond that minimum, monitoring stack, log shipper, secret manager,
-or container runtime. `D1` and `D2` are recorded and pinned with the change that chooses each. No pin, lockfile,
-suite result, or image is claimed.
+The dependency manifests are `backend/pyproject.toml` with `backend/uv.lock`, and `frontend/package.json` with
+`frontend/package-lock.json`. The lockfiles pin every transitive version. Stage 1 added these (versions as resolved):
+
+| Package | Version | Purpose |
+| --- | --- | --- |
+| `fastapi` | 0.165.0 | Backend web framework (OPS-1) |
+| `click` | 8.5.1 | `concord` operator command line (`P52`) |
+| `hatchling` | 1.33.0 | Backend build backend; also a dev dependency so the T1 build runs without isolation or network |
+| `pytest`, `httpx` | 9.2.0, 0.29.0 | Backend tests (dev) |
+| `vue` | 3.5.46 | Frontend framework (OPS-1) |
+| `vite`, `@vitejs/plugin-vue`, `vue-tsc` | 8.4.0, 6.0.11, 3.3.14 | Frontend build and type check (dev) |
+| `@vue/tsconfig`, `@types/node` | 0.9.1, 26.6.11 | Shared TypeScript configuration and Node types for build scripts (dev) |
+| `typescript` | 5.9.3 | Pinned to 5.x because `openapi-typescript` 7.13 requires TypeScript 5 (dev) |
+| `openapi-typescript` | 7.13.0, exact pin | The `D1` generator (dev) |
+
+This document also names PostgreSQL's `pg_dump` (custom format) as the minimum backup tool and nginx only as a
+shipped sample configuration (ADR 0020 O5a, O3a). `D2`, the migration tool, is recorded with stage 3.
 
 ## Delegated choices
 
@@ -744,7 +756,7 @@ dependencies, and keeps tests hermetic.
 
 | # | Delegated choice | Constraint the choice must satisfy | Source |
 | --- | --- | --- | --- |
-| D1 | OpenAPI-to-TypeScript generator, its exact version, and the command | API-1: schema is the source; output committed, deterministic, not hand-edited; CI regenerates and fails on drift naming the files | DOC-2; API-1 |
+| D1 | OpenAPI-to-TypeScript generator, its exact version, and the command. **Chosen at stage 1:** `openapi-typescript` 7.13.0 (types only), run as `npm run api:generate` and checked by `npm run api:check` in `frontend/` | API-1: schema is the source; output committed, deterministic, not hand-edited; CI regenerates and fails on drift naming the files | DOC-2; API-1 |
 | D2 | Migration tool, its invocation, and whether migrations run automatically or as an explicit operator step (`P26` proposes the explicit step) | OPS-3: forward-only, no down-migration, rollback is a restore through MSG-8 | DOC-2; OPS-3 |
 
 The ledger segment cadence, the commit-marker entry's format, the flag file, the lock file's placement, the
@@ -1140,7 +1152,10 @@ Stages are sequential; each states its tests.
 1. **Package skeleton and build boundary.** Package definitions with the working names and shared release version,
    the schema artifact step, committed generated TypeScript and the CI drift check (`D1`), the artifact-content
    rule, prebuilt assets plus buildable source without `data:` fonts, the frontend extension v1 build input and build
-   manifest, and the CI trusted-publishing job (not run). Tests T1 to T3.
+   manifest, and the CI trusted-publishing job (not run). Tests T1 to T3. **Completed 2026-11-28.** Migrations join the
+   package at stage 3. T3's runtime-additivity half is exercised against more than the health operations at `05`
+   stage 8. The build manifest records only the release, the host interface version, and the build list; `07` stage
+   2 completes it. T1 builds in an offline environment rather than asserting that no request was made.
 2. **Configuration and startup validation.** Single validation path, file and environment secret sources, the
    inline-secret refusal, precedence and unknown-key rules, redacted inspection, origin normalization and process stop,
    the trusted-proxy list and startup refusal, development mode, rate-limit defaults, fixed values, agent
