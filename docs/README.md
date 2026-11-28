@@ -36,7 +36,8 @@ rules below apply to `NN-short-description.md` files.
   has a stable ID (`ARCH-3`, `AUTH-6`, `ADM-9`, …). Read it before drafting; a spec must not contradict it.
 - `0001` to `0015` are superseded by `0016` and kept unchanged apart from their status line, as the rationale for
   the decisions `0016` lists. Read them for why a decision was made, never for what it is.
-- An ADR records a user-approved decision and is written after approval, not before. `0017` to `0019` amend `0016`. The next ADR is `0020`.
+- An ADR records a user-approved decision and is written after approval, not before. `0017` to `0020` amend `0016`; `0020` answers the remaining spec questions by question ID. The next ADR is
+  `0021`.
 - A new decision names the `0016` IDs it adds or changes. In the same change, `0016` is updated: an added decision
   gets a new ID; a changed one is marked superseded by the new record, with its replacement stated in full. IDs are
   never reused or renumbered. `open-decisions.md` and the affected specs are updated in the same change.

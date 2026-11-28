@@ -12,7 +12,8 @@ Federation is not built in the first release (ARCH-7). This document records onl
 1. the first-release constraints that must be preserved so a later federation stays possible;
 2. the intended later capabilities and the explicit non-goals;
 3. the risks any later design must face and the open questions F1 to F12 that gate it;
-4. the cross-spec ambiguities that still need a user decision, and documentation checks for the set.
+4. the cross-spec ambiguities that still need a user decision (none remain; ADR 0020), and documentation checks for
+   the set.
 
 It designs no protocol, discovery mechanism, trust model, identity mapping, transport, remote-entity schema, API,
 event, configuration key, or code, and it authorizes no implementation (DOC-1). A federation implementation needs
@@ -28,7 +29,8 @@ sessions, no URL credentials, SSO linking proof, handshake and revocation); ADM-
 instance-administrator authority, invariant, recovery); SRV-11 to SRV-13 (invitation secrecy); MSG-4 to MSG-10
 (deletion, ledger, restore, rendering); DM-1, DM-2 (instance-local DMs, admin access disclosed); RT-1 to RT-6
 (local event log, ordering, delivery-time authorization); AUD-1 to AUD-4 (audit); API-1 to API-3 (local contract);
-OPS-2, OPS-3 (deployment shape, forward-only migrations); EXT-1 to EXT-5 (extension boundary); DOC-2 (delegation).
+OPS-2, OPS-3 (deployment shape, forward-only migrations); EXT-1 to EXT-5 (extension boundary); DOC-2 (delegation);
+ADM-14, MSG-12 and the ADR 0020 answers cited below (local first-release answers checked against FDN-1 to FDN-19).
 
 ## Scope
 
@@ -63,8 +65,11 @@ is disputed, the cited decision governs.
 - [ ] **FDN-1 Instance boundary.** One instance holds its own data; v1 exchanges no data between instances
   (ARCH-5, ARCH-7).
 - [ ] **FDN-2 Instance-aware identity.** Every account and referenced entity stays identified with its owning
-  instance; the representation stays open (`01` Q4) (ID-1).
-- [ ] **FDN-3 Username scope.** Usernames are unique per instance; display names are not unique (ID-2).
+  instance (ID-1). The instance identity is an operator-set lowercase DNS name that never changes and is never
+  derived from a request (ADR 0020 Q1a); the local identifier form is delegated (`01` Q4a) and remote identities are
+  deferred (Q4b).
+- [ ] **FDN-3 Username scope.** Usernames are unique per instance, case-insensitive, immutable in v1, and never
+  reused (ADR 0020 Q2a, Q2c, Q15c); display names are not unique (ID-2).
 - [ ] **FDN-4 Instance-bound sessions.** A session from one instance authenticates nothing on another; handshake,
   revalidation, and revoked-session closure stay local rules (AUTH-2, WS-1 to WS-9).
 - [ ] **FDN-5 Instance-scoped authorization.** Every authorization decision is made within one instance against
@@ -80,10 +85,13 @@ is disputed, the cited decision governs.
   log (RT-1 to RT-4, ARCH-7).
 - [ ] **FDN-9 Invitation secrecy survives any later cross-instance path.** Single-use, high-entropy, digest-only,
   log- and referrer-free codes, and the separate acceptance limit keyed through the trusted proxy chain
-  (SRV-11 to SRV-13, AUTH-14). A verbatim peer copy of a code is not approved (F9).
-- [ ] **FDN-10 DMs are 1:1 on one instance.** Two distinct accounts, no blocking (DM-1).
+  (SRV-11 to SRV-13, AUTH-14). Links carry the code only in the URL fragment, and the stored digest is SHA-256 of a
+  128-bit code (ADR 0020 Q7b to Q7d). A verbatim peer copy of a code is not approved (F9).
+- [ ] **FDN-10 DMs are 1:1 on one instance.** One reused conversation per pair of local accounts, self-messaging
+  allowed, no blocking (DM-1; ADR 0020 Q12a, Q12b).
 - [ ] **FDN-11 No new retention exception or external store.** The ledger exception covers the local ledger only
-  and is never extended to a peer's copy; the restore gate is unchanged (ARCH-3, MSG-5, MSG-7, MSG-8).
+  and is never extended to a peer's copy; the restore gate is unchanged (ARCH-3, MSG-5, MSG-7, MSG-8). MSG-12's
+  password-change entries (account and time, no hash) are the ledger's only added scope and stay local.
 - [ ] **FDN-12 The `/api/v1` contract is local.** No federation operation or cross-instance delivery exists; the
   additive rule and drift check version no federation interface (API-1, API-2).
 - [ ] **FDN-13 Extensions see opaque identifiers.** No extension adds an operation, event, role, permission, or
@@ -95,7 +103,8 @@ is disputed, the cited decision governs.
 - [ ] **FDN-16 Rendering policy applies to every body,** including one originating on another instance (MSG-10).
 - [ ] **FDN-17 Cookie and CSRF rules stay host-only and local** (AUTH-6 to AUTH-8, WS-7).
 - [ ] **FDN-18 No recovery path appears through federation.** Local password change and administrator session
-  ending stay as decided; federation adds no reset or recovery (AUTH-9 to AUTH-12).
+  ending stay as decided, and the only recovery is the local operator command `concord account reset-password`
+  (ADR 0020 A9a), outside the product; federation adds no reset or recovery (AUTH-9 to AUTH-12).
 - [ ] **FDN-19 Delegation is local.** DOC-2's delegated choices are local mechanisms; no federation mechanism,
   value, or interface is delegated.
 
@@ -130,17 +139,18 @@ above; no privacy, residency, or legal policy. None of these forbids a later use
 
 ## Risks
 
-**Risk 1 — "Trusted corporate environment" is context, not a trust model.** A shared network does not prove a peer
-is who it claims, that its users are, or that its content is unmodified. An approved answer must say how an
-instance proves its identity, how trust is admitted and withdrawn, who rotates trust material (`06` O9), and that
-an unknown or revoked peer is refused fail-closed. Owner: F3, with F2, F4.
+**Risk 1 — "Trusted corporate environment" is context, not a trust model.** A shared network does not prove a peer is
+who it claims, that its users are, or that its content is unmodified. An approved answer must say how an instance
+proves its identity, how trust is admitted and withdrawn, who rotates trust material (local secret rotation, ADR 0020
+O9b, covers no peer), and that an unknown or revoked peer is refused fail-closed. Owner: F3, with F2, F4.
 
 **Risk 2 — v1 surfaces assume local entities.** `01`'s account model, `03`'s actor vocabulary ("an authenticated
 local identity on one instance"), `04`'s conversation stream, and `05`'s resource paths assume every entity is
-local. A cross-instance DM would contradict `01`'s "between two distinct accounts on one instance" and `04`'s
-per-conversation stream (I14); a remote server member or author would contradict `01`'s and `03`'s actor
-definitions (I15). The later design needs a remote-entity representation that composes with FDN-2 and amends
-those statements; nothing is changed now. Owner: F4, with `01` Q1, Q4, and F11.
+local. A cross-instance DM would contradict `01`'s one-instance conversation (one per pair of local accounts,
+ADR 0020 Q12a) and `04`'s per-conversation stream (I14); a remote server member or author would contradict `01`'s and
+`03`'s actor definitions (I15). The later design needs a remote-entity representation that composes with FDN-2 and
+amends those statements; nothing is changed now. Owner: F4, with `01` Q4b and F11; the local identity form is fixed
+(ADR 0020 Q1a, Q2a to Q2c).
 
 **Risk 3 — Remote membership and authorization are undefined.** Nothing says whether a remote account may be a
 member, hold a position, be or count as an administrator under ADM-9, hold a private-channel grant, or author in
@@ -151,69 +161,79 @@ with F3, F4.
 **Risk 4 — Live authentication and revocation across instances.** WS-8's 30-second revalidation is a local safety
 net, not a cross-instance bound. Which credential a host accepts, how a home revocation reaches a host connection,
 what bound applies, and fail-closed behaviour when the home instance is unreachable are all open; any answer keeps
-AUTH-5, WS-3 to WS-6, and host-side delivery-time authorization. Owner: F8, with `02` A22, A23, A25, A26, `03` R5,
-`04` M5.
+AUTH-5, WS-3 to WS-6, and host-side delivery-time authorization. The local rules are settled and stay local
+(ADR 0020 A22a to A22c, A23a, A25, A26, M5a to M5c): an expired session's socket closes within 30 seconds, and no
+timing bound applies beyond the delivery check. Owner: F8.
 
 **Risk 5 — Deletion, privacy, and backups across instances.** Which instance's deletion is authoritative, what the
 other stores, who sees previous versions, which instance audits that access, and which ledger covers a restore
 across the boundary are open. Any answer creates no retention exception, keeps the MSG-8 gate on both sides, and
-says what happens when a peer is offline at deletion time. Owner: F9, with `01` Q16, `04` M4, `06` O5, O6.
+says what happens when a peer is offline at deletion time. The local ledger, restore order, and backup rules are
+settled (ADR 0020 M4a to M4i, Q16b to Q16g, O5a to O5f, O6a to O6j) and do not span instances. Owner: F9.
 
 **Risk 6 — Delivery, ordering, and partitions.** No cross-instance guarantee, ordering, replay, duplicate, or
 partition rule exists, and a peer may be unreachable, slow, or replayed. Any answer states what the client sees
 when a guarantee is not met and whether sends are refused, queued, or accepted, and does not promote RT-2 or RT-3
-into a federation guarantee. Owner: F7, with `04` M1 to M3.
+into a federation guarantee. The local answers (per-server control and per-account streams, client-held cursors,
+7-day event retention, overflow close with resync; ADR 0020 M1a to M3d) are not federation guarantees. Owner: F7.
 
 **Risk 7 — Version skew between independently operated instances.** Departments upgrade on their own schedule. No
 federation interface version, minimum version, or refusal rule exists; API-2's additive rule is local and does not
-become a federation rule by analogy (`05` S1, S4). Owner: F11.
+become a federation rule by analogy, nor does the local frontend/backend skew banner (ADR 0020 O8d / S1c); `/api/v1`
+retirement is deferred (S1a). Owner: F11.
 
 **Risk 8 — Operations, keys, and incident response.** No federation credential, peer inventory, cross-instance
 audit trail, or incident rule exists, so a compromised peer or bad trust entry is undetectable. Any answer covers
-key supply and rotation (`06` O9), what each instance records and who reads it (`02` A18, `06` O7), containment
-without a code change, and that no federation secret is packaged, committed, logged, or returned. Owner: F10, F3.
+key supply and rotation, what each instance records and who reads it, containment without a code change, and that
+no federation secret is packaged, committed, logged, or returned; the local secret, rotation, and audit answers
+(ADR 0020 O2c, O9a, O9b, A18a to A18e) do not cover peers. Owner: F10, F3.
 
 **Risk 9 — Abuse, safety, and privacy expectations.** Cross-instance contact widens who can reach a user while v1
 has no blocking (DM-1). Which administrators may see a federated conversation, how that is disclosed and audited,
-whether a user may refuse a federated relationship, and whether a deployment may refuse a peer are open. Owner:
-F6, F10, with `01` Q6, Q12, and F3.
+whether a user may refuse a federated relationship, and whether a deployment may refuse a peer are open. Locally,
+an instance administrator views a DM only by naming both accounts, each view audited, with a permanent notice
+(ADR 0020 R6b, R6e). Owner: F6, F10, F3.
 
 ## Remaining cross-spec ambiguities
 
-Only entries that still need a user decision are kept. Confirmed consistencies, resolved corrections, and the
-per-ADR narrowing history were removed; they are covered by ADR 0016 and by documentation checks D1 to D11 and D13. Future
-contradictions that arise only if federation is built are recorded under Risk 2 (I14, I15).
-
-| # | Finding | Sources | Needs |
-| --- | --- | --- | --- |
-| I9 | DM-2 confirms that instance administrators may view current DM contents, but no document defines how an instance administrator finds or selects a conversation; `05` leaves administrator conversation discovery open, and `04` F8 treats the view as an HTTP read with no live subscription. The confirmed power cannot be delivered until discovery is decided. | DM-2; `01` Q6; `04` F8; `05` "Messages, history, and direct messages" | A user decision on `01` Q6 (administrator conversation discovery); federation multiplies the question (F6) |
+None remain. I9 (how an instance administrator finds a DM) is answered by ADR 0020 R6b: the administrator names
+the two accounts, with no listing or search, each view audited (DM-2), as an HTTP read with no live events (M5d);
+federation multiplies it (F6). Confirmed consistencies and resolved corrections are covered by ADR 0016, ADR 0020,
+and checks D1 to D11 and D13. Contradictions that arise only if federation is built are under Risk 2 (I14, I15).
 
 ## Open questions
 
 ### Needs the user
 
-None of these blocks the first release; each gates federation design only. F11 gates a released federation
-interface; F12 gates any claim of shared infrastructure, extension, or SSO interaction.
+None. ADR 0020 answers every first-release question; this document's own questions are deferred below.
+
+### Deferred until after the first release
+
+ADR 0020 defers F1 to F12 (with `01` Q4b and `07` E8b) to the federation specification (ARCH-7). None blocks the
+first release; each gates federation design only. F11 gates a released federation interface; F12 gates any claim of
+shared infrastructure, extension, or SSO interaction.
 
 - **F1 — Federation scope and sequencing.** Which capability comes first (discovery, cross-instance DMs, remote
   server membership, or a subset), delivered together or separately, what is dropped, and whether a two-department
   pilot is the first form?
-- **F2 — Instance identity and discovery.** How is an instance identified (configured, generated, derived), is it
-  `01` Q1's identity, is discovery manual configuration, an operator directory, or automated, does it reveal users,
-  servers, or only instances, and what happens when it is unavailable?
+- **F2 — Instance identity and discovery.** Is the federation identity the local one (an immutable operator-set DNS
+  name, ADR 0020 Q1a) or something added beside it; is discovery manual configuration, an operator directory, or
+  automated, does it reveal users, servers, or only instances, and what happens when it is unavailable?
 - **F3 — Trust, governance, and ownership.** Who admits a peer, on what evidence and record; how is trust withdrawn
   and what happens to sessions, memberships, and content; how are federation keys issued, rotated, and revoked; who
   owns the effort and its security review (ARCH-7 recommends one department and a separate trust specification)?
   Must be answered before any protocol or discovery design is reviewed.
 - **F4 — Cross-instance identity mapping.** How is a remote account represented and stored (shadow record, cached
-  display, none), how are names disambiguated, how is it linked to an authentication method (`02` A12, A24), and
-  how is an unreachable home instance shown? Must preserve FDN-2 and `01` Q4's openness.
+  display, none), how are names disambiguated, how is it linked to an authentication method (credentials sit in their
+  own table, ADR 0020 A12; SSO linking deferred, A24), and how is an unreachable home instance shown? Must preserve
+  FDN-2 and `01` Q4b's openness.
 - **F5 — Remote membership and authorization.** May a remote account be a member, hold a position, be appointed
   administrator, satisfy ADM-9, hold a private-channel grant, author, leave, and be removed; which instance decides
   each; how do ADM-11 recovery and SRV-8 grant clearing work across the boundary?
 - **F6 — Cross-instance direct messages.** Is a cross-instance conversation 1:1 as in DM-1; which instance holds
-  it; does one conversation per pair span instances; self-messaging and read state; which administrators may view
-  contents and previous versions; does no-blocking survive? Requires amending `01`, `04`, `05` (I14).
+  it; does the local one-per-pair rule (ADR 0020 Q12a) span instances; how do self-messaging and private read state
+  (Q12b, Q12c) carry over; which instance's administrators may view contents and previous versions, and how is the
+  local name-both-accounts view (R6b) extended; does no-blocking survive? Requires amending `01`, `04`, `05` (I14).
 - **F7 — Delivery, ordering, replay, and partitions.** What guarantee and ordering (per conversation, per instance,
   none) does a cross-instance message have; how are duplicates and replay handled; do cursors span instances; is a
   send during a partition refused, queued, or accepted for later delivery?
@@ -228,11 +248,12 @@ interface; F12 gates any claim of shared infrastructure, extension, or SSO inter
   can a deployment refuse a peer; how is a peer compromise contained? Extends AUD-1 to AUD-4, never weakens them.
 - **F11 — Versioning and upgrade order.** Is a federation interface versioned; how does a peer declare version and
   capabilities; what happens when peers differ (refusal, degraded, defined subset); is a minimum enforced; is any of
-  `05` S1 or S4 reused?
+  `05` S1 (S1a deferred) or S4 (delegated) reused?
 - **F12 — Boundary with scaling, extensions, SSO, and operations.** Do federation and scaling ever share
-  infrastructure; may a frontend extension consume remote entities (`07` E8); are SSO and federation identity ever
-  linked, and how does that avoid the username-match shortcut AUTH-15 forbids; which operational duties (keys, peer
-  inventory, monitoring, backup) belong to each department?
+  infrastructure; may a frontend extension consume remote entities (`07` E8b, deferred; locally extensions request
+  only through the host request service, ADR 0020 E8a); are SSO and federation identity ever linked, and how does that
+  avoid the username-match shortcut AUTH-15 forbids; which operational duties (keys, peer inventory, monitoring,
+  backup) belong to each department?
 
 ### Delegated to the implementer (DOC-2)
 
@@ -242,7 +263,7 @@ None. DOC-2 delegates no federation mechanism.
 
 None.
 
-Answered by ADR 0016: none.
+Answered by ADR 0016: none. Answered by ADR 0020: none of F1 to F12 (deferred above); I9 is answered by R6b.
 
 ## Testing
 
@@ -257,7 +278,8 @@ an unapproved federation mechanism as settled.
    note, or this document's boundary; none approves a protocol, discovery, identity mapping, trust model, or
    transport.
 2. **D2** — Every description of the event log keeps it internal to one deployment (ARCH-7; `04`, `05`, `06`).
-3. **D3** — `01`, `04`, `05` keep DMs between two accounts on one instance with no cross-instance delivery.
+3. **D3** — `01`, `04`, `05` keep DMs between local accounts on one instance (one conversation per pair, self-
+   messaging allowed; ADR 0020 Q12a, Q12b) with no cross-instance delivery.
 4. **D4** — `02`, `03`, `05` refuse a session or authority from another instance; no document grants an exception.
 5. **D5** — No specification introduces a federation, peer, discovery, or trust configuration key.
 6. **D6** — `01` to `07` each list federation or area 8 as out of scope or as a dependency.
@@ -266,11 +288,12 @@ an unapproved federation mechanism as settled.
    records this document; no ADR claims federation is decided.
 9. **D9** — ADR 0016 and `06` keep federation and horizontal scaling separate; neither justifies the other.
 10. **D10** — `05` P3 and `07` T21 require identifier opacity; no client rule parses an instance from an identifier.
-11. **D11** — No specification, and no line here, lists an ADR 0016 decision as undecided, presents an item left
-    open by ADR 0016 as settled or designed, or treats a DOC-2 delegated choice as a user question. (D12, D14, and
-    D15 were the per-ADR variants of this check for ADR 0012/0013, 0014, and 0015 and are folded into D11.)
+11. **D11** — No specification, and no line here, lists an ADR 0016 or ADR 0020 decision as undecided, presents an
+    item left open or deferred by them as settled or designed, or treats a DOC-2 delegated choice as a user question.
+    (D12, D14, and D15 were the per-ADR variants of this check for ADR 0012/0013, 0014, and 0015 and are folded into
+    D11.)
 12. **D13** — All eight specifications carry `status: proposed`; none claims review completion or implementation
-    approval; their open questions stay unanswered unless the user recorded an answer.
+    approval; an open question is shown as answered only where an accepted record (ADR 0016, ADR 0020) answers it.
 
 ### Conditional acceptance cases
 
@@ -297,16 +320,17 @@ an unapproved federation mechanism as settled.
    refused fail-closed with no state change. *Blocked by F3.*
 10. **T10** — Given a user whose home session is revoked while connected to a host, when the agreed interval
     passes, then the host stops honouring the connection as F8 settles, or the agreement states no bound is
-    promised. *Blocked by F8* (with `02` A23, `03` R5, `04` M5); the local closure rule is WS-8.
+    promised. *Blocked by F8*; the local rules are WS-8 and ADR 0020 A23a, M5b.
 11. **T11** — Given a message deleted on its authoritative instance after a peer backup, when the peer restores and
     exposes data, then the deleted content is not exposed before the approved reapply, the MSG-8 steps complete,
-    and the test states which ledger spans the instances. *Blocked by F9* (with `01` Q16, `04` M4, `06` O6).
+    and the test states which ledger spans the instances. *Blocked by F9*; the local restore is ADR 0020 M4b to M4d.
 12. **T12** — Given two instances on versions F11 deems incompatible, when they attempt an exchange, then the
     result is F11's refusal or defined subset, never a silent partial success. *Blocked by F11.*
 13. **T13** — Given a member instance administrator and a non-member one on a server, when each attempts the ADM-4
     powers, then the member succeeds as a server administrator and the non-member is refused, gains no content
-    access, and can still recover the server (ADM-11) without gaining membership or access. *Determinable now*
-    (ADM-6, ADM-11; `03` R1, R6).
+    access, and on a server that has members can still recover it (ADM-11) by granting Administrator to a member it
+    picks, without gaining membership or access; only on a server with no members may it make itself member and
+    Administrator (ADM-14). *Determinable now* (ADM-6, ADM-11, ADM-14; ADR 0020 R1a, R2c, R6h).
 14. **T14** — Given a connection receiving a server channel's events and an unrelated DM, when the account loses
     access to the server resource, then that resource's later events are not delivered, the connection stays open,
     the DM stream continues, and delivered content is not retracted. *Determinable now* (RT-6; `04` P12a).
@@ -328,7 +352,7 @@ an unapproved federation mechanism as settled.
 - [ ] Risks 1 to 9 and F1 to F12 record the federation uncertainties without resolving them or presenting a
   default as approved.
 - [ ] The compatibility section promises only instance-aware identity, opacity, and instance-bound authority.
-- [ ] The ambiguity table holds only findings that need a user decision.
+- [ ] The ambiguity section holds only findings that need a user decision (none after ADR 0020 R6b).
 - [ ] Checks D1 to D11 and D13 are runnable read-only; T1 to T16 are marked determinable or blocked by a named F
   question; every future test is hermetic.
 - [ ] No application code, dependency, configuration key, migration, or ADR is added.
@@ -337,14 +361,16 @@ an unapproved federation mechanism as settled.
 
 None. No federation setting is approved, and naming a key would freeze an undecided choice. Federation peers,
 discovery, or trust material (F2, F3, F10), the federation interface version (F11), and federation credentials or
-keys (F3, F10; `06` O9) have no key and no default other than "no federation". Any future key is named, valued,
+keys (F3, F10) have no key and no default other than "no federation". Any future key is named, valued,
 defaulted, and checked against existing keys in the change that answers the relevant F question; the configuration
-surface's format and secret handling belong to `06` (O2, O9).
+surface's format belongs to `06`, and secrets come only from mounted files or environment variables (ADR 0020 O2c,
+O9a).
 
 ## Errors
 
-None. No federation behaviour exists. A future federation refusal is named by the change that approves it, does
-not reuse an existing domain identifier, uses `05`'s transport (S2), and discloses no more than `03` R6 allows.
+None. No federation behaviour exists. A future federation refusal is named by the change that approves it, does not
+reuse an existing domain identifier, uses `05`'s transport (S2, delegated), and discloses no more than ADR 0020 R6h
+allows (`NotFound` where the caller cannot see the resource).
 
 ## Additional dependencies
 
@@ -353,19 +379,19 @@ None. No protocol, discovery, cryptography, or transport library is selected; fu
 ## Dev plan
 
 Documentation work only; stages are sequential and provisional, and no stage authorizes code. This document cannot
-become `active` until F1 to F12 are answered.
+become `active` until F1 to F12, deferred by ADR 0020, are answered.
 
-1. **Freeze the boundary.** Keep FDN-1 to FDN-19, the non-goals, and the ambiguity table current; re-run D1 to D11
+1. **Freeze the boundary.** Keep FDN-1 to FDN-19, the non-goals, and the ambiguity section current; re-run D1 to D11
    and D13 after any specification change.
-2. **Resolve scope, discovery, and the scaling boundary (F1, F2, F12)** as new ADRs (0017 or later), updating
+2. **Resolve scope, discovery, and the scaling boundary (F1, F2, F12)** as new ADRs (0021 or later), updating
    `AGENTS.md` in the same change.
 3. **Resolve trust, ownership, and identity mapping (F3, F4).** Following ARCH-7's recommendation, produce the
    separate security and trust specification before any protocol design; it must meet Risk 1.
 4. **Resolve remote membership, authorization, DMs, and delivery (F5 to F8)** as ADRs, then amend `01` to `05`
    where they assume a local actor, session, or conversation (I14, I15). Amended documents keep their status until
    the stage completes.
-5. **Resolve deletion, audit, and incident response (F9, F10)** as ADRs, reconciled with `01` Q16, `04` M4, `06`
-   O5 to O7 and O9, `02` A18; no new retention exception, and the ledger exception is not extended to a peer.
+5. **Resolve deletion, audit, and incident response (F9, F10)** as ADRs, reconciled with the local answers in ADR 0020
+   (M4a to M4i, O5 to O7, O9, A18); no new retention exception, and the ledger exception is not extended to a peer.
 6. **Write the federation design and its versioning rule (F11)** as a separate specification covering only what
    stages 2 to 5 approved, with its own compatibility promise, testing, and acceptance criteria.
 7. **Final acceptance pass.** Re-run the documentation checks, confirm no other document was silently amended and

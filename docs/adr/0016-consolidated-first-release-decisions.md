@@ -4,7 +4,7 @@
 - **Supersedes:** 0001, 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0014, 0015
 - **Amended by:** 0017 (adds AUTH-16, RT-8, AUD-5; extends DOC-2); 0018 (adds AGT-1 to AGT-6, MSG-11; EXT-4
   superseded by EXT-5); 0019 (adds AGT-7 to AGT-19; AGT-5 superseded by
-  AGT-7)
+  AGT-7); 0020 (answers the remaining spec questions by question ID; adds ADM-14, MSG-12)
 
 ## Context
 
@@ -99,7 +99,8 @@ later decision that changes one of them supersedes this record or the affected I
   the change stays valid; the account is not signed out and does not have to sign in again. Each revoked
   session's WebSocket closes under WS-8. (0013; 0015)
 - **AUTH-12** An instance administrator may end an account's session. An instance administrator may never set,
-  reset, or recover an account's password, and the first release has no administrator credential reset. Ending a
+  reset, or recover an account's password, and the first release has no in-product administrator credential
+  reset. The operator-run reset command outside the product (ADR 0020 A9a) is a separate path. Ending a
   session is audited (AUD-1) and closes that session's WebSocket immediately (WS-8). Ending one session does not
   close unrelated connections. (0003; 0012; 0015)
 - **AUTH-13** Deployment setup is an explicit operator-run command-line action that creates the first instance
@@ -165,8 +166,8 @@ later decision that changes one of them supersedes this record or the affected I
   channel and managing its members, viewing previous versions of server messages, and deleting another member's
   server messages. (0002; 0007; 0008; 0010; 0015)
 - **ADM-5** A member who joins or rejoins by invitation receives Member. The creator receives Administrator at
-  creation. Another member reaches Administrator by appointment from a server administrator (ADM-10); whether
-  recovery (ADM-11) or any further route also confers it is open. (0008; 0012)
+  creation. Another member reaches Administrator by appointment from a server administrator (ADM-10); recovery
+  can also confer it (ADM-14), and no other route exists (ADR 0020 R2g). (0008; 0012; 0020)
 - **ADM-6** An instance may have several instance administrators. Instance-administrator authority is separate
   authority, evaluated beside the ladder; it is not the Administrator position and does not depend on holding
   it. An instance administrator who is a current member of a server is a server administrator there,
@@ -193,8 +194,11 @@ later decision that changes one of them supersedes this record or the affected I
   belong to. The capability belongs to instance-administrator authority, not to server-administrator status. No
   prerequisite may make recovery unavailable, and the route cannot require an existing server administrator to
   act. Recovering a server does not by itself give the actor content access, membership, or server-administrator
-  status there. Recovery is a safety net beside ADM-9, not a relaxation of it: refusal checks stay, and a
+  status there, except in the no-members case ADM-14 allows. Recovery is a safety net beside ADM-9, not a relaxation of it: refusal checks stay, and a
   zero-administrator state is never acceptable. Recovery is audited (AUD-1). (0009; 0010; 0011)
+- **ADM-14** Recovery can grant the Administrator position to a current member the acting instance administrator
+  picks. When a server has no members at all, the acting instance administrator may make themselves its member and
+  Administrator. That is the only case in which recovery confers membership, and it is audited. (0020 R2c)
 - **ADM-12** Only server administrators may remove members, and they need give no reason. Removal is subject to
   ADM-9, and one server administrator may remove another while at least one remains. Leaving is separate from
   removal. (0002)
@@ -275,12 +279,15 @@ later decision that changes one of them supersedes this record or the affected I
 
   If the ledger is unavailable or incomplete, or fails verification, the restore stops before exposure.
   (0002; 0010; 0014; 0015)
-- **MSG-9** A restore rolls back any password changed after the backup, because the earlier hash comes back. How to
-  handle that safely is unresolved, and no mechanism for it is approved: no reset, forced change, notification,
-  or re-authentication. (0015)
+- **MSG-9** *Narrowed by MSG-12 (0020).* A restore rolls back any password changed after the backup, because the
+  earlier hash comes back. MSG-12 settles how that is handled: affected accounts are locked until an operator reset
+  (ADR 0020 A9a, M4i). No other reset, notification, or re-authentication mechanism is approved. (0015; 0020)
 - **MSG-11** Content sent to a model provider outside the deployment (AGT-6) is outside Concord's control and
   outside the deletion guarantee in MSG-4 and MSG-8, like copies that recipients save themselves (MSG-5). This
   approves no other retention by Concord. (0018)
+- **MSG-12** The deletion ledger also records password-change events, by account and time only and never with a
+  hash. A restore uses them to lock every account whose password changed after the backup, until an operator resets
+  it. This is the only addition to the scope of the ARCH-3 exception. (0020 M4i)
 - **MSG-10** Message bodies may be Markdown or plain text. Rendering is safe by construction everywhere the
   product renders a body, including direct messages and previous versions, and on the server as well as the
   client:
@@ -480,11 +487,17 @@ later decision that changes one of them supersedes this record or the affected I
   A correction does not choose between policies, resolve an open question, change a status, or add or remove an
   open question. A contradiction that cannot be fixed without deciding something goes to the user. (0014)
 
+### ANS — Answers to specification questions
+
+ADR 0020 answers every first-release question the specifications listed, keyed by question ID (for example,
+ADR 0020 Q2a). Those answers are accepted decisions. They are not repeated here, and specifications cite them as
+"ADR 0020 <ID>". Only the answers that extend an earlier decision get their own ID: ADM-14 and MSG-12. (0020)
+
 ## Consequences
 
 - One record now states what is decided. A specification cites decision IDs and does not restate the decisions.
 - The superseded records remain as rationale. Read them for why a decision was made, never for what it is.
 - Every open item lives in `docs/open-decisions.md`, so the questions that need the user are no longer scattered
   across sixteen records and eight specifications.
-- A future decision is recorded as ADR 0020 or later. It names the decision IDs it adds or changes, and it updates
+- A future decision is recorded as ADR 0021 or later. It names the decision IDs it adds or changes, and it updates
   this record's IDs only by superseding them explicitly.

@@ -1,6 +1,6 @@
 ---
 status: proposed
-description: Defines the first-release frontend extension boundary — the trusted build-time model, the confirmed v1 extension API (a versioned manifest and at least one documented navigation contribution point) and source-level-only backend boundary, API and permission limits, and the versioning, security, distribution, Markdown, and federation interactions it records, with the open details marked.
+description: Defines the first-release frontend extension boundary — the trusted build-time model, the v1 extension API (a five-field versioned manifest and one navigation contribution point) and source-level-only backend boundary, API and permission limits, and the versioning, security, CSP, distribution, Markdown, and federation interactions, with the ADR 0020 answers applied.
 ---
 
 # 07 Frontend extensibility
@@ -9,11 +9,12 @@ description: Defines the first-release frontend extension boundary — the trust
 
 Area 7 of the planned specification set. It defines how the deployable Vue frontend package is extended with
 trusted operator code, where extensions sit relative to the browser, the session, the backend API, and message
-content, and how an extension's interface version is recorded and checked. It builds on ADR 0016 and the
-proposed `01` to `06`, and authorizes no implementation (DOC-1).
+content, and how an extension's interface version is recorded and checked. It builds on ADR 0016, ADR 0020, and
+the proposed `01` to `06`, and authorizes no implementation (DOC-1).
 
-Decisions are cited by ADR 0016 ID. `P<n>` is this document's proposal, not approved policy; `E<n>` is an open
-question listed under "Open questions". `Q`, `A`, `R`, `M`, `S`, `O`, and `D` identifiers belong to `01` to `06`.
+Decisions are cited by ADR 0016 ID or by ADR 0020 question ID ("ADR 0020 E6a"). `P<n>` is this document's
+proposal; `E<n>` is this document's question ID. `Q`, `A`, `R`, `M`, `S`, `O`, and `D` identifiers belong to `01`
+to `06`.
 
 This document defines no backend extension interface and adds no HTTP operation, WebSocket event, role,
 permission, migration, or server-side hook (EXT-5).
@@ -33,6 +34,7 @@ permission, migration, or server-side hook (EXT-5).
 - API-1, API-2 — generated, committed, CI-checked TypeScript; `/api/v1` with additive changes only, so builds
   not produced together stay compatible within one contract version (`05`, "Versioning and compatibility").
 - OPS-2 — single public origin behind a TLS-terminating proxy; no split-origin or CORS deployment.
+- ADR 0020 E1 to E9 — answered below where they apply; E8b is deferred.
 
 ### Authority, sessions, and content
 
@@ -60,14 +62,13 @@ versioning within v1; interactions with authentication, CSRF, CSP, generated API
 privacy, and federation; build, deployment, and runtime failures an operator must see.
 
 Out of scope: implementing anything; a backend plugin system or backend extension points, extension-supplied
-routes, events, roles, permissions, or migrations (`03` R1); client-side permission enforcement; the HTTP and
-WebSocket contract's open details (`05` S1, S2, S4 to S6); package names, configuration keys, and proxy, TLS,
-health-check, and observability settings (`06` O1 to O3, O7); exact Markdown syntax, display, highlighting,
-stored form, rendering location, and length limits (`01` Q14; `04` M6); remaining session, CSRF-token, origin,
-revalidation, and password-change mechanics (`02` A1, A15, A20 to A23); audit retention, readers, and
-field set (`02` A18; `06` O7); federation (area 8); file uploads, voice, video, horizontal scaling, runtime
-plugins, and GitLab SSO (ARCH-6, ARCH-7); signing, attestation, review process, marketplace, or discovery (E5
-may decide whether any exist; none is proposed).
+routes, events, roles, permissions, or migrations (`03`; ADR 0020 R1a, R1d, R3a); client-side permission
+enforcement; the HTTP and WebSocket contract's delegated details (`05` S2, S4, S5); package publication,
+configuration format, and proxy, TLS, health-check, and observability settings (`06`); Markdown syntax and
+display beyond what extensions must respect (`01` Q14; `04` M6); session, CSRF-token, origin, revalidation, and
+password-change mechanics (`02`); audit retention, readers, and field set (`02` A18); federation (area 8); file
+uploads, voice, video, horizontal scaling, runtime plugins, and GitLab SSO (ARCH-6, ARCH-7); signing, review
+process, marketplace, or discovery (none exists, ADR 0020 E5a).
 
 ## Terms
 
@@ -75,31 +76,31 @@ may decide whether any exist; none is proposed).
 | --- | --- |
 | **Host** | The Concord frontend application and its build, before any extension is added. |
 | **Extension** | Trusted code compiled into the host artifact at build time; never fetched or installed at run time. |
-| **Extension package** | A source package or local build input contributing an extension; its form is E1's. |
+| **Extension package** | An npm package or a local directory, listed in the build configuration (ADR 0020 E1b). |
 | **Build-time composition** | Resolving, checking, and compiling extensions into the artifact; the only supported composition point. |
-| **Public extension API** | The documented, versioned surface an extension may import and call; everything else is internal. |
-| **Extension point** | A named contract where the host invokes extension code. v1 has at least the navigation contribution point (EXT-2); the rest is E6's. |
-| **Manifest** | The versioned declaration an extension ships, naming the interface version it targets (EXT-2); fields and format are E2's. |
-| **Extension interface version** | The public API version an extension targets; the compatibility key. First version v1. |
-| **API schema version** | The OpenAPI schema the generated client came from; record form (version or hash) is `05` S4's. |
-| **Capability declaration** | Manifest metadata saying an extension uses a service or point; review aid, never an enforced permission. |
+| **Public extension API** | The documented, versioned surface an extension may import and call: a narrow set of host services with typed extension points (ADR 0020 E2a); everything else is internal. |
+| **Extension point** | A named contract where the host invokes extension code. v1 has only the navigation point (ADR 0020 E6b). |
+| **Manifest** | The versioned declaration an extension ships, with fields `id`, `version`, `interfaceVersion`, `entry`, and `contributes` (ADR 0020 E2b); serialization is delegated (E2d). |
+| **Extension interface version** | The public API major an extension declares; the compatibility key. First version v1. |
+| **API schema version** | The OpenAPI schema the generated client came from; record form is delegated (`05` S4c). |
+| **Build manifest** | The record the build writes of every extension's name and version and the P12 provenance (ADR 0020 E5a). |
 | **Trusted** | The operator runs the code with the page's privileges; not a claim that it is safe, reviewed, signed, or isolated. |
 | **Rebuild** | Producing a new frontend artifact after changing the host, an extension, or generated types. |
 
-## What is fixed, proposed, delegated, and open
+## What is fixed, proposed, and delegated
 
-| Area | Confirmed | Proposed | Delegated (DOC-2) | Open |
+| Area | Confirmed | Proposed | Delegated (DOC-2) | Settled by ADR 0020 |
 | --- | --- | --- | --- | --- |
-| Extension model | EXT-1, EXT-2, EXT-5 | Build is the only composition point; rebuild required (P6, P7) | — | E1, E2, E6 |
-| Trust | EXT-1, EXT-3 | No isolation claimed; provenance recorded (P1, P2) | — | E5 |
-| Distribution | OPS-1 | Extendable path needs source or scaffold (P10) | — | E1; `06` O1 |
-| API boundary | API-1, API-2, EXT-3 | Generated client only; no new operations or events (P36, P37) | Generator (API-1) | E2, E6, E8; `05` S1, S2, S4, S5 |
-| Compatibility | EXT-2, API-2 | Semver within v1; refusal only for genuine incompatibility (P41, P46) | — | E3; `05` S1, S4 |
-| Lifecycle | EXT-1 | Install, upgrade, remove by rebuild (P14) | — | E1, E4, E9 |
-| Content and privacy | MSG-10, MSG-4, MSG-5 | Host renderer only; no extra durable copies (P33 to P35) | Markdown renderer (MSG-10) | E7; `01` Q14, Q16; `04` M6 |
-| Security headers | none; no CSP exists | Strict-CSP-compatible default (P30) | — | E5; `06` O3 |
-| Origin | OPS-2 | Host client and one origin only | — | `05` S6; `06` O3 |
-| Federation | ID-1, ARCH-7 | Opaque identifiers; no cross-instance calls | — | E8; `01` Q4 |
+| Extension model | EXT-1, EXT-2, EXT-5 | Build is the only composition point; rebuild required (P6, P7) | E2d | E1b, E2a, E2b, E4a, E6b |
+| Trust | EXT-1, EXT-3 | No isolation claimed; provenance recorded (P1, P2) | — | E5a, E5c, E9d |
+| Distribution | OPS-1 | Source plus scaffold and prebuilt assets (P10) | E4b | E1a; O1a |
+| API boundary | API-1, API-2, EXT-3 | Host request service only; no new operations or events (P27, P36, P37) | Generator (API-1); E8c; `05` S2, S4 | E2c, E6d, E8a |
+| Compatibility | EXT-2, API-2 | Declared major; additive minors (P41, P46) | — | E3a, E3b; S1c |
+| Lifecycle | EXT-1 | Install, upgrade, remove, disable by rebuild (P14) | E4b | E4a, E9a |
+| Content and privacy | MSG-10, MSG-4, MSG-5 | Host renderer only; no extra durable copies (P33 to P35) | Markdown renderer (MSG-10) | E6d, E7a, E7b; M6a–g |
+| Security headers | — | Artifact runs under the specified CSP (P30) | — | E5b / O3e |
+| Origin | OPS-2 | Host client and one origin only | — | A22a–c |
+| Federation | ID-1, ARCH-7 | Opaque identifiers; no cross-instance calls | — | E8b deferred |
 
 ## Trust boundary
 
@@ -110,11 +111,12 @@ sandbox. This follows from EXT-1.
 a security boundary. A determined extension can read and change the document and every page-readable value;
 read any content the signed-in account can display, including DMs and history it was never "given"; make HTTP
 and WebSocket requests with the account's session (subject to backend authorization and CSRF); copy content to
-storage, logs, or external services; consume resources or break the page. API structure and build rejections
-are review aids, not sandbox controls.
+storage or logs; consume resources or break the page. API structure and build rejections are review aids, not
+sandbox controls.
 
-**P2 — A build record is provenance, not verification.** No signature, allowlist, sandbox, or permission system
-is approved (E5). Until E5 is answered, the operator's trust decision is the control.
+**P2 — A build record is provenance, not verification.** Extensions need no signing; the build records every
+extension's name and version in a build manifest, and the operator is responsible for what they include (ADR 0020
+E5a). No signature, allowlist, sandbox, or permission system exists.
 
 **P3 — An extension cannot add or change server authority.** It uses the same HTTP and WebSocket contract as the
 host, cannot add an operation, event type, role, permission, membership rule, migration, or server-side hook,
@@ -129,8 +131,10 @@ status; an unauthorized control still gets a refusal and changes nothing.
 than assuming a visible control granted anything.
 
 **Operator responsibility.** Adding an extension is a trust decision comparable to adding server code: it and
-its transitive dependencies run in every user's browser with that user's authority. Operator documentation must
-say so and must not present an extension as safe because it passed a build check.
+its transitive dependencies run in every user's browser with that user's authority. Operator documentation warns
+that extensions can read everything the user can, DMs included, and must not present an extension as safe
+because it passed a build check. An "About" page lists the installed extensions (name and version) to every user
+(ADR 0020 E5c). The project supports no third-party extension code (ADR 0020 E9d).
 
 ## Build-time distribution and lifecycle
 
@@ -138,50 +142,55 @@ say so and must not present an extension as safe because it passed a build check
 never discovers, fetches, or executes a plugin from a registry, URL, manifest endpoint, query parameter, or user
 storage.
 
-**P7 — The build is the only composition point.** Adding, removing, enabling, or disabling an extension means
-changing build inputs and rebuilding. A build-time flag may gate code already in the artifact; whether any flag
-exists is E4's.
+**P7 — The build is the only composition point.** Adding or removing an extension means changing the build
+configuration's extension list and rebuilding. There is no enable/disable flag; the build list is the only switch
+(ADR 0020 E4a).
 
-**P8 — The build validates what it can.** An unknown extension point, duplicate identifier, missing entry
-module, invalid manifest, incompatible interface version, or failed type check fails the build; it never warns
-and continues.
+**P8 — The build validates what it can.** An unknown extension point, duplicate extension or contribution
+identifier, missing entry module, invalid manifest, incompatible interface version, CSP-incompatible output (P30),
+or failed type check fails the build; it never warns and continues.
 
 **P9 — A trust label does not make remote code loading acceptable.** Injected script tags, runtime URL imports,
-and `eval`/`new Function` loading code from outside the artifact defeat the model. P30 makes this visible; E5
-sets enforcement strictness.
+and `eval`/`new Function` loading code from outside the artifact defeat the model. The ADR 0020 O3e CSP blocks
+them at run time (P30), and the build rejects output that needs them.
 
-**P10 — The supported extension path needs build inputs.** Either the published package carries source and a
-build scaffold, or operators build from the repository; a prebuilt-only package must document that (`06` P3,
-Risk 6; `06` O1).
+**P10 — The supported extension path needs build inputs.** The published npm package carries both the source
+with a build scaffold, needed for extensions, and prebuilt assets, for deployments without extensions (ADR 0020
+E1a / O1c; working name `@concord-chat/web`, O1a).
 
 **P11 — The extension build is offline-capable and locked.** Resolution uses a lockfile or pre-populated cache,
-not a public registry. Package manager, lockfile, and scaffold are E1/E4's.
+not a public registry. Package manager, lockfile, and scaffold are delegated (E4b).
 
-**P12 — The artifact records what it contains:** host package version, extension interface version, each
-extension's identifier and version, the API schema record `05` S4 settles, and generated-output provenance
-(`05` P14, P17; `06` P4). The deployment check verifies the record against itself and the host's supported
-interface and compares the contract version with the backend's; it does not require schema identity (P46).
+**P12 — The artifact records what it contains** in its build manifest: host package version, extension interface
+version, each extension's `id` and `version`, the API schema record (`05` S4c, delegated), and generated-output
+provenance (`05` P14, P17; `06` P4). The deployment check verifies the record against itself and the host's
+supported interface; it does not require schema identity or refuse a backend version difference (P46).
 
 **P13 — The build carries no secrets or user data.** Artifacts, logs, and metadata contain no database or
 bootstrap credential, session value, customer content, deployment origin list, or extension secret (`06` P7).
 Browser-delivered code cannot keep a secret.
 
-**P14 — Lifecycle is rebuild and redeploy.** Install, upgrade, and removal change build inputs and rebuild;
-rollback deploys the previous compatible artifact or rebuilds without the change (P47). No in-product installer,
-runtime enable screen, or remote update channel.
+**P14 — Lifecycle is rebuild and redeploy.** Install, upgrade, removal, and disabling a broken extension change
+build inputs and rebuild (ADR 0020 E9a); rollback deploys the previous compatible artifact or rebuilds without
+the change (P47), authorized by the operator (O8e). No in-product installer, runtime enable screen, or remote
+update channel.
 
-**P15 — Removal is not data deletion.** Data an extension wrote to browser storage, a remote service, or another
-copy survives the rebuild and cannot be inventoried by the host (E7).
+**P15 — Removal is not data deletion.** Data an extension wrote to browser storage or another copy survives the
+rebuild and cannot be inventoried by the host, except that its own storage prefix is cleared at the next sign-out
+(P35; ADR 0020 E7a).
 
-**P16 — An extension is upgraded with the frontend.** It creates no separate deployment channel; upgrade order and
-contract comparison remain `06` P48 and `05` S1/S4's.
+**P16 — An extension is upgraded with the frontend.** It creates no separate deployment channel; the frontend and
+backend of one release are deployed together (ADR 0020 O8d). The upgrade guide lists every interface change (ADR
+0020 E9d).
 
 **P17 — Invalid or incompatible extensions fail before exposure** with `ExtensionInterfaceIncompatible`,
-`ExtensionManifestInvalid`, `ExtensionSchemaMismatch`, or the relevant build error, and never silently omit an
-extension from a complete-looking page.
+`ExtensionManifestInvalid`, `ExtensionSchemaMismatch`, `ExtensionCspIncompatible`, or the relevant build error,
+and never silently omit an extension from a complete-looking page.
 
-**P18 — Runtime failures are contained where possible.** The host may wrap extension points in error boundaries
-and report failures. That is availability, not isolation; no test may claim a malicious extension is contained.
+**P18 — Runtime failures are contained where possible.** Each navigation contribution renders inside its own
+error boundary (ADR 0020 E6a); failures appear in that boundary and the browser console, and there is no
+diagnostic mode (ADR 0020 E9c). That is availability, not isolation; no test may claim a malicious extension is
+contained. There is no performance budget in v1 (ADR 0020 E9b).
 
 ## Extension interface and API boundaries
 
@@ -189,88 +198,104 @@ and report failures. That is availability, not isolation; no test may claim a ma
 
 **P19 — One documented, versioned public API.** Imports from host internals, private modules, generated
 internals, or undocumented DOM selectors are unsupported, and the build rejects them where detectable. Import
-specifier and package layout are E2's.
+specifier and package layout are delegated (E2d).
 
-**P20 — The public API is narrow.** It exposes extension point contracts, host services, the generated client and
-types, and lifecycle hooks. It does not expose the session credential, server-only configuration, password
-hashes, session digests, or another account's data beyond what the account may see. The synchronizer token is a
-page-readable defence value, not a server secret (AUTH-8; `05` P8).
+**P20 — The public API is narrow:** host services with typed extension points (ADR 0020 E2a) — the navigation
+point, the host request service, the generated types, and lifecycle hooks. It does not expose the session
+credential, server-only configuration, password hashes, session digests, or another account's data beyond what
+the account may see. The synchronizer token is a page-readable defence value, not a server secret (AUTH-8; `05`
+P8).
 
 **P21 — The API does not promise secrecy from the extension.** A value the host uses is generally reachable by
 trusted code; narrowness reduces coupling, not exposure.
 
-**P22 — An extension point is exposed only with a complete contract:** inputs, outputs, error behaviour, lifecycle
-and ordering, multi-extension conflict resolution, accessibility, and whether it receives sensitive content. The
-navigation point (EXT-2) is required to exist; its contract is E6's.
+**P22 — The navigation point's contract (ADR 0020 E6a, E6c).** A contribution, listed in the manifest's
+`contributes`, supplies:
 
-**P23 — Further surfaces are illustrative only.** Routes, extra navigation or panels, message renderers or
-actions, composer actions, settings panels, and sign-in/sign-out/connection hooks are E6 candidates; none is
-approved and none may be cited as such.
+- an id, unique across the build; a duplicate fails the build;
+- a label;
+- an icon, from the host's icon set or as an SVG component;
+- the component rendered in the main pane;
+- a numeric order; contributions sort by order and then by id;
+- an optional visibility predicate, which receives only whether the current user is an administrator of the
+  current server.
+
+Each contribution renders inside its own error boundary and must be keyboard-reachable and labelled. The
+predicate is an affordance only (P5).
+
+**P23 — No further surfaces in v1.** The navigation point is the only extension point (ADR 0020 E6b). Routes,
+panels, message renderers or actions, composer actions, settings panels, and sign-in/sign-out/connection hooks
+are not extension points and may not be cited as such.
 
 **P24 — No extension point bypasses backend authority or content policy** (EXT-3): it cannot grant a permission,
-invent a request field, bypass the generated client, CSRF, or the handshake, or render content outside MSG-10 and
-the `01` Q14 / `04` M6 choices.
+invent a request field, bypass the host request service, CSRF, or the handshake, or render content outside MSG-10
+and the M6 rules. No extension point receives message content directly; an extension that fetches content does
+so through the host request service with the user's authority (ADR 0020 E6d).
 
 ### Permission boundaries
 
 **P25 — No client-side permission system.** An extension cannot make a control authoritative or assign a role.
-Whether a backend build-time extension may add permissions is `03` R1's.
+The first-release permission set is fixed, the ladder cannot be edited, and there are no overrides (ADR 0020 R1a,
+R1d, R3a).
 
-**P26 — Declared capabilities are not enforced.** The build may compare declarations with imports; a mismatch is a
-review finding, not a control, and no test may claim otherwise.
+**P26 — No capability declarations (revised to ADR 0020 E2c).** The manifest carries none, so the build makes no
+declaration-versus-import comparison, and no test may claim a capability control.
 
-**P27 — Backend calls go through the host's API client by default.** It carries the cookie without reading it,
-applies the CSRF token (`02` A1 mechanics), decodes the error envelope (`05` S2), and follows `/api/v1` (`05`
-P19). Hand-rolled requests obey the same contract and get no privileged path.
+**P27 — Backend calls go only through the host request service (revised to ADR 0020 E8a).** It carries the cookie
+without reading it, applies the CSRF token (issued in the session-read response body, ADR 0020 A1d; header name
+delegated, A1c), decodes the error envelope (`05` S2, delegated), and follows `/api/v1` (`05` P19). Hand-rolled
+requests are unsupported and get no privileged path.
 
 **P28 — An extension must not read, copy, or re-send the session cookie,** use the CSRF token except through the
-host client, relax `HttpOnly` or `Secure`, or put a credential in a URL, storage, or log (AUTH-5, AUTH-7,
-AUTH-8).
+host request service, relax `HttpOnly` or `Secure`, or put a credential in a URL, storage, or log (AUTH-5,
+AUTH-7, AUTH-8).
 
-**P29 — No separate WebSocket authentication path.** Extensions use the host's connection. A second connection is
-unsupported; if opened anyway, WS-1 to WS-9 and AUTH-5 apply in full and it gains no exemption.
+**P29 — No separate WebSocket authentication path.** v1 exposes no live-event point (ADR 0020 E6b), and a second
+connection is unsupported; if opened anyway, WS-1 to WS-9 and AUTH-5 apply in full and it gains no exemption.
 
 ### CSP and content injection
 
-No specification selects a Content Security Policy (`02` A1; `06` O3); this document does not choose one.
+The proxy serves the Content Security Policy Concord specifies (ADR 0020 O3e / E5b): `default-src 'self'`,
+`script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`, `connect-src 'self'` plus the deployment's `wss:`
+origin, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, and `frame-ancestors 'none'`.
 
-**P30 — The default build is strict-CSP compatible.** Host and extension output must not require
-`unsafe-inline`, `unsafe-eval`, remote script, or a weakened `script-src`. A required relaxation is reported and
-the default is to reject the extension, not weaken the deployment. Exact policy and reporting are E5's.
+**P30 — The artifact runs under that policy unchanged (revised to ADR 0020 E5b).** Host and extension output must
+not require inline script or style, `unsafe-eval`, remote script, or any source the policy omits. No route lets
+an extension relax the policy; an extension that needs a relaxation cannot be used, and the build rejects it with
+`ExtensionCspIncompatible` where detectable.
 
-**P31 — CSP is not a sandbox.** It limits injected script and some exfiltration, but bundled code still reads the
+**P31 — CSP is not a sandbox.** `connect-src 'self'` limits where requests go, but bundled code still reads the
 DOM, makes allowed requests, and copies content (P1).
 
 **P32 — No script from message content.** Message content is untrusted: never passed to `innerHTML`, an evaluating
 template compiler, `eval`, or an equivalent sink, and never inserted into a URL outside `http`, `https`, or
-`mailto` (MSG-10). Exact disallowed-link display is `04` M6's; the safe fallback is escaped text (`04`,
-"Markdown boundary").
+`mailto` (MSG-10). A disallowed link renders as its literal source text (ADR 0020 M6b).
 
 ### Markdown and rendering
 
-**P33 — Message bodies stay source text in this proposal.** Stored form is `04` M6's (source text is the `04` P14
-candidate, not adopted). An extension must not store a rendered message as the message or create a second
-rendered copy a later sanitizer fix would not reach.
+**P33 — Message bodies are stored as source text** (ADR 0020 M6f), at most 4,000 code points (M6g). An extension
+must not store a rendered message as the message or create a second rendered copy a later sanitizer fix would not
+reach.
 
-**P34 — Extensions use the host renderer** (MSG-10) or display escaped text. An extension must not ship its own
-Markdown parser unless E6 defines a renderer contract that still applies MSG-10 and the M6 choices.
+**P34 — Extensions use the host renderer** (MSG-10; the frontend renders with the pinned renderer, ADR 0020 M6e)
+or display escaped text. An extension must not ship its own Markdown parser; v1 has no renderer point (E6b).
 
-**P35 — Message content is not retained outside the host's storage contract.** Extensions must not write bodies,
-DM contents, or previous versions to browser storage, logs, analytics, or remote services beyond the host's
-documented storage service. This binds reviewed code, not a guarantee: an extension copy is an independently
-saved copy outside MSG-5, not an approved retention exception, and the documentation must say so (E7).
+**P35 — Message content is not retained outside the host.** There is no storage service; an extension may use
+browser storage only under a key prefix of its own, which the host clears at sign-out (ADR 0020 E7a). Extensions
+must not write bodies, DM contents, or previous versions to browser storage, logs, or analytics. This binds
+reviewed code, not a guarantee: an extension copy is an independently saved copy outside MSG-5, and the
+documentation states that copies an extension makes are outside the deletion guarantee (ADR 0020 E7b).
 
 ### API types and backend contract
 
-**P36 — Extensions consume the generated contract** (API-1) through the host request client or service (`05` P16
-to P21; E8), with no hand-maintained duplicate types. A generated type is not an authorization promise.
+**P36 — Extensions consume the generated contract** (API-1) through the host request service (`05` P16 to P21;
+ADR 0020 E8a), with no hand-maintained duplicate types. A generated type is not an authorization promise.
 
 **P37 — A frontend extension adds no API operation or event type,** cannot expose an unsupported route through the
-host client, and cannot rely on fields the schema lacks; unknown fields are rejected (`05` P6).
+host request service, and cannot rely on fields the schema lacks; unknown fields are rejected (`05` P6).
 
-**P38 — OpenAPI does not model the WebSocket protocol.** If E6 and E8 approve a live-event point, extensions use
-the host WebSocket client and the separately defined event types (`05` P20, P26). Whether extensions consume
-events in the first release is not decided here.
+**P38 — OpenAPI does not model the WebSocket protocol.** v1 offers extensions no live-event point (ADR 0020 E6b);
+extensions do not consume events in the first release.
 
 ### No backend extension API
 
@@ -284,40 +309,41 @@ specified nor authorized here; any such interface needs its own specification an
 
 | Version | Identifies | Owner |
 | --- | --- | --- |
-| Host version | The deployed frontend package/build; diagnostic and support only | `06` O1 |
-| Extension interface version | The public API targeted; the compatibility key; first v1 | E3 |
-| API schema version or hash | The OpenAPI contract the generated client came from | `05` S1, S4 |
-| Extension version | The extension's own release, not the API it targets | E1 |
+| Host version | The deployed frontend package/build; shared with the backend release (O1b) | `06` |
+| Extension interface version | The public API major targeted (`interfaceVersion`); the compatibility key; first v1 | ADR 0020 E3a |
+| API schema version or hash | The OpenAPI contract the generated client came from | `05` S4c (delegated) |
+| Extension version | The extension's own release (`version`), not the API it targets | ADR 0020 E2b |
 
-**P40 — The manifest declares the interface version (EXT-2) and the API schema it was built against.** The schema
-value's form is `05` S4's. A missing interface version makes the extension invalid. The schema record is checked
-for consistency with the generated output, not equality with the running backend (P46).
+**P40 — The manifest declares the interface version (EXT-2) in `interfaceVersion` (revised to ADR 0020 E2b).** The
+API schema record lives in the build manifest (P12), not the extension manifest. A missing required
+field makes the extension invalid. The schema record is checked for consistency with the generated output, not
+equality with the running backend (P46).
 
-**P41 — Semantic versioning within v1, subject to E3.** A host accepts an extension whose declared major equals
-its supported major and whose version is not newer than the host provides; patch and additive minor differences
-are compatible.
+**P41 — Declared major, additive minors (revised to ADR 0020 E3a).** An extension declares a major interface
+version; the host accepts it only when that equals its supported major. Minor versions are additive and patch
+differences are compatible.
 
-**P42 — Additive changes are minor.** An optional point, field, service, or ignorable event type must not break an
-extension built against an earlier minor.
+**P42 — Additive changes are minor.** An optional point, field, or service must not break an extension built
+against an earlier minor.
 
 **P43 — Removal, renaming, or semantic change is major.** That includes signature or required-input changes,
 lifecycle or error-behaviour changes, and optional inputs becoming required; a major change never silently
 reinterprets an old extension.
 
-**P44 — Deprecation has a stated window** naming the replacement; length and whether the first release promises
-one are E3's.
+**P44 — Deprecation lasts until the next major.** A deprecated surface names its replacement and stays until the
+next major version (ADR 0020 E3b).
 
 **P45 — No runtime negotiation.** No fallback to an older API or other point, no interpretation of a newer
 manifest; incompatible extensions are refused.
 
-**P46 — The deployment check verifies compatibility rules, not schema identity.** It checks the recorded host
-version, interface version, extension identifiers, and generated-output provenance against the host's supported
-interface (P12; `06` P4), checks the committed output matches the schema the artifact records, and compares the
-recorded contract version with the backend's active `/api/v1` version. An artifact built against the same
-contract version is served after additive backend changes (API-2). A genuine incompatibility — unsupported
-interface version, different contract version, or a record contradicting its own output — is
-`ExtensionInterfaceIncompatible`, `ContractVersionMismatch` (area 5's), or `ExtensionSchemaMismatch`, never a
-warning.
+**P46 — The deployment check verifies build-internal compatibility, not backend identity (revised to ADR 0020
+S1c).** It checks the recorded host version, interface version, extension identifiers, and generated-output
+provenance against the host's supported interface (P12; `06` P4) and that the committed output matches the schema
+the artifact records. An unsupported interface version is `ExtensionInterfaceIncompatible` and a record
+contradicting its own output is `ExtensionSchemaMismatch`, never a warning. A frontend/backend version difference
+is not refused: the backend reports its version and the frontend shows a "please reload" banner when the two
+differ (ADR 0020 S1c / O8d). An artifact built against the same contract version is served after additive backend
+changes (API-2).
 
 **P47 — An extension does not widen frontend/backend compatibility.** It inherits the frontend's schema record,
 cannot bypass the drift or interface checks, and does not make a non-additive backend change acceptable.
@@ -327,49 +353,46 @@ versions; operators rebuild rather than copy old bundles forward.
 
 ## Interactions with other areas
 
-| Area | Interaction | Still open |
+| Area | Interaction | Settled or delegated |
 | --- | --- | --- |
-| Authentication and sessions | Acts as the signed-in account; cannot read the cookie or relax its attributes; uses the host client for CSRF; inherits WS-1 to WS-9; password change and session ending are account operations (P4, P27 to P29) | `02` A1, A15, A18, A20 to A23 |
-| CSP and headers | Strict-CSP-compatible default; CSP is not a sandbox (P30, P31) | E5; `06` O3; `02` A1 |
-| API types | Generated client under `/api/v1`; no duplicate types; no new operations or events (P36 to P38) | `05` S1, S2, S4, S5, S6 |
-| Markdown and content | Host renderer only; source-text stored body proposed; no extra rendered copy (P32 to P34) | `01` Q14; `04` M6 |
-| Privacy and deletion | Sees what the user sees; must not create durable copies; deletion cannot reach them (P35) | E7; `01` Q16; `04` M4 |
-| Roles and permissions | No client-side permission or role contribution; declarations are review metadata (P25, P26) | `03` R1 to R3 |
-| Packaging and operations | Build input; provenance recorded; no secrets in build (P6 to P13) | `06` O1, O2, O3 |
-| Federation | Identifiers are opaque; no local-instance assumption, discovery, or cross-instance calls (`05` P3; T21) | E8; `01` Q4; area 8 |
-
-The boundary can be reviewed before those answers; the affected extension path stays blocked until they are
-settled. The v1 floor itself is blocked only on E2 and E6.
+| Authentication and sessions | Acts as the signed-in account; cannot read the cookie or relax its attributes; uses the host request service for CSRF; inherits WS-1 to WS-9; password change and session ending are account operations (P4, P27 to P29) | ADR 0020 A1d, A15, A23a; delegated A1c, A23c |
+| CSP and headers | Runs under the specified CSP with no relaxation; CSP is not a sandbox (P30, P31) | ADR 0020 O3e / E5b |
+| API types | Generated contract under `/api/v1` via the host request service; no duplicate types; no new operations or events (P36 to P38) | ADR 0020 E8a, S1c; delegated `05` S2, S4 |
+| Markdown and content | Host renderer only; source-text stored body; no extra rendered copy (P32 to P34) | ADR 0020 M6a–g |
+| Privacy and deletion | Sees what the user sees; own storage prefix cleared at sign-out; deletion cannot reach extension copies (P35) | ADR 0020 E7a, E7b |
+| Roles and permissions | No client-side permission or role contribution; no capability declarations (P25, P26) | ADR 0020 R1a, R1d, R3a, E2c |
+| Packaging and operations | Build input; build manifest recorded; no secrets in build (P6 to P13) | ADR 0020 E1a, O1a, O2c |
+| Federation | Identifiers are opaque; no local-instance assumption, discovery, or cross-instance calls (`05` P3; T21) | E8b deferred; Q4a delegated |
 
 ## Risks and requirements
 
-Risks the confirmed model cannot close, and what any approved answer must provide.
+Risks the confirmed model cannot close, and what the answers provide.
 
 | Risk | Requirements on an answer | Owner |
 | --- | --- | --- |
-| **Risk 1 — Trusted code can compromise every user who loads it** | Honest that code is unsandboxed and the operator accepts the exposure; no capability claim unless enforced outside the page; provenance without a safety claim; removal is rebuild-and-deploy | E5, E1, E4 |
-| **Risk 2 — An extension build can weaken a future CSP** | Default targets no inline/eval/remote script; relaxation explicit, reported, operator-approved; CSP not described as isolation (P31); reconciled with AUTH-8 and OPS-2 | E5; `02` A1; `06` O3 |
-| **Risk 3 — Supply chain** | Lockfile or controlled cache, recorded; documentation says trusting an extension trusts its dependency tree; no build secret exposed (`06` P7) | E1, E4, E5 |
-| **Risk 4 — Client-side permission illusion** | Backend response is the outcome and refusals are surfaced; no point implies an ungranted permission; T11 | E5, E6 |
-| **Risk 5 — Retention outside Concord-controlled storage** | Any host storage names its retention and clearing; extension copies documented as independently saved, not a retention period (MSG-5); no point receives history or DMs beyond the account's access | E7; `01` Q16 |
-| **Risk 6 — Compatibility drift and rebuild burden** | Interface version declared, checked at build, verified at deployment; incompatible extensions refused by name; documentation says extensions rebuild with their frontend | E2, E3, E4 |
-| **Risk 7 — Availability and performance** (one process, about 500 users; ARCH-2) | Error boundaries and failure reporting; documentation says an extension can degrade the page; no containment claim (P18) | E9, E4 |
-| **Risk 8 — No CSP owner and no catalogue beyond the v1 floor** | E2 and E6 settle the manifest and navigation contract before exposure; further points wait for E6; E5 settles content policy with areas 2 and 6; no CSP or point claimed beyond EXT-2 | E2, E5, E6 |
+| **Risk 1 — Trusted code can compromise every user who loads it** | Honest that code is unsandboxed and the operator accepts the exposure; no capability claim; provenance without a safety claim; "About" page lists extensions; removal is rebuild-and-deploy | E5a, E5c, E1b, E4a |
+| **Risk 2 — An extension build can weaken the CSP** | The specified policy is never relaxed; an extension needing relaxation cannot be used; CSP not described as isolation (P31) | E5b / O3e |
+| **Risk 3 — Supply chain** | Lockfile or controlled cache, recorded; documentation says trusting an extension trusts its dependency tree; no build secret exposed (`06` P7) | E1b, E5a; E4b delegated |
+| **Risk 4 — Client-side permission illusion** | Backend response is the outcome and refusals are surfaced; the visibility predicate is an affordance; T11 | E6a, E6d |
+| **Risk 5 — Retention outside Concord-controlled storage** | No storage service; own prefix cleared at sign-out; extension copies documented as outside the deletion guarantee (MSG-5); no point receives content directly | E6d, E7a, E7b |
+| **Risk 6 — Compatibility drift and rebuild burden** | Interface major declared, checked at build, verified at deployment; incompatible extensions refused by name; upgrade guide lists every interface change | E2b, E3a, E3b, E9d |
+| **Risk 7 — Availability and performance** (one process, about 500 users; ARCH-2) | Per-contribution error boundaries and console reporting; no performance budget; documentation says an extension can degrade the page; no containment claim (P18) | E9b, E9c |
+| **Risk 8 — Catalogue limited to the v1 floor** | The navigation contract is complete before exposure; further points need a later decision; no point claimed beyond E6b | E6a, E6b |
 
 ## Configuration
 
-No key is named here: every property depends on an open policy, and `06` P12 forbids naming a key first. Format,
-namespace, and precedence are `06` O2's.
+No key is named here; configuration format, namespace, and precedence are `06` O2a's (delegated), and `06` P12
+forbids naming a key first.
 
 | Property | Policy owner | Key | Default when missing | Status |
 | --- | --- | --- | --- | --- |
-| Extension build inputs and order | E1, E4 | not named | none; no extensions | open |
-| Supported extension interface version | E3; EXT-2 | not named | v1; range within v1 open | partly confirmed |
-| Extension package contents and form | E1, `06` O1 | not named | none | open |
-| Build-time enable flag | E4 | not named | absent; compiled code only | open |
-| CSP and permitted script sources | E5, `02` A1, `06` O3 | not named | no policy selected | open |
-| Extension storage namespace and retention | E7 | not named | no host storage service | open |
-| Build cache and offline resolution | E4, `06` O1 | not named | none | open |
+| Extension build list | ADR 0020 E1b, E4a | not named | empty; no extensions | decided |
+| Supported extension interface version | ADR 0020 E3a; EXT-2 | not named | major 1 only | decided |
+| Extension package form | ADR 0020 E1a, E1b | not named | npm package or local directory | decided |
+| Build-time enable flag | ADR 0020 E4a | none | does not exist | decided |
+| CSP and permitted script sources | ADR 0020 O3e / E5b | not extension-configurable | the specified policy | decided |
+| Extension storage | ADR 0020 E7a | not named | no service; own key prefix, cleared at sign-out | decided |
+| Build cache and offline resolution | E4b (delegated) | not named | none | delegated |
 
 Requirements: a missing compatibility or build-input value never means "accept any extension" or "load from the
 network"; an invalid value fails the build or deployment closed and never silently omits an extension.
@@ -380,15 +403,16 @@ Build, deployment, or diagnostic identifiers — not HTTP statuses or API envelo
 
 | Error | Raised when | Source |
 | --- | --- | --- |
-| `ExtensionManifestInvalid` | Manifest missing, unparseable, or lacking a required declaration | P8, P40 |
-| `ExtensionInterfaceIncompatible` | Targeted interface major or version unsupported by the host | P41, P46 |
+| `ExtensionManifestInvalid` | Manifest missing, unparseable, or lacking one of `id`, `version`, `interfaceVersion`, `entry`, `contributes` | P8, P40; ADR 0020 E2b |
+| `ExtensionInterfaceIncompatible` | Declared interface major unsupported by the host | P41, P46 |
 | `ExtensionEntryPointMissing` | A declared point or entry module cannot be resolved | P8, P22 |
-| `ExtensionDuplicate` | Duplicate extension identifier or point registration | P8 |
-| `ExtensionPointUnknown` | Names a point the host does not expose | P8, P22 |
+| `ExtensionDuplicate` | Duplicate extension `id` or navigation contribution id | P8, P22; ADR 0020 E6c |
+| `ExtensionPointUnknown` | Names a point the host does not expose (anything but navigation in v1) | P8, P23 |
+| `ExtensionCspIncompatible` | Output needs inline script or style, eval, a remote source, or another relaxation of the specified CSP | P30; ADR 0020 E5b |
 | `ExtensionBuildFailed` | Type-checking, bundling, or a build rule fails | P8 |
 | `ExtensionSchemaMismatch` | Shipped generated output contradicts the same artifact's schema record; a difference from the live backend alone is not this error | P46; `05` S4 |
 | `ExtensionArtifactMissing` | Artifact lacks a recorded extension or provenance entry it claims | P12, P46 |
-| `ExtensionRuntimeFailure` | An extension point throws at runtime and the host reports it (diagnostic, not security) | P18 |
+| `ExtensionRuntimeFailure` | A contribution throws at runtime and its error boundary reports it (diagnostic, not security) | P18 |
 
 A build refusal produces no deployable artifact. A deployment refusal leaves the previous artifact in place and
 reports the mismatch. No message contains a secret, session value, hash, digest, or message body.
@@ -396,9 +420,8 @@ reports the mismatch. No message contains a secret, session value, hash, digest,
 ## Additional dependencies
 
 None. No manifest exists, and this document selects no build tool, package manager, bundler, loader, CSP library,
-Markdown parser, sanitizer, or test framework; Vue is confirmed (OPS-1). The generator (API-1) and Markdown
-renderer (MSG-10) are delegated choices pinned where they are implemented (DOC-2), not here. A later E1 to E9
-answer that picks a tool records it here with an exact version.
+Markdown parser, sanitizer, or test framework; Vue is confirmed (OPS-1). The generator (API-1), Markdown renderer
+(MSG-10), and E4b build tooling are delegated choices pinned where they are implemented (DOC-2), not here.
 
 ## Testing
 
@@ -406,196 +429,163 @@ All tests are hermetic: no external network, no wall-clock sleeps, no order depe
 temporary directory outside the repository, resolve only from a pre-populated cache or local stub registry, and
 never publish. Browser tests use an in-process local server and headless browser against a test fixture; no test
 writes to real user data or configuration, calls npm or PyPI, or starts a broker. Extension code in tests is a
-clearly marked, unpackaged fixture. Each case is **determinable** or **blocked by** a named question.
+clearly marked, unpackaged fixture. Every case is **determinable**; delegated details (E2d, E4b, `05` S4) are
+fixed by the stage that chooses them.
 
-1. **T1 — A compatible extension composes at build time.** Host plus a fixture declaring a supported interface
-   version; build in a temp directory. Expect the entry in the artifact, the record of identifier, version,
-   interface version, and schema record (P12), and no runtime fetch of the extension. *Blocked by E1, E2, E4.*
-2. **T2 — An incompatible interface major is refused.** Host supports major `M`; fixture declares `M + 1` or a
-   newer version. Build fails with `ExtensionInterfaceIncompatible` naming both versions; no artifact.
-   *Blocked by E3* (P8, P41).
+1. **T1 — A compatible extension composes at build time.** Host plus a fixture (once as an npm package, once as a
+   local directory, both in the build list) declaring `interfaceVersion` 1; build in a temp directory. Expect the
+   entry in the artifact, the build manifest recording `id`, `version`, interface version, and schema record
+   (P12), and no runtime fetch of the extension. *Determinable* (ADR 0020 E1b, E2b).
+2. **T2 — An incompatible interface major is refused.** Host supports major `M`; fixture declares `M + 1`. Build
+   fails with `ExtensionInterfaceIncompatible` naming both versions; no artifact. *Determinable* (P8, P41; ADR
+   0020 E3a).
 3. **T3 — An additive minor does not break an older extension.** Fixture built for minor `m`; host adds an unused
-   optional point, field, or service in `m + 1`. Extension still builds; artifact records the host interface.
-   *Blocked by E3* (P42).
-4. **T4 — A removed or renamed surface is a major change.** Fixture uses a point removed in the next interface
-   version; build against the new host fails with a named incompatibility (or type error plus the check), never a
-   silent drop. *Blocked by E3* (P43).
-5. **T5 — Duplicate and malformed extensions are rejected.** Two fixtures with one identifier, one with no entry
-   module, one whose manifest omits the interface version: `ExtensionDuplicate`, `ExtensionEntryPointMissing`,
-   `ExtensionManifestInvalid`; no partial artifact. *Blocked by E2 for manifest fields* (P8).
-6. **T6 — A prebuilt-only package states whether it can be extended.** Inspect the published artifact: it carries
-   the source/scaffold the documented path needs, or its documentation says extension requires a repository
-   build. *Blocked by E1 and `06` O1* (P10).
-7. **T7 — Adding or removing an extension is a rebuild.** Add to inputs and rebuild: new artifact contains it;
-   remove and rebuild: old artifact unchanged, new one lacks the entry; no in-product or remote install path.
-   *Blocked by E1, E4* (P14).
-8. **T8 — No remote code loader.** Start the production artifact with network disabled: it renders and extension
-   points run without fetching any script, module, manifest, or plugin; an injected remote script tag in a
-   fixture is reported where detectable. *Determinable for artifact inspection; blocked by E5 for the CSP rule*
-   (P6, P9).
+   optional field or service in `m + 1`. Extension still builds; artifact records the host interface.
+   *Determinable* (P42; ADR 0020 E3a).
+4. **T4 — A removed or renamed surface is a major change.** Fixture uses a surface deprecated in major `M` and
+   removed in `M + 1`; it builds against `M` and the build against `M + 1` fails with a named incompatibility (or
+   type error plus the check), never a silent drop. *Determinable* (P43, P44; ADR 0020 E3b).
+5. **T5 — Duplicate and malformed extensions are rejected.** Two fixtures with one `id`; two contributions with
+   one id; one fixture with no `entry` module; one whose manifest omits `interfaceVersion`: `ExtensionDuplicate`
+   (twice), `ExtensionEntryPointMissing`, `ExtensionManifestInvalid`; no partial artifact. *Determinable* (P8;
+   ADR 0020 E2b, E6c).
+6. **T6 — The published package is extendable.** Inspect the published artifact: it carries the source with the
+   build scaffold and the prebuilt assets; a deployment without extensions serves the prebuilt assets unchanged.
+   *Determinable* (P10; ADR 0020 E1a).
+7. **T7 — Adding or removing an extension is a rebuild.** Add to the build list and rebuild: new artifact contains
+   it; remove and rebuild: old artifact unchanged, new one lacks the entry; no in-product, remote, or flag-based
+   enable path exists. *Determinable* (P7, P14; ADR 0020 E4a).
+8. **T8 — No remote code loader.** Serve the production artifact with network disabled and the O3e CSP header:
+   it renders and the navigation contribution runs without fetching any script, module, manifest, or plugin; an
+   injected remote script tag in a fixture is blocked by the CSP and reported as a violation. *Determinable* (P6,
+   P9; ADR 0020 E5b).
 9. **T9 — Builds and artifacts contain no secret.** Scan artifact, source maps, build logs, and package metadata:
    no database or bootstrap credential, session value, handshake credential, deployment origin list, or
    production-marked secret fixture. *Determinable* (`06` P7; P13).
-10. **T10 — A genuinely incompatible deployment is refused before exposure.** Artifacts with a different contract
-    version, a schema record contradicting their own output, and an unsupported interface version are refused
-    with `ContractVersionMismatch`, `ExtensionSchemaMismatch`, or `ExtensionInterfaceIncompatible`; the previous
-    artifact stays; the page is not presented healthy. A schema identifier difference alone is not refused
-    (T29). *Blocked by `05` S1 and `05` S4* (P46).
+10. **T10 — A build-internal incompatibility is refused; version skew is not.** Artifacts with a schema record
+    contradicting their own output and with an unsupported interface version are refused with
+    `ExtensionSchemaMismatch` or `ExtensionInterfaceIncompatible`; the previous artifact stays. An artifact whose
+    release version differs from the backend's is served and shows the "please reload" banner. *Determinable*
+    (P46; ADR 0020 S1c).
 11. **T11 — An extension cannot exceed the account's authority.** A fixture offers member removal to a
-    non-administrator; the backend refuses, nothing changes, and the extension shows the refusal. *Determinable*
-    (ADM-12; P3 to P5).
+    non-administrator (its visibility predicate forced true); the backend refuses, nothing changes, and the
+    extension shows the refusal. *Determinable* (ADM-12; P3 to P5).
 12. **T12 — The session cookie is unreadable to extension code.** In a signed-in session a fixture reads
     `document.cookie` and storage: the session value is absent, and a state-changing request through the host
-    client still carries the synchronizer token. *Determinable* (AUTH-7, AUTH-8); cookie name and token
-    mechanics stay `02` A1's.
+    request service carries the synchronizer token from the session-read response. *Determinable* (AUTH-7,
+    AUTH-8; ADR 0020 A1d).
 13. **T13 — The CSRF defence is not bypassed.** A fixture's state-changing request without the token is refused
-    with no state change; with the host client's token it succeeds; the cookie stays `HttpOnly`. *Determinable*
-    (AUTH-8; P27).
-14. **T14 — The default artifact does not need a weakened CSP.** Build host plus a public-points fixture and
-    inspect entry points: no inline, eval, or remote script requirement; a fixture declaring `unsafe-inline` or
-    `unsafe-eval` is reported, not accepted. The CSP header itself is not asserted. *Blocked by E5* (P30).
-15. **T15 — Raw HTML is not rendered by an extension.** A message with raw HTML and a script-like payload shown
-    through the host renderer and a fixture point is escaped text, never executable markup. *Determinable*
-    (MSG-10); exact syntax and display are `01` Q14 / `04` M6's; E6 blocks only a renderer point.
+    with no state change; through the host request service it succeeds; the cookie stays `HttpOnly`.
+    *Determinable* (AUTH-8; P27).
+14. **T14 — The artifact runs under the specified CSP.** Serve host plus a navigation fixture with the exact O3e
+    policy: no violation is reported. A fixture needing inline script, an inline style, or `eval` fails the build
+    with `ExtensionCspIncompatible`; no relaxation route exists. *Determinable* (P30; ADR 0020 E5b).
+15. **T15 — Raw HTML is not rendered by an extension.** A message with raw HTML and a script-like payload,
+    fetched by a fixture through the host request service and shown through the host renderer, is escaped text,
+    never executable markup. *Determinable* (MSG-10; ADR 0020 M6a, M6e).
 16. **T16 — No backend operation or event type is added.** Inspect the OpenAPI schema and the extension output:
     no operation, path, event type, frame, role, permission, or error identifier was added. *Determinable* (P3,
     P37; "No backend extension API").
 17. **T17 — Generated types, not duplicates.** Search fixture source for a hand-written request or response
     shape; only generated definitions are present, a duplicate is a defect. *Determinable* (`05` P17; P36).
-18. **T18 — Schema/output drift fails the build.** Build schema with a new hash and committed output carrying the
-    old one: build fails with `ExtensionSchemaMismatch` naming both; passes after regeneration. Compares
-    same-build schema and output only, not a later backend (T29). *Blocked by `05` S4* (P46).
-19. **T19 — Provenance is recorded and checked.** Two artifacts with different extension sets: the deployment
-    check reports each recorded identifier and version and refuses a missing or mismatched record
-    (`ExtensionArtifactMissing`). *Blocked by E1, E4* (P12, P17).
-20. **T20 — Point failure is reported without claiming containment.** A throwing fixture point yields a report or
-    error boundary, not a silently complete page; a fixture blocking the event loop or mutating the DOM outside
-    its point is not claimed to be contained. *Determinable for reporting* (P18).
+18. **T18 — Schema/output drift fails the build.** Build schema with a new record and committed output carrying
+    the old one: build fails with `ExtensionSchemaMismatch` naming both; passes after regeneration. Compares
+    same-build schema and output only, not a later backend (T29). *Determinable* (P46); record form is the
+    delegated `05` S4c choice.
+19. **T19 — Provenance is recorded and checked.** Two artifacts with different extension sets: each build manifest
+    lists every extension's name and version, and the deployment check refuses a missing or mismatched record
+    (`ExtensionArtifactMissing`). *Determinable* (P12, P17; ADR 0020 E5a).
+20. **T20 — Contribution failure is reported without claiming containment.** A throwing contribution shows its
+    error boundary and logs to the console while other contributions and the host keep working; a fixture
+    blocking the event loop or mutating the DOM outside its component is not claimed to be contained.
+    *Determinable* (P18; ADR 0020 E6a, E9c).
 21. **T21 — Identifiers stay opaque.** A fixture receives server, channel, message, conversation, and account
     identifiers from a host service and passes them back without parsing, constructing, or inferring an
-    instance. *Determinable for the host API's shape* (`05` P3); wire format is `01` Q4's.
-22. **T22 — Removal is by rebuild.** Remove an extension from inputs and redeploy: no code or provenance entry
-    remains; no runtime disable path is required. *Determinable* (P14).
-23. **T23 — Disallowed schemes stay inert and images do not load.** A message with non-`http`/`https`/`mailto`
-    links, an approved link, and remote image syntax, shown through the host renderer and a fixture point:
-    disallowed links are inert text, the approved link navigates, no image request is made. *Determinable*
-    (MSG-10); exact display is `04` M6's.
+    instance. *Determinable for the host API's shape* (`05` P3); wire format is the delegated `01` Q4a choice.
+22. **T22 — Removal is by rebuild.** Remove an extension from the build list and redeploy: no code, provenance
+    entry, or "About" listing remains; no runtime disable path exists. *Determinable* (P14; ADR 0020 E9a).
+23. **T23 — Disallowed schemes stay inert and images do not load.** A message with a `javascript:` link, an
+    approved `https` link, and image syntax with an `https` URL and with a disallowed URL, shown through the host
+    renderer: the disallowed link renders as its literal source text, the approved link navigates, the allowed
+    image renders as a link labelled with its alt text, the disallowed image is inert, and no image request is
+    made. *Determinable* (MSG-10; ADR 0020 M6b, M6c).
 24. **T24 — DMs and previous versions follow the same policy.** A DM and a previous version containing raw HTML
-    and a disallowed link, through the host renderer and a fixture point allowed that content: no executable
-    markup, no navigable disallowed link. *Determinable* (MSG-10); E6/E7 decide which points may receive it.
-25. **T25 — One-origin `/api/v1` contract.** In the single-origin deployment a fixture uses the host client and
-    WebSocket: requests are same-origin under `/api/v1` with no CORS or split-origin configuration.
+    and a disallowed link, fetched by a fixture through the host request service with an account allowed that
+    content and shown through the host renderer: no executable markup, no navigable disallowed link; an account
+    without access gets the backend refusal. *Determinable* (MSG-10; ADR 0020 E6d).
+25. **T25 — One-origin `/api/v1` contract.** In the single-origin deployment a fixture uses the host request
+    service: requests are same-origin under `/api/v1` with no CORS or split-origin configuration.
     *Determinable* (OPS-2, API-2; P36, P47).
-26. **T26 — v1 exposes its floor.** A fixture ships a manifest declaring the interface version and contributes a
-    navigation entry: the build accepts it, the entry appears, and documentation names the point and its
-    interface version. Asserts no field names, label, icon, placement, ordering, or destination. *Determinable
-    for the floor (EXT-2); blocked by E2 and E6 for details.*
+26. **T26 — The navigation point follows its contract.** Three fixtures contribute entries with orders 2, 1, 1
+    (ids `b`, `c`, `a`): entries appear in the order `a`, `c`, `b`, each with its label and icon (one host icon,
+    one SVG component), each keyboard-reachable with an accessible name, and selecting one renders its component
+    in the main pane. A predicate returning true only for administrators shows its entry to a server
+    administrator and hides it from a member; the predicate receives only the administrator flag. Documentation
+    names the point and interface version 1. *Determinable* (EXT-2; ADR 0020 E6a, E6c).
 27. **T27 — A navigation contribution adds no route, permission, or operation.** Inspect artifact and backend
     contract with a navigation fixture and make the request its entry triggers: no backend operation, path,
     permission, role, or event type was added and the request is authorized as the signed-in account.
     *Determinable* (EXT-2, EXT-3; P3, P4, P24, P37).
-28. **T28 — Revocation closes; lost access filters.** With an extension on the host WebSocket: revoking or ending
-    the session closes the connection without waiting for revalidation or delivery; losing access to one server
-    instead stops only that server's events while other streams, including DMs, continue. *Determinable* (WS-8,
-    WS-9, RT-6); close code, propagation, and the expiry-only case are `02` A23's (P29).
+28. **T28 — Revocation closes; lost access filters.** With an extension loaded on the host WebSocket: revoking or
+    ending the session closes the connection without waiting for revalidation or delivery, and an expired session
+    is closed by the revalidation that detects it within 30 seconds with the same close code; losing access to
+    one server instead stops only that server's events while other streams, including DMs, continue.
+    *Determinable* (WS-8, WS-9, RT-6; ADR 0020 A23a); the close-code value is delegated (`02` A23c).
 29. **T29 — An older frontend works against an additively upgraded backend.** Artifact generated from schema A;
     backend serves schema B with only additive changes in `/api/v1`. The deployment check does not refuse it,
     its requests succeed, and it passes its own drift check. Non-additive changes are not asserted.
-    *Determinable* (API-2); record form is `05` S4's.
+    *Determinable* (API-2); record form is the delegated `05` S4c choice.
+30. **T30 — Installed extensions are disclosed.** Build with two fixtures and sign in as a member: the "About" page
+    lists both extensions' names and versions from the build manifest; with none installed it lists none.
+    *Determinable* (ADR 0020 E5c).
+31. **T31 — Extension storage is cleared at sign-out.** A fixture writes browser storage under its own key prefix;
+    the host writes an unrelated key. On sign-out the fixture's prefixed keys are removed and the host key follows
+    the host's own rule; no host storage service is exposed. *Determinable* (P35; ADR 0020 E7a).
 
 ## Acceptance criteria
 
 - [ ] Extension code is described as trusted, build-time, and unsandboxed; no isolation or capability enforcement
-  is claimed; no runtime loading, remote script, registry install, or in-product installer exists.
-- [ ] The EXT-2 floor is implemented; interface or contract incompatibility is refused before serving, a schema
-  identifier difference alone is not, and the build records the P12 provenance (T10, T18, T26, T29).
+  is claimed; no runtime loading, remote script, registry install, in-product installer, or enable flag exists.
+- [ ] The EXT-2 floor is implemented as the five-field manifest and the ADR 0020 E6a navigation contract;
+  interface or build-internal incompatibility is refused before serving, version skew shows the reload banner
+  instead, and the build manifest records the P12 provenance (T10, T18, T26, T29).
 - [ ] No backend extension surface is implied (EXT-5); an extension adds no operation, event, role, permission,
   migration, or hook, has no separate identity, and cannot supply authority fields (T16, T27).
-- [ ] Extensions use the generated `/api/v1` client from one origin (API-1, API-2, OPS-2; T17, T25).
-- [ ] Client controls are affordances and backend refusals are surfaced (T11).
+- [ ] Extensions use the generated `/api/v1` contract only through the host request service from one origin
+  (API-1, API-2, OPS-2; T17, T25).
+- [ ] Client controls and visibility predicates are affordances and backend refusals are surfaced (T11).
 - [ ] AUTH-5, AUTH-7, AUTH-8, and WS-1 to WS-9 are not relaxed or bypassed; revocation closure and resource
   filtering stay distinct (T12, T13, T28); password change and session ending remain account operations.
-- [ ] No CSP is claimed as approved; the default build is strict-CSP compatible and relaxations are explicit (T14).
-- [ ] Rendering goes through the host renderer or escaped text under MSG-10; source text is a proposed, not
-  approved, stored form; no extra rendered copy is stored (T15, T23, T24).
-- [ ] Extension copies of content are documented as outside Concord's deletion guarantee.
+- [ ] The artifact runs under the ADR 0020 O3e CSP with no relaxation route (T8, T14).
+- [ ] Rendering goes through the host renderer or escaped text under MSG-10 and M6; bodies are stored as source
+  text; no extra rendered copy is stored (T15, T23, T24).
+- [ ] Documentation warns that extensions read everything the user can, DMs included, and that extension copies
+  are outside Concord's deletion guarantee; the "About" page lists installed extensions (T30); extension storage
+  prefixes are cleared at sign-out (T31).
 - [ ] Identifiers are opaque; no federation, discovery, or cross-instance call is added (T21).
 - [ ] Audit records are written by the backend with the action (AUD-3, AUD-4), never by an extension.
-- [ ] Nothing in E1 to E9 or the proposed delegations is presented as approved; delegated choices are pinned
-  where implemented.
-- [ ] Every test above passes hermetically and every blocked test names its blocker.
+- [ ] Delegated choices (E2d, E4b, E8c, generator, renderer) are pinned and recorded where implemented.
+- [ ] Every test above passes hermetically.
 - [ ] The dev plan keeps discrete stages, none authorizing implementation before the user asks.
 
 ## Open questions
 
-Only the user resolves these. `E` distinguishes them from other documents' prefixes. This document stays
-`proposed` while any remains.
+Answered by ADR 0020: E1a, E1b, E2a–c, E3a, E3b, E4a, E5a–c, E6a–d, E7a, E7b, E8a, E9a–d.
 
-| # | Topic | Blocks implementation? |
-| --- | --- | --- |
-| E1 | Distribution and build scaffold | yes, for a published extendable artifact |
-| E2 | Interface and manifest | yes, for any extension |
-| E3 | Compatibility within v1 | yes, for a stable interface |
-| E4 | Build and verification | yes, for a reproducible build |
-| E5 | Security and trust controls | yes, before trusting an extension |
-| E6 | Extension points and UI composition | yes, for the navigation point and any further point |
-| E7 | Data, storage, retention, deletion | yes, for content-bearing extensions |
-| E8 | Backend interaction and federation | yes, with `05` S1/S4 and area 8 |
-| E9 | Operations and support | no for development; yes before production |
+Answered by ADR 0016 (sub-items dropped): E3's starting version (EXT-2), E2's existence of a versioned manifest
+(EXT-2), E8's split-origin/CORS question (OPS-2).
 
-### Needs the user
+### Deferred until after the first release
 
-- **E1a** — Does the published frontend npm package carry source plus a documented build scaffold (more usable,
-  larger), only prebuilt assets with extension requiring a repository build (simpler), or both? Either must
-  support the EXT-2 floor (P10).
-- **E1b** — Are extensions separate npm packages, local source directories in the operator's build, or either?
-- **E2a** — What shape is the public extension API: a narrow host-services API with typed extension points, or a
-  broader plugin object with lifecycle hooks (more flexible, harder to keep compatible)? P19 to P24 constrain it.
-- **E2b** — Which fields does the v1 manifest carry beyond the interface version? Candidates: identifier,
-  extension version, entry module, declared points, declared host services, API schema record, description.
-- **E2c** — Do capability declarations exist in the manifest, and if so does the build compare them with actual
-  imports (review aid only, P26)?
-- **E3a** — Which compatibility scheme applies within v1: exact major with additive minors and patches (P41 to
-  P43), or an exact interface version with no range (forces a rebuild on every host interface change)?
-- **E3b** — Does the first release promise a deprecation window for extension API surfaces, and how long?
-- **E4a** — Does a build-time enable/disable flag for compiled-in extensions exist, or is the build input list
-  the only switch (P7)?
-- **E5a** — Is any review, signature, provenance attestation, allowlist, or dependency policy required for
-  extensions, or does the project rely on the operator plus the build record and documentation? No answer may
-  claim a sandbox (P1, P26).
-- **E5b** — What CSP target does a deployment use, and what does an extension-required relaxation need (operator
-  approval, build flag, refusal)? Shared with `02` A1 and `06` O3.
-- **E5c** — How and where are operators, and through them users, told that an extension can read and exfiltrate
-  user data, including DMs?
-- **E6a** — What is the navigation contribution point's contract: inputs, label, icon, placement, ordering,
-  visibility rules, destination, and error behaviour?
-- **E6b** — Which further extension points, if any, are in v1 (candidates in P23; e.g. navigation point plus one
-  message action, or a broad view-level surface)?
-- **E6c** — For multi-extension composition: ordering, conflict resolution, error boundaries, styling isolation,
-  and accessibility requirements per point.
-- **E6d** — Which extension points, if any, may receive sensitive content (message bodies, DMs, previous
-  versions)?
-- **E7a** — Does the host expose a storage service to extensions (namespaced, cleared on sign-out or account
-  change, no message-body persistence), or none, leaving persistence at the extension's own risk? May extensions
-  use browser storage directly?
-- **E7b** — What must operator documentation say about extension-created copies of message content (P35)?
-- **E8a** — Must extensions use only the host request service (centralises CSRF and the error envelope), or may
-  they call a thin typed generated client directly? Both must satisfy `05` P3 and P19.
-- **E8b** — May a later extension display or act on entities from another instance, and what must the v1
-  interface avoid so federation needs no redesign (`08` I13)?
-- **E9a** — Does a broken extension have a supported disable path other than rebuild (P14)?
-- **E9b** — Is there a performance budget for extensions, and with what values?
-- **E9c** — How are runtime extension failures surfaced: documentation-only with rebuild recovery, or a
-  diagnostic mode naming loaded extensions and failed points?
-- **E9d** — What support does the project offer for operator or third-party extension code, and what do upgrade,
-  removal, and rollback guides promise?
+- **E8b** — Whether a later extension may display or act on entities from another instance, and what the v1
+  interface must avoid so federation needs no redesign (`08` I13); answered with federation (ADR 0020; ARCH-7).
 
 ### Delegated to the implementer (DOC-2)
 
 - OpenAPI-to-TypeScript generator, version, and command used for extension types — must produce deterministic,
   committed, CI-checked output (API-1).
 - Markdown renderer or sanitizer and version used by the host renderer extensions share — must enforce MSG-10 and
-  take on its security updates.
+  the M6 rules and take on its security updates.
 
 ### Delegated by ADR 0017
 
@@ -603,38 +593,32 @@ Delegated under DOC-2 (ADR 0017). Each choice must meet the constraint stated wi
 implementation's pinned dependencies.
 
 - **E2d** — Manifest serialization (file name, JSON versus typed module), entry-module convention, import
-  specifier, and package layout, within E2a/E2b's answers and P19.
-- **E4b** — Frontend build tool, package manager, lockfile format, and composition mechanism (an explicit
-  extension list versus a scaffold-generated composition root), provided P6 to P13 and P46 hold and the build is
-  offline-capable and locked.
-- **E8c** — How an extension obtains the API schema record at build time, once `05` S4 fixes its form.
-
-Answered by ADR 0016 (sub-items dropped): E3's starting version (EXT-2), E2's existence of a versioned manifest
-(EXT-2), E8's split-origin/CORS question (OPS-2).
+  specifier, and package layout, within ADR 0020 E2a/E2b and P19.
+- **E4b** — Frontend build tool, package manager, lockfile format, and composition mechanism (the build
+  configuration's extension list feeding a scaffold-generated composition root or equivalent), provided P6 to P13
+  and P46 hold and the build is offline-capable and locked.
+- **E8c** — How an extension build obtains the API schema record, in the form `05` S4c's delegated choice fixes.
 
 ## Dev plan
 
-Stages are provisional; a stage blocked by an open question stays blocked, but its work and tests are fixed here.
-Implementation starts only when the user asks (DOC-1), and the document cannot become `active` until every open
-question is answered.
+Implementation starts only when the user asks (DOC-1), and the document becomes `active` only through the
+documented process.
 
 1. **Trust boundary and interface freeze.** Record the unsandboxed model, the no-backend-extension rule, the public
-   API boundary, the manifest fields and format, the navigation point's contract, and any further point's
-   contract; add the build-time-only rule and provenance fields. No point is exposed before its contract is
-   complete. Blocked by E2 and E6.
-2. **Build composition and distribution.** Extension inputs, composition root or list, offline resolution, build
-   checks, provenance record, committed generated-output boundary, and the source-or-scaffold path; pin the
-   delegated generator (API-1). Tests T1, T5 to T9, T19. Blocked by E1 and E4.
-3. **Compatibility and deployment checks.** Interface-version declaration, compatibility range, schema record and
-   drift check, contract-version comparison, deployment refusal, and error identifiers; serve same-contract
-   artifacts after additive backend changes. Tests T2 to T4, T10, T18, T29. Blocked by E3, `05` S1, `05` S4.
-4. **Public API and first extension points.** Host services, generated client boundary, lifecycle, ordering and
-   conflict rules, error boundaries, and the navigation point. Tests T11, T17, T20, T21, T25 to T28. Blocked by
-   E2, E6, E8, E9.
-5. **Security and content guards.** No-remote-code rule, strict-CSP-compatible default, `HttpOnly` and CSRF
-   non-bypass, MSG-10 through the host renderer with the delegated renderer pinned, and the storage rule. Tests
-   T9, T12 to T15, T23, T24. Blocked by E5, E7, `02` A1, and `01` Q14 / `04` M6 for display details; the
-   rendering policy and renderer selection are not blocked.
-6. **Operations, removal, and acceptance.** Extension inventory, failure reporting, upgrade and removal
-   documentation, and the acceptance pass. Tests T7, T16, T22 and the acceptance criteria. Blocked by E9; final
-   acceptance waits for every other question and stage.
+   API boundary, the five-field manifest and its serialization (E2d), and the navigation point's contract (P22);
+   add the build-time-only rule and build-manifest fields.
+2. **Build composition and distribution.** Build-list inputs (npm package or local directory), composition root,
+   offline resolution, build checks, build manifest, committed generated-output boundary, and the source-plus-
+   scaffold-plus-prebuilt package; pin the delegated generator (API-1) and E4b tooling. Tests T1, T5 to T9, T19.
+3. **Compatibility and deployment checks.** `interfaceVersion` major check, schema record and drift check,
+   deployment refusal for build-internal incompatibility, the reload banner for version skew, and error
+   identifiers; serve same-contract artifacts after additive backend changes. Tests T2 to T4, T10, T18, T29.
+4. **Public API and the navigation point.** Host services, the host request service, lifecycle, ordering, the
+   visibility predicate, per-contribution error boundaries, and accessibility. Tests T11, T17, T20, T21, T25 to
+   T28.
+5. **Security and content guards.** No-remote-code rule, the O3e CSP and `ExtensionCspIncompatible` check,
+   `HttpOnly` and CSRF non-bypass, MSG-10 and M6 through the host renderer with the delegated renderer pinned, and
+   the storage-prefix rule. Tests T9, T12 to T15, T23, T24, T31.
+6. **Operations, removal, and acceptance.** "About" page, console failure reporting, operator warning, upgrade
+   guide listing interface changes, removal documentation, and the acceptance pass. Tests T7, T16, T22, T30 and
+   the acceptance criteria.
