@@ -1,6 +1,6 @@
 """The ``concord`` operator command line (`06` P52).
 
-Later stages add ``setup``, ``admin``, ``account``, ``restore``, ``ledger``, and ``agents``.
+Later stages add ``admin``, ``account``, ``restore``, and ``agents``.
 """
 
 import sys
@@ -119,6 +119,76 @@ def serve(config_path: Path | None) -> None:
         server_header=False,
         access_log=False,
     )
+
+
+_REFUSED_PASSWORD_ENV = ("CONCORD_PASSWORD", "CONCORD_SETUP_PASSWORD", "CONCORD_ADMIN_PASSWORD")
+
+
+def _read_password(from_stdin: bool) -> str:
+    """A non-echoing, confirmed prompt, or one line of standard input with ``--password-stdin`` (ADR 0020 A10b)."""
+    import os
+
+    for name in _REFUSED_PASSWORD_ENV:
+        if name in os.environ:
+            click.echo(f"PasswordSourceRefused: a password is never read from ${name}; supply it on standard input",
+                       err=True)
+            sys.exit(2)
+    if from_stdin:
+        line = sys.stdin.readline()
+        return line[:-1] if line.endswith("\n") else line
+    if not sys.stdin.isatty():
+        click.echo("PasswordSourceRefused: no terminal for the password prompt; pass --password-stdin", err=True)
+        sys.exit(2)
+    return click.prompt("Password", hide_input=True, confirmation_prompt=True)
+
+
+def _refuse_password_flag(ctx: click.Context, param: click.Parameter, value: str | None) -> None:
+    if value is not None:
+        click.echo("PasswordSourceRefused: a password is never accepted as a flag; supply it on standard input",
+                   err=True)
+        ctx.exit(2)
+
+
+@main.command()
+@config_option
+@click.option("--username", required=True, help="The bootstrap instance administrator's username.")
+@click.option("--instance-identity", "identity", required=True, help="A lowercase DNS name; it never changes.")
+@click.option("--password-stdin", "password_stdin", is_flag=True,
+              help="Read the password from one line of standard input instead of prompting.")
+@click.option("--password", hidden=True, expose_value=False, callback=_refuse_password_flag, is_eager=True)
+def setup(config_path: Path | None, username: str, identity: str, password_stdin: bool) -> None:
+    """Set the instance identity and create the bootstrap instance administrator (once)."""
+    from concord.clock import SystemClock
+    from concord.db.engine import make_engine
+    from concord.errors import DomainError, OperatorRefusal
+    from concord.ledger import make_writer
+    from concord.passwords import PasswordHashing
+    from concord.setup import precheck, run_setup
+
+    loaded = _load_or_exit(config_path)
+    try:
+        precheck(username=username, identity=identity)  # refuse a bad name before asking for the password
+    except OperatorRefusal as exc:
+        click.echo(f"{exc.code}: setup refused; nothing was created", err=True)
+        sys.exit(1)
+    password = _read_password(password_stdin)
+    clock = SystemClock()
+    engine = make_engine(loaded.settings.database, "migration")  # `06` P15
+    hashing = PasswordHashing(loaded.settings.passwords)
+    try:
+        result = run_setup(engine, make_writer(loaded.settings.ledger, clock), loaded.settings.ledger.path, hashing,
+                           clock, username=username, identity=identity, password=password)
+    except OperatorRefusal as exc:
+        click.echo(f"{exc.code}: setup refused; nothing was created", err=True)
+        sys.exit(1)
+    except DomainError as exc:
+        click.echo(f"{exc.domain_error}: setup failed; nothing was created", err=True)
+        sys.exit(1)
+    finally:
+        hashing.close()
+        engine.dispose()
+    note = " (cancelled the entry an interrupted setup left)" if result.cancelled_interrupted else ""
+    click.echo(f"setup complete: instance {result.identity}, instance administrator {result.username}{note}")
 
 
 @main.group()

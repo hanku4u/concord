@@ -453,9 +453,14 @@ checked against keys other specs use. P37 forbids a hard-coded threshold or a mi
 
 ## Additional dependencies
 
-The repository has no dependency manifest. This document selects no Argon2id library, session library, web
-framework component, common-password list source, or OIDC client; the implementer records each chosen library with
-its exact version here and adds pins once manifests exist (DOC-2).
+The pins live in `backend/pyproject.toml` and `backend/uv.lock`, listed in `06` "Additional dependencies". This
+document adds:
+
+| Package | Version | Purpose |
+| --- | --- | --- |
+| `argon2-cffi` | 25.1.0 | Argon2id hashing and verification, PHC strings (P2; A7e; stage 1) |
+
+The common-password list source and any OIDC client are recorded here when chosen (DOC-2).
 
 ## Dependencies on other documents
 
@@ -856,8 +861,7 @@ implementation's pinned dependencies.
 - **A1c — closed at `05` stage 1:** the header is `X-CSRF-Token`, and the session read returns the token in a
   `csrf_token` field.
 - **A1e — closed at `05` stage 1:** `CsrfTokenInvalid`, category `forbidden` (403).
-- **A7e — Password hash storage format.** Settled as a PHC string by ADR 0020 A7c; only the library's exact
-  encoding remains.
+- **A7e — closed at stage 1:** `argon2-cffi`'s PHC string (ADR 0020 A7c).
 - **A8g — Rate-limit configuration keys, accepted ranges, and refusal response.** Key names, permitted value ranges,
   and the refusal's error identifier and retry hint, within AUTH-14 and area 6's naming rules. Keys and ranges
   are closed at `06` stage 2; the refusal is `RateLimited` (`rate_limited`, 429) with a `Retry-After` header,
@@ -889,8 +893,20 @@ Stages are provisional; implementation starts only when the user asks, and area 
 documented process. No amendments to earlier specs are required.
 
 1. Account and credential storage and setup: the account, credential, and session tables, NFC Argon2id behind the
-   bounded hashing pool, and `concord setup` in one transaction with the genesis anchor (needs `06`'s ledger adapter),
-   refusing a re-run, before registration opens (P2, P28–P32, P45; T18–T20).
+   bounded hashing pool, and `concord setup` in one transaction with the genesis anchor (needs `06`'s ledger
+   adapter), refusing a re-run, before registration opens (P2, P28–P32, P45; T18–T20). **Completed 2026-11-28.**
+   Delegated choices (DOC-2): the library is `argon2-cffi` (A7e: its PHC encoding,
+   `$argon2id$v=19$m=…,t=…,p=…$salt$hash`); the pool is worker threads, as many as the CPU count capped at 4, with a
+   10-second wait refused as `PasswordHashingBusy` (`unavailable`); `concord setup` reads the password from a
+   hidden, confirmed prompt, or from one line of standard input with `--password-stdin` (ADR 0020 A10b), refuses a
+   `--password` flag, a `CONCORD_PASSWORD`, `CONCORD_SETUP_PASSWORD`, or `CONCORD_ADMIN_PASSWORD` variable, or a
+   missing terminal without `--password-stdin` with `PasswordSourceRefused`, and validates the username and identity
+   before asking; it uses the migration credential (`06` P15) and also refuses with `SchemaVersionMismatch` or
+   `RestoreRequired` when the backend would; the bootstrap grant is audited as `instance_administrator_grant` with
+   actor "operator" (P32). The instance row's existence marks setup complete, so concurrent runs create one
+   administrator. Still to come: T18's sign-in is stage 4 and its server creation is `01`'s; setup checks the A7a
+   length policy, and the common-password check joins at stage 3; session rows are created at stage 5. This is the
+   `setup` command `06` stage 5 lists; that stage adds the other operator commands.
 2. Rate limits and the proxy source, needed before any endpoint that hashes: the P50 parse, the three domains with
    bounded, admitted-attempt counters, and secret-free authentication logs (P33–P37, P50, P51; T23, T24, T45, T62).
 3. Registration: setup-gated with `SetupRequired`, atomic, case-insensitive uniqueness at commit, policy, no email

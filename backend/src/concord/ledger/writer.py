@@ -152,6 +152,22 @@ class LedgerWriter:
             self._resolve(entry, committed=True)
             return entry
 
+    def cancel_interrupted_setup(self, connection: Connection) -> bool:
+        """Cancel a genesis entry an interrupted setup left pending (ADR 0021). Returns whether one was cancelled.
+
+        Only when the database has no anchor and the ledger has no committed entry; anything else is not an
+        interrupted setup and is left for startup reconciliation or ``concord restore``.
+        """
+        with self.lock():
+            anchor = connection.execute(text("SELECT sequence FROM ledger_anchor WHERE id = 1")).scalar_one()
+            connection.rollback()
+            state = self.state()
+            pending = state.pending
+            if pending is None or pending.kind != "genesis" or anchor is not None or state.committed:
+                return False
+            self._resolve(pending, committed=False)
+            return True
+
     def _read_outcome(self, connection: Connection, entry: Entry) -> bool:
         try:
             with connection.engine.connect() as fresh:

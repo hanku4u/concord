@@ -629,6 +629,8 @@ exists and carries one undifferentiated refusal (ADR 0020 S5d).
 | `CsrfTokenInvalid` | `02` A1e (delegated, chosen at stage 1); a state-changing request without the right `X-CSRF-Token` | `forbidden` |
 | `RateLimited` | `02` A8g (delegated, chosen at stage 1); any AUTH-14 or conversation-start limit, with a `Retry-After` header | `rate_limited` |
 | `SetupAlreadyCompleted` | `02` (ADR 0020 A10c); a CLI refusal, not an HTTP response | — |
+| `PasswordSourceRefused` | `02` (ADR 0020 A10b); an operator command given a password by flag or environment variable, or with no terminal and no `--password-stdin`; a CLI refusal, not an HTTP response; name delegated (DOC-2) | — |
+| `PasswordHashingBusy` | `02` P45; no Argon2id worker slot came free within the bounded wait; name delegated (DOC-2) | `unavailable` |
 | `ReplayUnavailable` | `04`; name delegated (M2e) | `replay_unavailable` |
 | `DeletionLedgerUnavailable` | `06` (MSG-7; ADR 0021 ledger write order); a ledgered action's append fails or the writer lock cannot be taken, so the action fails and nothing commits | `unavailable` |
 | `SchemaVersionMismatch` | `06` (P29; ADR 0020 O4e); the schema is older, newer, never migrated, edited, or unrecorded | `unavailable` |

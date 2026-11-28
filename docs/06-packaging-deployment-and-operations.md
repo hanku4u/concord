@@ -767,6 +767,7 @@ The dependency manifests are `backend/pyproject.toml` with `backend/uv.lock`, an
 | `sqlalchemy` | 2.1.9 | Database toolkit and engines (stage 3) |
 | `psycopg[binary]` | 3.3.9 | PostgreSQL driver (stage 3) |
 | `packaging` | 26.4 | Release-version comparison in the expand-and-contract check (stage 3) |
+| `argon2-cffi` | 25.1.0 | Argon2id password hashing and verification, PHC strings (`02` P2, stage 1; ADR 0020 A7c) |
 
 This document also names PostgreSQL's `pg_dump` (custom format) as the minimum backup tool and nginx only as a
 shipped sample configuration (ADR 0020 O5a, O3a). Database tests use the `postgres:17` image, started locally with

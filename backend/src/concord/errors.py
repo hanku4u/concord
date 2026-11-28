@@ -74,6 +74,7 @@ DOMAIN_ERRORS: dict[str, str] = {
     "SetupRequired": "conflict",
     "RateLimited": "rate_limited",
     "DeletionLedgerUnavailable": "unavailable",
+    "PasswordHashingBusy": "unavailable",
     "RestoreInProgress": "unavailable",
     "RestoreRequired": "unavailable",
     "SchemaVersionMismatch": "unavailable",
@@ -111,6 +112,15 @@ class DomainError(Exception):
     @classmethod
     def named(cls, domain_error: str, message: str | None = None, **kwargs: Any) -> DomainError:
         return cls(DOMAIN_ERRORS[domain_error], domain_error, message, **kwargs)
+
+
+class OperatorRefusal(Exception):
+    """An operator command's named refusal (`02` P49, `06` P52), reported on stderr with a non-zero exit, never as an
+    HTTP response. ``code`` is the identifier from `05`'s table (for example ``SetupAlreadyCompleted``)."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        super().__init__(code)
 
 
 def not_found() -> DomainError:
