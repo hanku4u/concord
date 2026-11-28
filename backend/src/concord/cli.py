@@ -119,3 +119,70 @@ def serve(config_path: Path | None) -> None:
         server_header=False,
         access_log=False,
     )
+
+
+@main.group()
+def migrate() -> None:
+    """Apply and inspect the forward-only migration chain (an explicit operator step; `06` P26)."""
+
+
+@migrate.command("up")
+@config_option
+def migrate_up(config_path: Path | None) -> None:
+    """Apply pending migrations with the migration credential."""
+    from sqlalchemy.engine import make_url
+
+    from concord.db.engine import MigrationCredentialMissing, make_engine
+    from concord.db.migrate import MigrationIncomplete
+    from concord.db.migrate import migrate as run
+
+    loaded = _load_or_exit(config_path)
+    db = loaded.settings.database
+    runtime_role = make_url(db.url).username
+    if not runtime_role:
+        raise click.ClickException("database.url must name the runtime role")
+    try:
+        engine = make_engine(db, "migration")
+    except MigrationCredentialMissing as exc:
+        raise click.ClickException(str(exc)) from None
+    try:
+        with engine.connect() as connection:
+            version = run(connection, runtime_role)
+    except MigrationIncomplete as exc:
+        click.echo(str(exc), err=True)
+        sys.exit(1)
+    finally:
+        engine.dispose()
+    click.echo(f"schema is at {version}")
+
+
+@migrate.command("status")
+@config_option
+def migrate_status(config_path: Path | None) -> None:
+    """Report the recorded schema version against this release's chain (exit 1 unless current)."""
+    from concord.db.engine import make_engine
+    from concord.db.migrate import schema_status
+
+    loaded = _load_or_exit(config_path)
+    engine = make_engine(loaded.settings.database, "runtime")
+    try:
+        with engine.connect() as connection:
+            status = schema_status(connection)
+    finally:
+        engine.dispose()
+    click.echo(f"{status.status}: recorded {status.recorded or 'none'}, expected {status.expected}")
+    if not status.servable:
+        sys.exit(1)
+
+
+@migrate.command("lint")
+def migrate_lint() -> None:
+    """Check that destructive migrations follow expand-and-contract (ADR 0020 O4c)."""
+    from concord.db.migrate import lint
+
+    problems = lint(__version__)
+    for problem in problems:
+        click.echo(problem, err=True)
+    if problems:
+        sys.exit(1)
+    click.echo("migrations follow expand-and-contract")

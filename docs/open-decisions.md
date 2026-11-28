@@ -85,10 +85,9 @@ apply.
   the types-only output (S4b is closed at `06` stage 1); S4c schema hash recorded in the output; S4d a separate
   schema for WebSocket frames; S5a frame names; S5b close codes after the upgrade; S5c wire form of a handshake
   refusal; S6e proxy timeouts. (S6d and S6f are decided by ADR 0020 O3a and O7b.)
-- **`06`:** O2a configuration format and precedence; O2b behaviour on an unknown key; O2d operational error
-  identifiers; O3c proxy timeouts; O4a how migration versions and checksums are recorded; O4b migration lock; O4d
-  non-transactional migrations; O4f extension migrations; O7a log format and sink; O7c metrics; O7g audit
-  coupling (same as A18f); O7h access-log configuration that keeps invitation codes out of logs (SRV-13); O8c
-  shutdown drain bound; O9d database role names.
+- **`06`:** O2d operational error identifiers; O3c proxy timeouts; O4d non-transactional migrations; O4f extension
+  migrations; O7a log format and sink; O7c metrics; O7g audit coupling (same as A18f); O7h access-log configuration
+  that keeps invitation codes out of logs (SRV-13); O8c shutdown drain bound. O2a and O2b are closed at `06` stage
+  2, and O4a, O4b, and O9d at stage 3.
 - **`07`:** E2d manifest serialization and import layout; E4b build tool, package manager, and lockfile; E8c how
   an extension obtains the schema record.

@@ -99,6 +99,13 @@ class DatabaseConfig(_Strict):
     migration_password: SecretRef | None = _secret_field(required=False)
     pool_size: Annotated[int, Field(ge=1, le=100)] = 10
 
+    @model_validator(mode="after")
+    def _separate_roles(self) -> DatabaseConfig:
+        # The serving process is never given the migration credential (ADR 0020 O9c; `06` P15).
+        if self.migration_url is not None and urlsplit(self.migration_url).username == urlsplit(self.url).username:
+            raise ValueError("database.url and database.migration_url must use different roles")
+        return self
+
     @field_validator("url", "migration_url")
     @classmethod
     def _no_inline_password(cls, value: str | None) -> str | None:

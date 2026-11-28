@@ -716,8 +716,9 @@ restore mode and restore-required mode answer user traffic with `503` (ADR 0020 
 | `ConfigurationInvalid` | A required value is missing or malformed, including a wildcard, non-`https`, or malformed origin entry, a secret given inline, a provider or destination without an inside or external mark, or a `--scratch-database` equal to the live database | origin, inline-secret, and agent-mark errors stop the process (ADR 0020 A22c; `P14`, `P57`); others per `O2b` |
 | `TrustedProxyRequired` | No trusted proxy is configured outside development mode | startup refused (ADR 0020 A8d) |
 | `DevelopmentModeNotLoopback` | Development mode is enabled with a non-loopback bind address | startup refused (ADR 0020 O3d) |
-| `SchemaVersionMismatch` | The schema is older or newer than the package expects | serving refused (`P29`; ADR 0020 O4e) |
-| `MigrationIncomplete` | A migration run stopped before the chain's recorded version | proposed (`P28`) |
+| `SchemaVersionMismatch` | The schema is older or newer than the package expects, was never migrated, has a shipped migration edited after shipping, or lacks a migration record (re-run `concord migrate up`) | serving refused with `503`, readiness false (`P29`; ADR 0020 O4e) |
+| `DatabaseUnavailable` | The database cannot be reached when the backend starts | startup refused, so a supervisor restarts it (stage 3) |
+| `MigrationIncomplete` | A migration run stopped before the chain's head; names the failed migration and the recorded version | `concord migrate up` exits 1 (`P28`) |
 | `SetupRequired` | An operation is attempted before deployment setup completed, including after an interrupted setup (no anchor, a pending genesis entry as the ledger's only entry), which the backend does not reconcile and the next `concord setup` cancels | AUTH-13; not restore-required mode (`P53`, `P55`; ADR 0021); transport is area 5's |
 | `SetupAlreadyCompleted` | `concord setup` runs after setup completed | refused (ADR 0020 A10c) |
 | `InstanceIdentityInvalid` | `concord setup --instance-identity` is not a valid lowercase DNS name | refused, no change (ADR 0020 Q1a; name shared with `01`) |
@@ -757,9 +758,14 @@ The dependency manifests are `backend/pyproject.toml` with `backend/uv.lock`, an
 | `pydantic` | 2.14.4 | Configuration validation (stage 2; also FastAPI's model layer) |
 | `uvicorn` | 0.55.0 | ASGI server for `concord serve` (stage 2), run with forwarded-header rewriting off |
 | `idna` | 3.20 | UTS 46 (IDNA 2008) origin host mapping, matching browsers rather than Python's IDNA 2003 codec (stage 2) |
+| `alembic` | 1.20.1 | The `D2` migration tool (stage 3) |
+| `sqlalchemy` | 2.1.9 | Database toolkit and engines (stage 3) |
+| `psycopg[binary]` | 3.3.9 | PostgreSQL driver (stage 3) |
+| `packaging` | 26.4 | Release-version comparison in the expand-and-contract check (stage 3) |
 
 This document also names PostgreSQL's `pg_dump` (custom format) as the minimum backup tool and nginx only as a
-shipped sample configuration (ADR 0020 O5a, O3a). `D2`, the migration tool, is recorded with stage 3.
+shipped sample configuration (ADR 0020 O5a, O3a). Database tests use the `postgres:17` image, started locally with
+`--pull never`.
 
 ## Delegated choices
 
@@ -769,7 +775,7 @@ dependencies, and keeps tests hermetic.
 | # | Delegated choice | Constraint the choice must satisfy | Source |
 | --- | --- | --- | --- |
 | D1 | OpenAPI-to-TypeScript generator, its exact version, and the command. **Chosen at stage 1:** `openapi-typescript` 7.13.0 (types only), run as `npm run api:generate` and checked by `npm run api:check` in `frontend/` | API-1: schema is the source; output committed, deterministic, not hand-edited; CI regenerates and fails on drift naming the files | DOC-2; API-1 |
-| D2 | Migration tool, its invocation, and whether migrations run automatically or as an explicit operator step (`P26` proposes the explicit step) | OPS-3: forward-only, no down-migration, rollback is a restore through MSG-8 | DOC-2; OPS-3 |
+| D2 | Migration tool, its invocation, and whether migrations run automatically or as an explicit operator step (`P26` proposes the explicit step). **Chosen at stage 3:** Alembic, as the explicit operator step `concord migrate up` under the migration credential; the serving process never migrates | OPS-3: forward-only, no down-migration, rollback is a restore through MSG-8 | DOC-2; OPS-3 |
 
 The ledger segment cadence, the commit-marker entry's format, the flag file, the lock file's placement, the
 object-storage layout (`P53`, `P56`; commit markers and the single lock file themselves are ADR 0021), the
@@ -1146,8 +1152,10 @@ implementation's pinned dependencies.
   every problem is reported at once.
 - **O2d** — Operational error identifier names in "Errors".
 - **O3c** — Proxy WebSocket idle-timeout and keepalive values, within `P21` and area 4's keepalive decision.
-- **O4a** — How the applied migration version and checksums are recorded, within `P25`.
-- **O4b** — The migration serialization lock, within `P27`.
+- **O4a** — closed at stage 3: Alembic's `alembic_version` holds the recorded version, and `concord_migration_log`
+  records each applied revision once with the SHA-256 of its file. A shipped migration edited later makes the schema
+  unservable (`SchemaVersionMismatch`).
+- **O4b** — closed at stage 3: a PostgreSQL session advisory lock serializes every migration run.
 - **O4d** — How a non-transactional migration is declared, within `P28` (partial state requires restore).
 - **O4f** — How build-time extension migrations join the chain, within `P32` and EXT-5.
 - **O7a** — Log format, sink, and the redacted configuration-inspection output, within `P13`, `P33`.
@@ -1156,7 +1164,8 @@ implementation's pinned dependencies.
   AUD-4 and AUD-5.
 - **O7h** — Application and proxy access-log configuration, within SRV-13 and `P22`.
 - **O8c** — WebSocket drain bound on shutdown and the client reconnect signal, within `P49` and area 4.
-- **O9d** — Database role names, within ADR 0020 O9c's two-role model.
+- **O9d** — closed at stage 3: the roles are whatever `database.url` and `database.migration_url` name, and the two
+  must differ. The documentation and tests use `concord_runtime` and `concord_migrator`.
 
 ## Dev plan
 
@@ -1179,7 +1188,11 @@ Stages are sequential; each states its tests.
    is stage 5, and its refusal of an unconfigured endpoint is `09`'s.
 3. **Database roles and migration chain.** Runtime and migration roles, restart-based rotation, the ordered chain,
    recorded version, serialization, failure behaviour, the mismatch refusal, the expand-and-contract check, and the
-   separate migration step; tool and mode recorded (`D2`). Tests T11 to T14, T25, T26, T53.
+   separate migration step; tool and mode recorded (`D2`). Tests T11 to T14, T25, T26, T53. **Completed 2026-11-28.** Each
+   migration commits in its own transaction, so `O4d` (declaring a non-transactional migration) is not needed yet.
+   Creating the two roles is the database administrator's step, documented with the operator procedures at stage 9.
+   T25's CSRF-rotation part is `02` stage 5, and T53's session-cap and Argon2id parts were checked at stage 2.
+   Readiness re-evaluating database reachability while serving is stage 7's.
 4. **Deletion ledger writer.** Segments, file and object adapters, the ADR 0021 write order with commit markers and
    cancellation, the shared writer lock and tail re-read, startup reconciliation, per-transaction anchoring, the
    ledger location startup check, restore-required mode at every start, and prune. Tests T15, T27, T44, T47, T48.

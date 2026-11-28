@@ -5,10 +5,14 @@ description = "Concord chat server: FastAPI backend"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "click>=8.5.1",
     "fastapi>=0.165.0",
     "idna>=3.20",
+    "packaging>=26.4",
+    "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.4",
+    "sqlalchemy>=2.1.9",
     "uvicorn>=0.55.0",
 ]
 
@@ -33,6 +37,7 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
   "build: builds packages from a clean copy (slow)",
+  "db: needs the local PostgreSQL container (Docker and the postgres:17 image)",
 ]
 
 [dependency-groups]

@@ -62,6 +62,9 @@ def test_backend_package_builds_offline_with_required_contents(tmp_path: Path) -
         names = set(zf.namelist())
         assert "concord/app.py" in names
         assert "concord/openapi.json" in names
+        assert "concord/migrations/env.py" in names
+        assert "concord/migrations/script.py.mako" in names
+        assert "concord/migrations/versions/0001_baseline.py" in names
         entry_points = next(n for n in names if n.endswith("entry_points.txt"))
         assert "concord = concord.cli:main" in zf.read(entry_points).decode()
         assert not any(n.startswith("tests/") for n in names)

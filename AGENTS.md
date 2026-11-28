@@ -80,6 +80,15 @@ complete and their tests pass.
   it, and `uv run concord config show` prints the values in effect with secrets redacted. `uv run concord serve`
   validates, then serves. Secrets are only ever references (`{ file = ... }` or `{ env = ... }`). The key names are
   listed in `docs/06-packaging-deployment-and-operations.md`, "Configuration".
+- Migrations: `uv run concord migrate up` applies them with the migration credential (an explicit operator step; the
+  server never migrates), `migrate status` compares against this release, and `migrate lint` is the
+  expand-and-contract check CI runs. New migrations go in `backend/src/concord/migrations/versions/`, copied by hand
+  from `script.py.mako` (there is no `alembic.ini` or generator command); never edit a shipped one (its checksum is
+  recorded). A destructive change sets `EXPANDED_IN_RELEASE` or `IRREVERSIBLE_RELEASE_NOTE`, or `migrate lint`
+  fails. The server refuses to start (`DatabaseUnavailable`) if the database is unreachable at startup.
+- Database tests (`-m db`) start a throwaway `postgres:17` container labelled `concord-test=1` on a random loopback
+  port, with `--pull never`, so the image must be present (`docker pull postgres:17` once). Without Docker or the
+  image they are skipped.
 - Both packages share one release version: `backend/src/concord/_version.py` and `frontend/package.json` must
   match. The `-m build` tests check this.
 
