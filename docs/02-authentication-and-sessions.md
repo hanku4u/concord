@@ -460,7 +460,10 @@ document adds:
 | --- | --- | --- |
 | `argon2-cffi` | 25.1.0 | Argon2id hashing and verification, PHC strings (P2; A7e; stage 1) |
 
-The common-password list source and any OIDC client are recorded here when chosen (DOC-2).
+The common-password list (A7b) is bundled data, not a package: `concord/data/common-passwords.txt`, the 46,146
+distinct entries of 12 to 128 printable ASCII characters in SecLists' `xato-net-10-million-passwords-1000000.txt` at
+commit `ba0ab41`, lowercased (MIT licence, kept beside it). Shorter entries are omitted because the length rule
+already refuses them. Any OIDC client is recorded here when chosen (DOC-2).
 
 ## Dependencies on other documents
 
@@ -857,7 +860,7 @@ writes.
 Delegated under DOC-2 (ADR 0017). Each choice must meet the constraint stated with it and is recorded with the
 implementation's pinned dependencies.
 
-- **A1a — Session cookie name suffix.** The literal name after `__Host-`, within AUTH-7.
+- **A1a — closed at stage 3:** `__Host-concord_session`.
 - **A1c — closed at `05` stage 1:** the header is `X-CSRF-Token`, and the session read returns the token in a
   `csrf_token` field.
 - **A1e — closed at `05` stage 1:** `CsrfTokenInvalid`, category `forbidden` (403).
@@ -872,9 +875,9 @@ implementation's pinned dependencies.
   AUTH-9, AUTH-11, and the error names above.
 - **A19d — Administrator session-ending refusal reporting.** The error identifier and representation for a refused
   session-ending request.
-- **A20a — Session credential length and encoding.** Length, encoding, and any embedded lookup prefix, within
-  AUTH-4's ≥128-bit floor.
-- **A21a — Revocation mechanism.** Delete the row or mark it revoked, and how cleanup interacts, within AUTH-2.
+- **A20a — closed at stage 3:** 32 CSPRNG bytes, base64url without padding (256 bits), no lookup prefix.
+- **A21a — closed at stage 3:** revocation deletes the session row, so a revoked session is simply absent and
+  cleanup removes only expired rows.
 - **A22d — Origin configuration keys and malformed-origin reporting.** Key names (area 6) and how a refused
   malformed origin is logged, within WS-3 to WS-6 and ADR 0020 A11.
 - **A23b — Revocation closure mechanism.** How the revocation reaches a live connection and which component closes
@@ -905,7 +908,7 @@ documented process. No amendments to earlier specs are required.
    `RestoreRequired` when the backend would; the bootstrap grant is audited as `instance_administrator_grant` with
    actor "operator" (P32). The instance row's existence marks setup complete, so concurrent runs create one
    administrator. Still to come: T18's sign-in is stage 4 and its server creation is `01`'s; setup checks the A7a
-   length policy, and the common-password check joins at stage 3; session rows are created at stage 5. This is the
+   length policy, and the common-password check joins at stage 3; session rows are created from stage 3 on. This is the
    `setup` command `06` stage 5 lists; that stage adds the other operator commands.
 2. Rate limits and the proxy source, needed before any endpoint that hashes: the P50 parse, the three domains with
    bounded, admitted-attempt counters, and secret-free authentication logs (P33–P37, P50, P51; T23, T24, T45, T62).
@@ -923,7 +926,21 @@ documented process. No amendments to earlier specs are required.
    (registration at stage 3, sign-in at stage 4) use these counters and this log; T45's startup refusal without a
    trusted proxy was tested at `06` stage 2.
 3. Registration: setup-gated with `SetupRequired`, atomic, case-insensitive uniqueness at commit, policy, no email
-   (P1, P3–P6; T1–T5, T27, T41).
+   (P1, P3–P6; T1–T5, T27, T41). **Completed 2026-11-28.** `POST /api/v1/registrations` runs the `Origin` check, the
+   registration limit, and the setup gate as dependencies before the body is validated, then the policy, then
+   hashing (P45), and commits the account, credential, and first session together. Delegated choices (DOC-2): the
+   common-password list is the SecLists entries listed under "Additional dependencies", compared case-folded, and
+   `concord setup` now applies it too; an unknown field such as `email` is refused with `validation_failed` (`05`
+   P6), so nothing extra is stored; a display name left out is stored as absent and shown as the username; the
+   response is the account's identifier, username, and display name, with `Cache-Control: no-store`. Session
+   issuance, which registration needs, is built here and stage 4 reuses it: A1a's cookie is
+   `__Host-concord_session`, A20a's credential is 32 CSPRNG bytes, base64url without padding, and A21a's revocation
+   deletes the row (the 10-session cap's revocation is the first use). A session the request already holds is
+   replaced, as at sign-in (P4, P47). The refusals are published with the error envelope's model, so the generated
+   types never carry the framework's own validation body; a body that is not JSON at all is refused by the framework
+   before the cheap checks, uncounted but unhashed. Still to come: T4's later authenticated request uses the session
+   read (stage 5); T5's sign-in is stage 4; agent identifiers (AGT-9) join the reserved usernames with `09` stage
+   2's registry.
 4. Sign-in and session issuance: `Origin` check, cheap checks before hashing, dummy verification, rehash, the
    serialized 10-session cap, replacement of a held session, a CSPRNG credential in the AUTH-7 cookie, SHA-256 digest
    storage, instance and account scope (P7–P11, P17, P43, P45–P47; T6–T9, T58, T60, T61, T63).

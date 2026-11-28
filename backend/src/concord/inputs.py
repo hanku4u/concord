@@ -69,6 +69,17 @@ def password(value: str) -> str:
     return normalized
 
 
+def new_password(value: str) -> str:
+    """A password being set (registration, change, setup): the length rule, then the common-password list (A7b, A7d).
+    Sign-in never checks policy."""
+    normalized = password(value)
+    from concord.commonpasswords import is_common
+
+    if is_common(normalized):
+        raise _fail("PasswordTooCommon", "That password is too common.")
+    return normalized
+
+
 def server_name(value: str) -> str:
     """NFC, trimmed, 1–100 code points, no control or format characters (Q5a; normalization delegated, DOC-2)."""
     normalized = unicodedata.normalize("NFC", value).strip()

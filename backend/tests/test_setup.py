@@ -153,6 +153,11 @@ def test_t18_setup_creates_the_instance_and_its_administrator(env) -> None:
 @pytest.mark.db
 def test_t18_bad_identity_or_username_creates_nothing(env) -> None:
     _, ledger_dir, *_ = env
+    _, _, clock, engine, hashing = env
+    with pytest.raises(OperatorRefusal) as common:
+        run_setup(engine, writer_for(ledger_dir, clock), ledger_dir, hashing, clock, username="alice-admin",
+                  identity="chat.example.com", password="1qaz2wsx3edc")
+    assert common.value.code == "PasswordTooCommon"
     for kwargs, code in (({"identity": "Chat.Example.com"}, "InstanceIdentityInvalid"),
                          ({"username": "admin"}, "UsernameReserved"), ({"username": "x"}, "UsernameInvalid")):
         with pytest.raises(OperatorRefusal) as info:

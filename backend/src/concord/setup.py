@@ -71,7 +71,7 @@ def run_setup(engine: Engine, writer: LedgerWriter, ledger_dir: Path, hashing: P
               username: str, identity: str, password: str) -> SetupResult:
     identity = instance_identity(identity)
     username = _validated(inputs.username, username)
-    password = _validated(inputs.password, password)
+    password = _validated(inputs.new_password, password)
     with engine.connect() as connection:
         if not schema_status(connection).servable:
             raise OperatorRefusal("SchemaVersionMismatch")
