@@ -942,8 +942,22 @@ documented process. No amendments to earlier specs are required.
    read (stage 5); T5's sign-in is stage 4; agent identifiers (AGT-9) join the reserved usernames with `09` stage
    2's registry.
 4. Sign-in and session issuance: `Origin` check, cheap checks before hashing, dummy verification, rehash, the
-   serialized 10-session cap, replacement of a held session, a CSPRNG credential in the AUTH-7 cookie, SHA-256 digest
-   storage, instance and account scope (P7–P11, P17, P43, P45–P47; T6–T9, T58, T60, T61, T63).
+   serialized 10-session cap, replacement of a held session, a CSPRNG credential in the AUTH-7 cookie, SHA-256
+   digest storage, instance and account scope (P7–P11, P17, P43, P45–P47; T6–T9, T58, T60, T61, T63). **Completed
+   2026-11-28.** `POST /api/v1/sessions` checks the exact `Origin` before the body is read, then the sign-in limits
+   for the source and the folded username, then the 512-byte bound, then runs exactly one verification: against the
+   account's hash, or a fixed dummy hash made at startup with the configured parameters. No database connection is
+   held while hashing: the account is read, verified, then locked and read again, and the sign-in is refused like
+   any other if its hash or state changed meanwhile (P46). Delegated choices (DOC-2): the body is checked only for
+   its two string fields before the limits, since the username key needs it; the 512-byte bound is measured after
+   NFC; only a weaker hash is rehashed (less memory, fewer iterations, or a shorter salt or output than configured;
+   parallelism never triggers one), so a stronger hash survives a lowered configuration. The cap's tie-break
+   compares session identifiers by byte order (`COLLATE "C"`), so the revoked session never depends on the
+   database's locale. Accepted residual: a wrong password against a not-yet-rehashed weaker hash costs less than the
+   dummy verification (P8's "as far as reasonably possible"). Still to come: stage 9 replaces the blanket refusal of
+   one-time credentials (no command creates one yet) with the valid, spent, and expired paths; T6's, T58's, and
+   T63's later authenticated requests use the session read (stage 5); T63's WebSocket closure is stage 6; the
+   busy-pool test shortens the real semaphore wait to 50 ms.
 5. Session lifetime, sign-out, session list, CSRF, and revocation over HTTP: injected-clock AUTH-6 limits with the
    ADR 0020 A25 and A26 rules, the HMAC-derived token and its secret, cookie clearing, `no-store`, and per-request
    revocation (P13–P15, P18–P22, P44, P48; T10–T12, T17, T32, T36).

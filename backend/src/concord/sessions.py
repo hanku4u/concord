@@ -49,7 +49,8 @@ def issue(connection: Connection, account_id: str, instance: str, clock: Clock, 
     # Lock the account row: concurrent issues for one account queue here, so the cap holds (A6a).
     connection.execute(text("SELECT id FROM accounts WHERE id = :a FOR UPDATE"), {"a": account_id})
     held = connection.execute(text(
-        "SELECT id FROM sessions WHERE account_id = :a AND instance = :i ORDER BY created_at, id"),
+        # Ties go to the lower identifier by byte order (P11), whatever the database's locale collation.
+        'SELECT id FROM sessions WHERE account_id = :a AND instance = :i ORDER BY created_at, id COLLATE "C"'),
         {"a": account_id, "i": instance}).scalars().all()
     revoked = tuple(held[: max(0, len(held) - (SESSION_CAP - 1))])
     if revoked:
@@ -64,6 +65,15 @@ def issue(connection: Connection, account_id: str, instance: str, clock: Clock, 
         {"id": session_id, "i": instance, "a": account_id, "d": digest(credential), "now": now,
          "deadline": deadline})
     return IssuedSession(session_id, credential, deadline, revoked)
+
+
+def end_presented(connection: Connection, cookie: str | None, instance: str) -> str | None:
+    """End the session a request's cookie names, if any, in the caller's transaction (P47's replacement; P13).
+    Returns the ended session's identifier. Live-connection closure joins at stage 6 (WS-8)."""
+    if not cookie or not cookie.isascii():
+        return None
+    return connection.execute(text("DELETE FROM sessions WHERE credential_digest = :d AND instance = :i RETURNING id"),
+                              {"d": digest(cookie), "i": instance}).scalar_one_or_none()
 
 
 def cookie_header(issued: IssuedSession, now: datetime) -> str:

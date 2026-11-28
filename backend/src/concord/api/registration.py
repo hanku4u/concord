@@ -22,7 +22,7 @@ from concord.client_source import from_request
 from concord.errors import DomainError, error_responses
 from concord.ids import new_id
 from concord.security import check_exact_origin
-from concord.sessions import COOKIE_NAME, cookie_header, digest, issue
+from concord.sessions import COOKIE_NAME, cookie_header, end_presented, issue
 
 router = APIRouter(tags=["session"])
 
@@ -86,11 +86,7 @@ def register(body: RegistrationRequest, request: Request, response: Response) ->
         connection.execute(text(
             "INSERT INTO credentials (account_id, kind, hash, created_at) VALUES (:a, 'password', :h, :at)"),
             {"a": account_id, "h": stored, "at": now})
-        # A session the request already holds is replaced, as at sign-in (P4, P47).
-        held = request.cookies.get(COOKIE_NAME)
-        if held and held.isascii():
-            connection.execute(text("DELETE FROM sessions WHERE credential_digest = :d AND instance = :i"),
-                               {"d": digest(held), "i": instance})
+        end_presented(connection, request.cookies.get(COOKIE_NAME), instance)  # replaced, as at sign-in (P4, P47)
         issued = issue(connection, account_id, instance, state.clock, now=now)
         connection.commit()
     response.headers.append("Set-Cookie", cookie_header(issued, now))
