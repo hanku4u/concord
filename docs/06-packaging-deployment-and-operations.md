@@ -253,7 +253,9 @@ its own origin entry.
 **P20 — The proxy contract (decided, ADR 0020 O3a).** Concord publishes a proxy-agnostic contract and ships an nginx
 sample configuration that meets it. The proxy:
 
-1. terminates TLS and serves the frontend build and the CSP (`P20a`) from the one public origin;
+1. terminates TLS and serves the frontend build and the CSP (`P20a`) from the one public origin, answering any GET
+   path outside `/api/` that names no file in the build with `index.html`, so the host's history-mode routes and
+   the `/join` invitation link load (`10` P2); the nginx sample does the same;
 2. forwards `/api/v1` HTTP and the WebSocket upgrade to the backend, passing `Upgrade`, `Connection`, and `Origin`
    unchanged; the backend never trusts forwarded headers for origin approval (WS-3);
 3. sets `X-Forwarded-For` by appending the peer address, and its address is in the backend's trusted-proxy list of
@@ -808,6 +810,7 @@ The dependency manifests are `backend/pyproject.toml` with `backend/uv.lock`, an
 | `openapi-typescript` | 7.13.0, exact pin | The `D1` generator (dev) |
 | `pydantic` | 2.14.4 | Configuration validation (stage 2; also FastAPI's model layer) |
 | `uvicorn` | 0.55.0 | ASGI server for `concord serve` (stage 2), run with forwarded-header rewriting off |
+| `websockets` | 17.4 | uvicorn's WebSocket implementation, without which `concord serve` cannot serve `/api/v1/events` (added at `10` stage 1) |
 | `idna` | 3.20 | UTS 46 (IDNA 2008) origin host mapping, matching browsers rather than Python's IDNA 2003 codec (stage 2) |
 | `alembic` | 1.20.1 | The `D2` migration tool (stage 3) |
 | `sqlalchemy` | 2.1.9 | Database toolkit and engines (stage 3) |

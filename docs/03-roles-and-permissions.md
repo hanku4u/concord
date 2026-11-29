@@ -1030,6 +1030,6 @@ through the documented process.
    powers and ADR 0020 R1a grants, that instance administrators hold nothing further beyond the audit-page and
    run-record reads (R6b; A18d; AGT-17), and that no ladder edit or override route exists (R1d, R3a), without
    removing a member floor.
-8. Administrator read surfaces and the direct-message notice: the read-only audit page (A18d; its UI is area 2's
-   and 6's), run-record reads (AGT-17; records are `09`'s), and the notice in each conversation header (DM-2;
+8. Administrator read surfaces and the direct-message notice: the read-only audit page (A18d; its UI is `10`'s,
+   P20), run-record reads (AGT-17; records are `09`'s), and the notice in each conversation header (DM-2;
    R6e).

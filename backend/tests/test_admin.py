@@ -232,3 +232,21 @@ def test_ending_all_sessions_of_an_account_with_none_records_nothing(ready) -> N
     assert call(client, "delete", f"/accounts/{bob}/sessions", cookie=admin,
                 token=token_for(client, admin)).status_code == 204
     assert not q(application, "SELECT 1 FROM audit_records WHERE action = 'session_end_by_administrator'")
+
+
+# `10` T36 (UI-1)
+def test_t36_the_session_read_carries_the_instance_administrator_flag(ready) -> None:
+    from test_sessions import read, sign_in
+
+    _, client, config = ready
+    setup_account, plain = sign_in(client, "root-admin"), sign_in(client, "alice")
+    assert read(client, setup_account).json()["instance_administrator"] is True
+    assert read(client, plain).json()["instance_administrator"] is False
+    # Through the operator CLI, as `10` T36 states. No server exists yet, so the revoke cannot be refused for leaving
+    # one without an administrator.
+    path = str(config.settings.ledger.path.parent / "concord.toml")
+    runner = CliRunner()
+    assert runner.invoke(main, ["admin", "grant", "--config", path, "--username", "alice"]).exit_code == 0
+    assert runner.invoke(main, ["admin", "revoke", "--config", path, "--username", "root-admin"]).exit_code == 0
+    assert read(client, plain).json()["instance_administrator"] is True  # the next read, with no new sign-in
+    assert read(client, setup_account).json()["instance_administrator"] is False

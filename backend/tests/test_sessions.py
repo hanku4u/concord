@@ -80,7 +80,7 @@ def test_t4_t6_the_issued_cookie_authenticates_a_later_request(ready) -> None:
     assert response.status_code == 200 and response.json()["account"]["username"] == "alice"
     body = response.json()
     assert set(body) == {"account", "csrf_token", "dm_notice_acknowledged", "password_change_required",
-                         "release_version"}
+                         "release_version", "instance_administrator"}  # the last is UI-1's
     assert response.headers["cache-control"] == "no-store" and cookie not in response.text
 
 

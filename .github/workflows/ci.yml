@@ -49,4 +49,6 @@ jobs:
       - run: npm ci
       - name: Generated TypeScript matches the schema (API-1)
         run: npm run api:check
+      - name: Host tests (`10` "Testing")
+        run: npm test
       - run: npm run build

@@ -1040,7 +1040,7 @@ issuance or the setup command.
 Each stage implements domain rules with their storage in PostgreSQL and passes its tests before the next starts.
 Tests that need another area's surface run when that area lands and are listed with it: the CLI tests (T19, T21,
 T91's operator steps) with area 6's operator commands, the restore tests (T55, T78, T95) with area 6's restore,
-the rendering and UI tests (T43, T49, T70–T72, T74) with the frontend, the rate-limit source test (T76) with
+the rendering and UI tests (T43, T49, T70–T72, T74) with the frontend (`10`), the rate-limit source test (T76) with
 area 2's limiter, and T92 with area 9. The agent entities are built in `09` stages 2, 3, and 7 and tested there
 (`09` T1, T2, T19, T20, T23, T24).
 
@@ -1126,7 +1126,7 @@ area 2's limiter, and T92 with area 9. The agent entities are built in `09` stag
    configured, and is relative if none is; a body that is not one string `code` is a malformed request, refused
    before the limit, not a malformed code; the accepting account must still be usable under its own lock; Q7k and
    Q7l are closed below. Still to come: T64's browser-side clauses (the page's requests and `Referer`) are the
-   frontend's; the membership events these actions emit are `04`'s.
+   frontend's (`10` T21); the membership events these actions emit are `04`'s.
 6. Enforce the edit window, the message length limit, previous-version retention and visibility, deletion scope and
    placeholder, administrator and agent-reply deletion, audit durability and coupling, the DM disclosure, MSG-10
    rendering, and 1:1 direct messages with no blocking, the conversation-start limit, and read-only conversations

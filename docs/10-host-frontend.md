@@ -425,7 +425,7 @@ A developer runs the Vite dev server against a local backend in development mode
    because Vite's development client injects styles at run time; CSP conformance is checked on the build (T28).
 
 The session cookie carries `Secure` and the `__Host-` prefix over plain `http://localhost` only in browsers that treat
-`localhost` as a secure context; stage 1 confirms the supported browsers and records them in `frontend/README.md`.
+`localhost` as a secure context. The supported browsers are UI-5's, and `frontend/README.md` records them.
 Development mode is never a deployment (`06` P23).
 
 ## Configuration
@@ -441,9 +441,14 @@ presents them under P10, and handles the WebSocket frames and close codes under 
 
 ## Additional dependencies
 
-None selected here. The router, state management, component library (or none), and test tooling are delegated (H5,
-H6); each stage that adds one pins it in `frontend/package.json` and `package-lock.json` and lists it here with its
-version. The Markdown renderer is `04` stage 8's (MSG-10).
+The router, state management, component library (or none), and test tooling are delegated (H5, H6); each stage
+that adds one pins it in `frontend/package.json` and `package-lock.json` and lists it here with its version. The
+Markdown renderer is `04` stage 8's (MSG-10). Pinned at stage 1:
+
+- `vue-router` 5.5.3 for history-mode routing (H5); state is held in small reactive modules, with no store library
+  and no component library;
+- `vitest` 5.1.2, `@vue/test-utils` 2.6.0, and `happy-dom` 21.0.4 for the host tests (H6);
+- on the backend, `websockets` 17.4, uvicorn's WebSocket implementation for `concord serve` (listed in `06`).
 
 ## Amendments to previous spec docs
 
@@ -646,11 +651,13 @@ None. ADR 0024 answered H1 to H4 as UI-1 to UI-4, which this document cites.
 
 Each is recorded with the implementation's pinned dependencies, in the stage that makes it.
 
-- **H5 — Router, state management, component library (or none), and the dev-proxy override variable.** Constraint:
-  the `07` P30 scan passes (precompiled templates, runtime-only Vue, no runtime style injection, no remote assets),
-  history-mode paths per P2, versions pinned in `package-lock.json`, and accessible primitives for P34.
+- **H5 — closed at stage 1.** `vue-router` 5.5.3 with history-mode paths; state in small reactive modules, with no
+  store library; no component library; and `CONCORD_DEV_BACKEND` as the dev-proxy override variable. The `07` P30
+  constraints still bind every later addition.
 - **H6 — Test tooling** (unit and component runner, headless browser, stub backend, accessibility checker).
   Constraint: the hermetic rules in "Testing"; the browser is installed ahead of time, never downloaded by a test.
+  Chosen at stage 1: Vitest 5.1.2, Vue Test Utils 2.6.0, and happy-dom 21.0.4, with an in-process stub backend; the
+  headless browser and the accessibility checker are still open.
 - **H7 — Wording** of error messages, confirmations, and notices other than ADR 0020 A9b, R6e, and Q13e. Constraint:
   no secret, code, or body in any message; refusals never more specific than the identifier (ADR 0020 A5, A11).
 - **H8 — Client cache shape, the subscription set beyond P24, and body-fetch batching.** Constraint: bodies in memory
@@ -678,6 +685,18 @@ channel, send, and receive live in a second window.
    (P6), and an empty shell (P3). Backend prerequisite: add UI-1's field to `readSession` (`05`, "Read the current
    account"), additive under API-2, with the schema artifact and generated TypeScript regenerated, and the
    development seed script (Local development, step 4). Tests T1 to T5, T33, T36.
+   **Completed 2026-11-29.** The amendments are applied. The dev and preview proxies, the preview CSP, the request
+   service (with P10's field-level refusals and the `unavailable` banner), bootstrap, sign-in, sign-out, the
+   session-end handler, the restricted-session page, and the empty shell are built, with T1 to T5 and T33 in `npm
+   test` (run in CI). UI-1's field is on `readSession` (T36, driving `concord admin grant` and `revoke` through the
+   CLI), and the seed script is `backend/scripts/dev_seed.py`, tested against the app. H5 is closed and H6 partly
+   chosen (see "Additional dependencies" and "Open questions"). A manual run of "Local development" end to end
+   passed with HTTP clients, not a browser: setup, the seed script, and sign-in, the session read, and the WebSocket
+   `hello` through the dev proxy. That run found that the backend declared no WebSocket implementation for uvicorn,
+   so `concord serve` answered `/api/v1/events` with 404 while the in-process test client hid it; the package now
+   depends on `websockets`. Still to come: a first manual run in each UI-5 browser, which confirms the `localhost`
+   cookie behaviour `frontend/README.md` states; and stage 2 repeats T3 on the message composer, since stage 1
+   exercises it on the restricted page's password change.
 2. **Servers, channels, and messages over HTTP.** Server list, server creation offered when UI-1's flag is set,
    channel list, roster, channel view with history paging and placeholders, composer and send, own edit and delete,
    with escaped-text bodies until `04` stage 8's renderer lands (P15 read rows and create-server row, P17). A

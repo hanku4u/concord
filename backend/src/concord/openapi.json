@@ -962,6 +962,10 @@
             "title": "Dm Notice Acknowledged",
             "type": "boolean"
           },
+          "instance_administrator": {
+            "title": "Instance Administrator",
+            "type": "boolean"
+          },
           "password_change_required": {
             "title": "Password Change Required",
             "type": "boolean"
@@ -976,7 +980,8 @@
           "csrf_token",
           "dm_notice_acknowledged",
           "password_change_required",
-          "release_version"
+          "release_version",
+          "instance_administrator"
         ],
         "title": "SessionRead",
         "type": "object"
