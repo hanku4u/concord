@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import AfterValidator, BaseModel, ConfigDict
 from sqlalchemy import Connection, text
 
 from concord import inputs
-from concord.access import visible_channel
+from concord.access import audited, member_of, visible_channel
 from concord.auth import CurrentSession, require_session
-from concord.errors import DomainError, error_responses, not_found
+from concord.audit import AuditAction, AuditEvent, TargetType, record
+from concord.errors import DomainError, error_responses, forbidden, not_found
+from concord.events import emit
+from concord.ledger.entry import LedgerAction
 from concord.messages import DELETED_AUTHOR, EDIT_WINDOW, edit, history, write
 
 router = APIRouter(tags=["messages"])
@@ -95,40 +99,40 @@ def _one(connection: Connection, message: str):  # noqa: ANN202
         " WHERE m.id = :m"), {"m": message}).one()
 
 
-def _container(connection: Connection, message: str, current: CurrentSession, *, lock: bool):  # noqa: ANN202
+def _container(connection: Connection, message: str, current: CurrentSession, *, lock: bool,  # noqa: ANN202
+               editing: bool = False):
     """The message's container, checked for the caller's current visibility (R7a), then the message row locked."""
     found = connection.execute(text("SELECT channel_id, conversation_id FROM messages WHERE id = :m"),
                                {"m": message}).one_or_none()
     if found is None:
         raise not_found()
     if found.channel_id is not None:
-        visible_channel(connection, found.channel_id, current, lock="share" if lock else False)
+        _, held = visible_channel(connection, found.channel_id, current, lock="share" if lock else False)
         kind, container = "channel", found.channel_id
     else:
         from concord.conversations import participant_conversation, read_only
 
+        held = None
         conversation = participant_conversation(connection, found.conversation_id, current, lock=lock)
         kind, container = "conversation", found.conversation_id
     row = connection.execute(text("SELECT author_account_id, body, created_at, deleted_at FROM messages WHERE id = :m"
                                   + (" FOR UPDATE" if lock else "")), {"m": message}).one_or_none()
     if row is None or row.deleted_at is not None:  # an edit that lost a race to a delete (M4e)
         raise not_found()
-    if lock and kind == "conversation" and read_only(connection, conversation, current.account_id):
+    if editing and kind == "conversation" and read_only(connection, conversation, current.account_id):
         connection.rollback()  # the message row before the account row (the global lock order)
         raise DomainError.named("ConversationReadOnly")  # Q15d: no post, and no edit either
-    return kind, container, row
+    return kind, container, row, held
 
 
 @router.patch("/messages/{message}", operation_id="editMessage", response_model=MessageView, responses=_REFUSALS)
 def edit_message(message: str, body: MessageSend, current: SessionDep, request: Request) -> MessageView:
     """The author, before creation + 24 hours (MSG-1), while they can still see it (R7a). Nobody edits another
     account's message (Q13c): a visible message that is not the caller's is ``Forbidden``."""
-    from concord.errors import forbidden
-
     state = request.app.state
     now = state.clock.now()
     with state.engine.connect() as connection:
-        kind, container, row = _container(connection, message, current, lock=True)
+        kind, container, row, _ = _container(connection, message, current, lock=True, editing=True)
         if row.author_account_id != current.account_id:
             connection.rollback()
             raise forbidden()
@@ -141,3 +145,99 @@ def edit_message(message: str, body: MessageSend, current: SessionDep, request: 
         connection.commit()
     return view(updated)
 
+
+class VersionView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int
+    body: str
+    replaced_at: datetime
+
+
+class VersionList(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    versions: list[VersionView]
+
+
+def _channel_of(connection: Connection, message: str) -> tuple[str | None, str | None]:
+    row = connection.execute(text("SELECT m.channel_id, c.server_id FROM messages m LEFT JOIN channels c"
+                                  " ON c.id = m.channel_id WHERE m.id = :m"), {"m": message}).one_or_none()
+    return (row.channel_id, row.server_id) if row else (None, None)
+
+
+@router.delete("/messages/{message}", operation_id="deleteMessage", status_code=204, responses=_REFUSALS)
+def delete_message(message: str, current: SessionDep, request: Request) -> Response:
+    """The author, or a server administrator for another member's server message (MSG-6; a member instance
+    administrator counts, R6m); nobody else, and no instance administrator deletes a DM (Q13d; ``Forbidden``, `03`).
+    A DM author may still delete their own messages after the other participant deleted their account: Q15d stops
+    posting, and MSG-1 and MSG-4 keep the author's deletion. In the P15a order: the message row is locked and the
+    caller authorized, the body and every version removed, the M4a tombstone and ``message.deleted`` written, the
+    administrator's audit record written, then the ledger entry appended and committed. A refusal writes no ledger
+    entry; a refused deletion of another member's server message, the one audited deletion, writes a denied record
+    (R6p)."""
+    state = request.app.state
+    with state.engine.connect() as connection:
+        author = connection.execute(text("SELECT author_account_id FROM messages WHERE id = :m"),
+                                    {"m": message}).scalar()
+        _, server = _channel_of(connection, message)
+        instance_administrator = connection.execute(text(
+            "SELECT instance_administrator FROM accounts WHERE id = :a"), {"a": current.account_id}).scalar()
+        connection.rollback()
+    audited_deletion = server is not None and author != current.account_id
+    guard = audited(request, AuditAction.MESSAGE_DELETE_BY_ADMINISTRATOR, TargetType.MESSAGE, message, current,
+                    server) if audited_deletion else nullcontext()
+    with guard, state.engine.connect() as connection:
+        try:
+            kind, container, row, held = _container(connection, message, current, lock=True)
+        except DomainError as exc:
+            if exc.domain_error == "NotFound" and server is None and author is not None and instance_administrator:
+                raise forbidden() from None  # an instance administrator never deletes a DM (Q13d; `03`)
+            raise
+        if row.author_account_id == current.account_id:
+            deleter = "author"
+        elif kind == "channel" and held is not None and held.is_server_administrator:
+            deleter = "administrator"
+        else:
+            connection.rollback()
+            raise forbidden()
+        now = state.clock.now()
+        connection.execute(text("DELETE FROM message_versions WHERE message_id = :m"), {"m": message})
+        connection.execute(text("UPDATE messages SET body = NULL, deleted_at = :t, deleter_kind = :k WHERE id = :m"),
+                           {"t": now, "k": deleter, "m": message})
+        emit(connection, instance=current.instance, kind=kind, stream_id=container, event_type="message.deleted",
+             occurred_at=now, actor=current.account_id, subject={"message": message, kind: container},
+             payload={"deleted_at": now.isoformat(), "deleter_kind": deleter})
+        if deleter == "administrator":
+            record(connection, AuditEvent(AuditAction.MESSAGE_DELETE_BY_ADMINISTRATOR, TargetType.MESSAGE, message,
+                                          current.account_id, server_id=server), state.clock)
+        state.ledger_writer.write(connection, LedgerAction.MESSAGE_DELETE, {"message": message}, deleter)
+    return Response(status_code=204)
+
+
+@router.get("/messages/{message}/versions", operation_id="readMessageVersions", response_model=VersionList,
+            responses=_REFUSALS)
+def read_versions(message: str, current: SessionDep, request: Request) -> VersionList:
+    """A server administrator of the message's server, a member instance administrator included (MSG-2; R6m),
+    audited (A18a); a member who is not one gets ``Forbidden`` with a denied record, a non-member ``NotFound``.
+    The message row is share-locked, so a deletion cannot commit between the check and the read. Direct-message
+    versions are an instance administrator's separate read (`04` stage 9)."""
+    state = request.app.state
+    with state.engine.connect() as connection:
+        channel, server = _channel_of(connection, message)
+    if channel is None:
+        raise not_found()
+    with audited(request, AuditAction.PREVIOUS_VERSION_VIEW, TargetType.MESSAGE, message, current, server), \
+            state.engine.connect() as connection:
+        _, held = visible_channel(connection, channel, current)
+        if not held.is_server_administrator:
+            raise forbidden()
+        deleted = connection.execute(text("SELECT deleted_at FROM messages WHERE id = :m FOR SHARE"),
+                                     {"m": message}).scalar()
+        if deleted is not None:
+            raise not_found()
+        rows = connection.execute(text("SELECT version, body, replaced_at FROM message_versions WHERE message_id = :m"
+                                       " ORDER BY version"), {"m": message}).all()
+        record(connection, AuditEvent(AuditAction.PREVIOUS_VERSION_VIEW, TargetType.MESSAGE, message,
+                                      current.account_id, server_id=server), state.clock)
+        connection.commit()
+    return VersionList(versions=[VersionView(version=r.version, body=r.body, replaced_at=r.replaced_at)
+                                 for r in rows])

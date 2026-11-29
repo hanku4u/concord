@@ -1015,7 +1015,8 @@ through the documented process.
    the notice acknowledgement and send gate, and instance-administrator viewing by naming both accounts, with no DM
    deletion. Progress: author-only edit within the window while the message is visible (R7a), sending only where the
    caller can see the container, and the DM-access notice acknowledgement with its send gate (R6e) are built with
-   `04` stages 1 and 2; deletion and previous-version reads are still to come.
+   `04` stages 1 and 2; author and administrator deletion and the server-message previous-version read are built
+   with `04` stage 6's deletion; the instance administrator's DM reads are still to come.
 6. Enforcement surfaces: HTTP authorizes against current state with no cache; instance scoping; `NotFound` versus
    `Forbidden` (R6h); client affordances are not authorization; subscription, reconnect, and per-event delivery
    authorization with `stream_ended` filtering (RT-5, RT-6; M5a, M5c); cookie-authenticated handshake, 30-second

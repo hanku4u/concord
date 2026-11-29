@@ -1082,10 +1082,19 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
 5. **Retention and the active-store boundary.** MSG-3 version retention (Q16b), the 7-day event-log purge (M3a to
    M3d), and the rule that a purge deletes no message.
 6. **Deletion and restore.** MSG-4 deletion with the M4a tombstone, the RT-4 content-free event, the M4e row lock,
-   the P15a ledgered write order with sequence-based reconciliation and per-transaction anchoring (`D3`), P21 channel
-   deletion, restore-required mode at every start, and the F9 restore with its six ordered steps, ADR 0021
+   the P15a ledgered write order with sequence-based reconciliation and per-transaction anchoring (`D3`), P21
+   channel deletion, restore-required mode at every start, and the F9 restore with its six ordered steps, ADR 0021
    verification, receipt, audit, restore epoch (`D4`), and MSG-12 account lock. Administrator deletion of another
-   member's message writes the AUD-1 to AUD-5 record.
+   member's message writes the AUD-1 to AUD-5 record. Progress (2026-11-29): message deletion is built: `DELETE
+   /api/v1/messages/{message}` by the author, or by a server administrator for another member's server message
+   (audited), in the P15a order with the M4a tombstone, `message.deleted`, and the ledger entry carrying the deleter
+   kind; refusals write no ledger entry, and a refused deletion of another member's server message, the one audited
+   deletion, writes a denied record (`03` R6p); an instance administrator never deletes a DM and gets `Forbidden`
+   (`03`); a DM author may still delete their own messages after the other participant deleted their account, since
+   Q15d stops posting and MSG-1 and MSG-4 keep deletion; the previous-version read share-locks the message row so a
+   concurrent deletion cannot slip between its check and its read. The audited previous-version read for server
+   messages, `GET /api/v1/messages/{message}/versions`, is built with it. Still to come: restore (F9, with `06`
+   stage 8), the agent-reply deleter kind (`09`), and the instance administrator's DM reads (stage 9).
 7. **Live authorization enforcement with area 3.** Subject-scoped control and personal events (P16), dequeue-time
    RT-5 checks (P17), RT-6 resource filtering with `stream_ended` triggered by control-event processing (P18) that
    never closes the socket (M5c), transient agent frames (P20); WS-8 immediate closure on revocation, A23a expiry

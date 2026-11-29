@@ -147,21 +147,21 @@ def test_t7_t8_the_edit_window(world) -> None:
     a, _ = world
     server = server_with(a, "bob")
     channel = general(a, server)
-    message = send(a, "bob", channel, "v1").json()["id"]
+    message = send(a, "bob", channel, "first draft words").json()["id"]
     clock = a.application.state.clock
     clock.advance(timedelta(hours=24) - timedelta(seconds=1))
-    edited = a.do("bob", "patch", f"/messages/{message}", json={"body": "v2"})
-    assert edited.status_code == 200 and edited.json()["body"] == "v2" and edited.json()["edited_at"]
-    assert a.sql("SELECT version, body FROM message_versions WHERE message_id = :m", m=message) == [(1, "v1")]
+    edited = a.do("bob", "patch", f"/messages/{message}", json={"body": "second draft words"})
+    assert edited.status_code == 200 and edited.json()["body"] == "second draft words" and edited.json()["edited_at"]
+    assert a.sql("SELECT version, body FROM message_versions WHERE message_id = :m", m=message) == [(1, "first draft words")]
     assert events(a, "channel", channel) == [(1, "message.created"), (2, "message.edited")]
     for step in (timedelta(seconds=1), timedelta(seconds=1)):
         clock.advance(step)
-        refused = a.do("bob", "patch", f"/messages/{message}", json={"body": "v3"})
+        refused = a.do("bob", "patch", f"/messages/{message}", json={"body": "third draft words"})
         assert refused.status_code == 409 and refused.json()["domain_error"] == "EditWindowExpired"
-    assert a.sql("SELECT body FROM messages WHERE id = :m", m=message)[0][0] == "v2"
+    assert a.sql("SELECT body FROM messages WHERE id = :m", m=message)[0][0] == "second draft words"
     assert len(events(a, "channel", channel)) == 2
     assert a.sql("SELECT count(*) FROM message_versions WHERE message_id = :m", m=message)[0][0] == 1
-    assert "v1" not in str(a.sql("SELECT payload FROM events")) and "v2" not in str(a.sql("SELECT payload FROM events"))
+    assert "first draft words" not in str(a.sql("SELECT payload FROM events")) and "second draft words" not in str(a.sql("SELECT payload FROM events"))
     history = a.do("bob", "get", f"/channels/{channel}/messages").json()["messages"]
     assert [m["stream_sequence"] for m in history] == [1]  # an edit does not reorder the message (P5)
 
