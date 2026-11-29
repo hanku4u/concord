@@ -47,9 +47,12 @@ leans on, and record what this area adds.
 
 - Governing decisions: ARCH-2 (single process), ARCH-3 (PostgreSQL plus the ledger exception), ARCH-4 (HTTP plus
   WebSocket), RT-1 (transactional event log), API-1 (generated, committed TypeScript), API-2 (`/api/v1`, additive
-  only), API-3 (cursor pagination), OPS-1 (separate packages), and OPS-2 (single-origin TLS proxy).
-- Because the packages are separate, a deployment may run frontend and backend builds that were not produced
-  together. Additive compatibility makes that safe within one contract version, and only within it.
+  only), API-3 (cursor pagination), OPS-1 (one package carrying the prebuilt frontend; ADR 0023), and OPS-2
+  (single-origin TLS proxy).
+- The frontend is still a separate build artifact (ARCH-1) that the proxy serves, so a browser may run a frontend
+  build that was not produced with the running backend: a page loaded before an upgrade, a stale exported directory,
+  or an extension build from another release tag (`06` P62; `07` P10). Additive compatibility makes that safe
+  within one contract version, and only within it.
 - Frontend and backend of one release are deployed together. The backend reports its release version, and the
   frontend shows a "please reload" banner when the two differ; nothing is refused (ADR 0020 O8d, S1c).
 - The proxy is the only TLS endpoint (ADR 0020 O3g), serves the Concord CSP (O3e), and meets a published proxy

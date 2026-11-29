@@ -2,8 +2,9 @@
 
 Concord is a web application for about 500 users, not necessarily all at once: private, invitation-only chat
 servers with channels, 1:1 direct messages, and real-time text chat. It is a single repository with a FastAPI
-backend (distributed on PyPI), a Vue frontend (published on npm), and PostgreSQL. Developers can plug
-PydanticAI agents into the backend, and server administrators add them to channels, where they answer when tagged.
+backend, a Vue frontend, and PostgreSQL; the backend and the prebuilt frontend ship as one PyPI package. Developers
+can plug PydanticAI agents into the backend, and server administrators add them to channels, where they answer when
+tagged.
 
 The user requires the full specification set to be completed and reviewed before any implementation code is
 written. Write specifications; wait for the user to ask for implementation after that set is complete.
@@ -12,7 +13,7 @@ written. Write specifications; wait for the user to ask for implementation after
 
 | File | Holds |
 | --- | --- |
-| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADRs 0017 to 0022 amend it (0018 and 0019 add backend agents; 0020 answers every remaining spec question by question ID; 0021 records the review's decisions and corrections; 0022 settles the agent-list readers, the run-record page, and the acknowledgement lifecycle). These are the user's requirements; do not contradict them. |
+| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADRs 0017 to 0023 amend it (0018 and 0019 add backend agents; 0020 answers every remaining spec question by question ID; 0021 records the review's decisions and corrections; 0022 settles the agent-list readers, the run-record page, and the acknowledgement lifecycle; 0023 ships the prebuilt frontend inside the one PyPI package and drops npm publication). These are the user's requirements; do not contradict them. |
 | `docs/open-decisions.md` | Every open item: decisions that need the user, and choices delegated to the implementer. |
 | `docs/01`–`09-*.md` | The proposed specifications. They cite decision IDs instead of restating decisions. |
 | `docs/adr/0001`–`0015-*.md` | Superseded by 0016. Kept unchanged as the rationale for each decision; read them for *why*, never for *what*. |
@@ -23,13 +24,13 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 
 ## Rules for agents
 
-- **Decisions.** ADR 0016, as amended by ADRs 0017–0022, is authoritative. If a task needs something it rules out,
+- **Decisions.** ADR 0016, as amended by ADRs 0017–0023, is authoritative. If a task needs something it rules out,
   or contradicts it, say so and ask; never choose a design silently. Where 0016 omits or misstates something a
   superseded record decided, the superseded record applies and 0016 is corrected (DOC-3).
 - **Open items.** Anything under "Needs the user" in `docs/open-decisions.md` is the user's to decide: ask before
   settling it in a specification. Items under "Delegated to the implementer" are the implementer's choice within
   the stated constraint (DOC-2), recorded with the implementation's pinned dependencies.
-- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0023
+- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0024
   is next). Name the ADR 0016 IDs it adds or changes, and update ADR 0016 (superseding the affected IDs
   explicitly), `docs/open-decisions.md`, and the affected specifications in the same change.
 - **No duplication.** Specifications and this file cite decision IDs; they do not copy decision text. Keep each
@@ -39,7 +40,7 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 
 ## Current state: implementation started
 
-The documentation is `docs/README.md`, the decision record ADR 0016 (amended by ADRs 0017–0022; ADRs 0001–0015 are
+The documentation is `docs/README.md`, the decision record ADR 0016 (amended by ADRs 0017–0023; ADRs 0001–0015 are
 superseded and kept for rationale), `docs/open-decisions.md`, and nine `proposed` specifications:
 
 1. `01-product-domain.md` — product and domain model
@@ -61,10 +62,13 @@ complete and their tests pass.
 
 - `backend/` — the `concord-server` Python package (import name `concord`), managed with `uv`. The FastAPI app factory
   is `concord.app:create_app`, and the operator CLI is `concord` (`concord.cli:main`).
-- `frontend/` — the `@concord-chat/web` package: Vue 3, Vite, and TypeScript 5.9. TypeScript is pinned to 5.x because
-  `openapi-typescript` 7.13 does not yet accept TypeScript 6.
-- `.github/workflows/` — `ci.yml` (tests, both drift checks, frontend build) and `publish.yml` (trusted publishing on
-  a GitHub release only; building never publishes).
+- `frontend/` — the frontend source: Vue 3, Vite, and TypeScript 5.9. It is not a published npm package; its build
+  output goes into the `concord-server` wheel (ADR 0023). TypeScript is pinned to 5.x because `openapi-typescript`
+  7.13 does not yet accept TypeScript 6.
+- `.github/workflows/` — `ci.yml` (tests, both drift checks, frontend build) and `publish.yml` (trusted publishing to
+  PyPI on a GitHub release only; building never publishes; nothing goes to npm).
+- Until `06` stage 1's ADR 0023 amendment is completed, the code still has the two-package layout: the wheel lacks
+  the frontend, `frontend/package.json` is publishable, and `publish.yml` has an npm job.
 
 ### Commands
 
@@ -89,8 +93,10 @@ complete and their tests pass.
 - Database tests (`-m db`) start a throwaway `postgres:17` container labelled `concord-test=1` on a random loopback
   port, with `--pull never`, so the image must be present (`docker pull postgres:17` once). Without Docker or the
   image they are skipped.
-- Both packages share one release version: `backend/src/concord/_version.py` and `frontend/package.json` must
-  match. The `-m build` tests check this.
+- The release version is the one package's version (ADR 0020 O1b as revised by ADR 0023), kept in
+  `backend/src/concord/_version.py`, the single source. Today `frontend/package.json` carries a copy that the
+  `-m build` tests compare with it; under `06` P5a the frontend build reads the version from that source, the copy
+  is dropped or tied to it, and T1 fails on a diverging copy (`06` stage 1's ADR 0023 amendment).
 
 ### Gotchas
 

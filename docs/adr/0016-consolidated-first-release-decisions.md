@@ -6,7 +6,7 @@
   superseded by EXT-5); 0019 (adds AGT-7 to AGT-19; AGT-5 superseded by
   AGT-7); 0020 (answers the remaining spec questions by question ID; adds ADM-14, MSG-12); 0021 (adds MSG-13,
   SRV-14, ADM-15 including ADM-15a, AGT-20; narrows AUTH-11 and MSG-1; revises ADR 0020 A1d, Q9c, M4b, M4c, M4i);
-  0022 (adds AGT-21 to AGT-24)
+  0022 (adds AGT-21 to AGT-24); 0023 (supersedes OPS-1 with a revised OPS-1; revises ADR 0020 O1a, O1b, O1c / E1a)
 
 ## Context
 
@@ -15,7 +15,7 @@ changed a clause of an earlier one. To know what was decided, a reader had to ap
 user approved merging them into this one record.
 
 This record lists the end state of every decision in those fifteen records, grouped by topic. As first written it
-**changed no policy and resolved no open question**. Later records (0017–0022) amend it in place, and each amended
+**changed no policy and resolved no open question**. Later records (0017–0023) amend it in place, and each amended
 or added entry carries that record's number in its source tag. It holds the decisions only. The superseded records
 are kept unchanged apart from their status line; their context, options considered, and consequences remain the
 rationale for the decisions here, and the source tag after each decision names the record to read for it.
@@ -388,9 +388,11 @@ later decision that changes one of them supersedes this record or the affected I
 
 ### OPS — Packaging, deployment, and migrations
 
-- **OPS-1** The backend is distributed as a PyPI package, mainly for distribution and embedding; PyPI is not the
-  only way to run it. The frontend is published as a deployable npm package that the user expects to extend.
-  Package names, publication identity, version scheme, and publish process are deferred. (0001; 0012)
+- **OPS-1** *Superseded by the revised OPS-1 of 0023, stated here in full. The earlier text published the frontend
+  as a separate deployable npm package and deferred names, versioning, and publication.* The backend and the
+  prebuilt default frontend are distributed together as one PyPI package, mainly for distribution and embedding;
+  PyPI is not the only way to run it. No npm package is published. The package name, release version, and
+  publication are ADR 0020 O1a, O1b, and O1d as revised by ADR 0023. (0001; 0012; 0023)
 - **OPS-2** A supported deployment serves the frontend and the API from one public origin. A reverse proxy
   terminates TLS, serves the frontend, and forwards HTTP and WebSocket traffic to the backend, which is reachable
   only through that proxy. The approved-origin list holds one explicitly configured entry for the deployment, and
