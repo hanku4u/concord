@@ -50,6 +50,7 @@ async function submit(): Promise<void> {
       <p v-if="fields.password" id="password-error" class="error">{{ fields.password }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <button type="submit" :disabled="busy">Sign in</button>
+      <p class="muted">New here? <RouterLink :to="{ name: 'register' }">Create an account</RouterLink></p>
     </form>
   </main>
 </template>

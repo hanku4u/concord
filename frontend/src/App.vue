@@ -13,10 +13,12 @@ const route = useRoute();
 watch(
   () => session.phase,
   (phase) => {
-    if (phase === "signed-out" && route.name !== "sign-in") void router.replace({ name: "sign-in" });
+    if (phase === "signed-out" && route.name !== "sign-in" && route.name !== "register") {
+      void router.replace({ name: "sign-in" });
+    }
     if (phase === "restricted" && route.name !== "restricted") void router.replace({ name: "restricted" });
     // A full session leaves only the signed-out and restricted pages; any other route stays where it is.
-    if (phase === "ready" && (route.name === "sign-in" || route.name === "restricted")) {
+    if (phase === "ready" && (route.name === "sign-in" || route.name === "register" || route.name === "restricted")) {
       void router.replace({ name: "home" });
     }
   },

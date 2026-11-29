@@ -1035,6 +1035,6 @@ documented process. No amendments to earlier specs are required.
    runtime credential; operations that need no session (the instance read, registration, sign-in) ignore the
    restriction, and sign-in still replaces the restricted session (P47); a one-time credential must carry an expiry
    (a constraint). Still to come: the handshake refusal for a restricted session and the WebSocket closures are
-   stage 6; P39's disclosure text is `07`'s pages.
+   stage 6; P39's disclosure text is shown by `10`'s registration and account settings pages (its stage 4).
 10. OIDC-compatibility guard: verify P25 and P26 and that nothing links on a username match alone (A24). No OIDC
     endpoint, configuration key, or dependency is added.

@@ -84,6 +84,27 @@ export async function signIn(username: string, password: string): Promise<void> 
   await bootstrap(); // the token rotates with the new session (P7)
 }
 
+/** Registration signs in (ADR 0020 A4); the token rotates with the new session (P7). */
+export async function register(username: string, password: string, displayName: string): Promise<void> {
+  clearExtensionStorage(); // before the new account's view loads (`07` P49)
+  await request("POST", "/registrations", {
+    username, password, ...(displayName ? { display_name: displayName } : {}), // the server judges it (P12)
+  });
+  await bootstrap();
+}
+
+/** Sent as typed: an empty value restores the username default, and the server judges anything else (Q3b; `05`). */
+export async function changeDisplayName(displayName: string): Promise<void> {
+  await request("PATCH", "/account", { display_name: displayName });
+  await refreshSession();
+}
+
+/** Q15a: the password is re-entered; a success ends the session everywhere (P9). */
+export async function deleteAccount(password: string): Promise<void> {
+  await request("DELETE", "/account", { password });
+  endSession();
+}
+
 export async function signOut(): Promise<void> {
   try {
     await request("DELETE", "/session");
@@ -94,8 +115,12 @@ export async function signOut(): Promise<void> {
 
 /** The restricted page's only action besides sign-out (P6), and account settings' change (P14). */
 export async function changePassword(current: string, next: string): Promise<void> {
+  const wasRestricted = session.phase === "restricted";
   await request("POST", "/account/password", { current_password: current, new_password: next });
-  await bootstrap(); // the token rotates, and a restricted session becomes a full one (P6, P7)
+  // The token rotates (P7). A restricted session becomes a full one and connects (P6); a full one keeps its socket,
+  // which the server closes with 4002 so it reconnects on the renewed session (P27).
+  if (wasRestricted) await bootstrap();
+  else await refreshSession();
 }
 
 install({
