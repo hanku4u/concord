@@ -17,6 +17,11 @@ import CreateServer from "./CreateServer.vue";
 import InvitePanel from "./InvitePanel.vue";
 import ServerSettings from "./ServerSettings.vue";
 import Settings from "./Settings.vue";
+import AccountSessions from "./admin/AccountSessions.vue";
+import AdminHome from "./admin/AdminHome.vue";
+import AuditRecords from "./admin/AuditRecords.vue";
+import Recovery from "./admin/Recovery.vue";
+import ViewDirectMessage from "./admin/ViewDirectMessage.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -217,6 +222,11 @@ async function leave(): Promise<void> {
                         :conversation="conversationId" />
       <p v-else-if="route.name === 'dms'" class="empty">Pick a conversation, or start one by username.</p>
       <Settings v-else-if="route.name === 'settings'" />
+      <AdminHome v-else-if="route.name === 'admin'" />
+      <Recovery v-else-if="route.name === 'admin-recovery'" />
+      <AccountSessions v-else-if="route.name === 'admin-sessions'" />
+      <AuditRecords v-else-if="route.name === 'admin-audit'" />
+      <ViewDirectMessage v-else-if="route.name === 'admin-dm'" />
       <InvitePanel v-else-if="route.name === 'invite' && detail" :key="detail.id" :server="detail.id"
                    :name="detail.name" />
       <CreateChannel v-else-if="route.name === 'new-channel' && detail" :server="detail.id" />
@@ -259,6 +269,8 @@ async function leave(): Promise<void> {
         <span class="muted">@{{ session.account?.username }}</span></span>
       <span class="account-actions">
         <RouterLink :to="{ name: 'settings' }" class="settings-link" title="Account settings">Settings</RouterLink>
+        <RouterLink v-if="session.instanceAdministrator" :to="{ name: 'admin' }" class="settings-link"
+                    title="Instance administration">Admin</RouterLink>
         <button type="button" class="secondary" @click="leave">Sign out</button>
       </span>
     </header>
