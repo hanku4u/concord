@@ -279,6 +279,15 @@ refuses to start.
 **P24 — No CDN, cache, broker, or object store is assumed (ARCH-2).** Object storage with write-once retention is
 an allowed ledger location (`P53`), not an assumption; Dragonfly and Ceph S3 are not adopted.
 
+**P59 — Agent egress goes only to configured providers and destinations (AGT-6, AGT-20; `09` P9, P15).** Agent runs are
+the backend's only outbound calls to model providers and outside services. They go from the backend process directly,
+not through the reverse proxy of `P20`, which stays inbound-only, and only to the configured model providers and service
+destinations (`P57`). The operator permits egress from the backend host to each of those endpoints, and to nothing else
+on agents' behalf. An endpoint that cannot be reached fails only the runs that use it (`09` P19); startup validation
+(`09` P2) checks configuration only and contacts no provider or destination. Whether outbound agent traffic may pass
+through an operator's forward proxy, and how that is configured, is delegated (DOC-2), and `09` P9's destination check
+applies to the destination's scheme, host, and port whatever the route.
+
 ### Migrations
 
 **P25 — The backend package carries an ordered, versioned migration chain.** Each migration is applied once,
@@ -347,6 +356,14 @@ neither is silently infinite. The runtime role can only append audit records (`0
 operator command, `concord audit prune`, run under the migration credential on the operator's schedule (stage 7;
 delegated, DOC-2).
 
+**P60 — Agent runs follow the `09` P18 log rule.** Each run is logged by its run identifier, agent, channel,
+outcome, and timings only, under `P33`'s correlation and retention. The backend's logging setup (`O7a`) configures
+the PydanticAI, HTTP-client, and provider-library loggers so that they never emit a request or response body or
+header, and logs a provider or tool exception by type and stack frames only. PydanticAI's OpenTelemetry and Logfire
+instrumentation is off by default; whether an operator key enables it, with content capture always disabled, is
+delegated (DOC-2). Run records are PostgreSQL data, not logs, and their retention is `agents.run_record_retention_days`
+(`09` P17); metric labels follow `P37`.
+
 ### Backup, restore, and retention
 
 **P39 — Backups cover PostgreSQL durable state, are consistent, and are taken by external operator tooling (decided,
@@ -412,6 +429,14 @@ invitation survives (MSG-8), a deleted account stays deleted, a deactivation or 
 backup stays in effect (MSG-13), and a password superseded after the backup can never authenticate again because the
 account is locked until `concord account reset-password` (ADR 0020 M4i).
 
+**P61 — Agent state in backups and restore (`09` P23).** Assignments, agent identifier rows, disclosure
+acknowledgements, run requests, and run records are PostgreSQL state, so `P39`'s backup covers them; no agent
+credential is in a backup, because credentials come only from the secret channel (`P14`). A restore treats them as
+`09` P23 states: an agent removal from a channel is reapplied from the ledger in step 2 (`P53`), the first start
+after the restore marks every pending run request failed before any run executes (`09` P7), and run records past
+retention are removed by their normal purge, not by a restore step. No restore step calls a provider or a service
+destination.
+
 **P53 — The deletion ledger (decided, ADR 0020 M4b, O6a–c, as corrected by ADR 0021).**
 
 - **Format:** append-only JSON lines, kept as segment files; a new segment starts at each UTC day (delegated,
@@ -448,7 +473,7 @@ account is locked until `concord account reset-password` (ADR 0020 M4i).
   - channel deletion deletes every message in that channel under MSG-4 and removes its assignments and grants
     (ADR 0021 Q9c);
   - server deletion applies Q5c;
-  - account deletion applies Q15b;
+  - account deletion applies Q15b and AGT-23;
   - deactivation and reactivation set the account's state, the later entry winning;
   - an instance-administrator grant or revoke sets the authority, the later entry winning;
   - an agent removal from a channel removes that assignment (ADR 0021 AG15);
@@ -723,6 +748,7 @@ restore mode and restore-required mode answer user traffic with `503` (ADR 0020 
 | `DevelopmentModeNotLoopback` | Development mode is enabled with a non-loopback bind address | startup refused (ADR 0020 O3d) |
 | `SchemaVersionMismatch` | The schema is older or newer than the package expects, was never migrated, has a shipped migration edited after shipping, or lacks a migration record (re-run `concord migrate up`) | serving refused with `503`, readiness false (`P29`; ADR 0020 O4e) |
 | `DatabaseUnavailable` | The database cannot be reached when the backend starts | startup refused, so a supervisor restarts it (stage 3) |
+| `AgentRegistrationInvalid` | Startup finds an invalid agent registration: a duplicate, malformed, reserved, or username-colliding identifier, an unsupported interface version, or an unconfigured provider, destination, or credential | startup refused before serving (`09` P2; name owned by `09`) |
 | `MigrationIncomplete` | A migration run stopped before the chain's head; names the failed migration and the recorded version | `concord migrate up` exits 1 (`P28`) |
 | `SetupRequired` | An operation is attempted before deployment setup completed, including after an interrupted setup (no anchor, no committed entry: only pending or cancelled genesis entries), which the backend does not reconcile and the next `concord setup` cancels | AUTH-13; not restore-required mode (`P53`, `P55`; ADR 0021); transport is area 5's |
 | `SetupAlreadyCompleted` | `concord setup` runs after setup completed | refused (ADR 0020 A10c) |
@@ -785,9 +811,9 @@ dependencies, and keeps tests hermetic.
 
 The ledger segment cadence, the commit-marker entry's format, the flag file, the lock file's placement, the
 object-storage layout (`P53`, `P56`; commit markers and the single lock file themselves are ADR 0021), the
-`--verify-only` and `--backup` flags (`P58`, `P42`), `concord agents list` (`P57`), the failed-restore audit rule
-(`P34`), and the backup credential (`P15`) are this document's delegated choices (DOC-2), recorded with the
-implementation.
+`--verify-only` and `--backup` flags (`P58`, `P42`), `concord agents list` (`P57`), forward-proxy support for agent
+egress (`P59`), an agent tracing key (`P60`), the failed-restore audit rule (`P34`), and the backup credential
+(`P15`) are this document's delegated choices (DOC-2), recorded with the implementation.
 
 Owned by other areas: invitation encoding (SRV-12; `01`), safe default rate-limit thresholds (AUTH-14; `02`), the
 Markdown renderer (MSG-10; `04`), cursor encoding (API-3; `05` D2), and counter serialization (RT-2; `04` D1).
@@ -802,7 +828,7 @@ Markdown renderer (MSG-10; `04`), cursor encoding (API-3; `05` D2), and counter 
 | `02-authentication-and-sessions.md` | Setup gating, operator commands' account effects, rate-limit domains, session rules, password change, session ending, `InvalidCredentials` for locked or deactivated accounts, CSRF derivation | A1, A6 to A10, A15, A18 to A23, A25, A26 |
 | `03-roles-and-permissions.md` | Authorization context restored data must preserve; ADM-9 for `admin revoke` | Role catalogue and enforcement |
 | `04-messaging-and-realtime.md` | Event log not the archive, event retention, tombstones and deleter kind, message and channel ledger entries, delivery lag, overflow | M1 to M6 |
-| `09-backend-agents.md` | Agent configuration rows and their defaults, external classification (AGT-13, AGT-20) | Registration, runs, tools, disclosure |
+| `09-backend-agents.md` | Agent configuration rows and their defaults, external classification (AGT-13, AGT-20), `AgentRegistrationInvalid`, agent egress (`P59`), the run log rule (`P60`), and agent state in backups (`P61`) | Registration, runs, tools, disclosure, run-record contents |
 | `05-api-surface-and-generated-types.md` | Schema artifact, committed types, additive compatibility, CI drift check, version report, no backup or audit-read route | S1, S3, S4, S6; transport shapes |
 | `07-frontend-extensibility.md` | Build-time extension packaging boundary and build manifest (EXT-1 to EXT-3) | Manifest, navigation contract, distribution |
 | `08-federation-boundaries-and-coherence.md` | Instance-qualified state to back up and restore | Federation protocol, discovery, trust |
@@ -818,7 +844,8 @@ attribute only where the host allows it; expiry uses an injected clock; crashes 
 an injected fault point; proxy behaviour is tested against a
 test-configured local proxy built from the shipped sample or by asserting the contract. No test writes to a real
 user's data or configuration directory, calls PyPI or npm, sends email, or starts Dragonfly, Ceph S3, or a broker.
-Every case below is *determinable*.
+Every case below is *determinable*. The agent rules here are tested in `09`: `AgentRegistrationInvalid` (`09` T1),
+destination enforcement behind `P59` (`09` T11), the `P60` log rule (`09` T21), and `P61` (`09` T26, T27).
 
 1. **T1 — Both packages build offline and contain no credential.** Given a clean checkout and a pre-populated
    cache, when both packages build, then neither makes a registry request, the backend package contains the
@@ -879,13 +906,14 @@ Every case below is *determinable*.
     WebSocket upgrade are attempted before every step succeeds, then both get `503` with `RestoreInProgress` and no
     data or event, and readiness is false; once the run fails, the same requests get `RestoreRequired` instead
     (ADR 0020 M4d; `P43`, `P55`).
-17. **T17 — Every ledgered action after the backup is reapplied.** Given a backup and, after it, a message
-    deletion by an administrator, a channel deletion, an agent removal from a channel, an account deletion, a deactivation, an instance-administrator
-    grant and a revoke, and a password change, when `concord restore --backup <file>` runs, then before exposure the
-    message has only its tombstone with deleter kind "administrator", the channel's messages, assignments, and grants
-    are gone, the removed agent is no longer assigned, the account is deleted, the deactivated account is deactivated, the authority matches the later entry,
-    the changed-password account is locked, and the receipt records the anchored sequence, the range applied, and each
-    count (MSG-13; ADR 0021; ADR 0020 O6g).
+17. **T17 — Every ledgered action after the backup is reapplied.** Given a backup and, after it, a message deletion by
+    an administrator, a channel deletion, an agent removal from a channel, an account deletion, a deactivation, an
+    instance-administrator grant and a revoke, and a password change, when `concord restore --backup <file>` runs, then
+    before exposure the message has only its tombstone with deleter kind "administrator", the channel's messages,
+    assignments, and grants are gone, the removed agent is no longer assigned, the account is deleted and none of its
+    agent acknowledgements remains (AGT-23), the deactivated account is deactivated, the authority matches the later
+    entry, the changed-password account is locked, and the receipt records the anchored sequence, the range applied, and
+    each count (MSG-13; ADR 0021; ADR 0020 O6g; AGT-23).
 18. **T18 — A broken or short ledger refuses exposure.** Given a ledger that is missing, has a broken hash chain, or
     does not contain the restored database's anchor, when the restore runs, then it fails with
     `DeletionLedgerUnavailable` or `RestoreVerificationFailed`, both restore-in-progress flags stay set, user traffic
@@ -1111,7 +1139,8 @@ Every case below is *determinable*.
   drain WebSockets, and show the version-mismatch banner; no auto-update.
 - [ ] Operational failures are reported without secrets or internal detail, and a refused operation changes no state.
 - [ ] `D1` and `D2` are chosen within their constraints and recorded with pinned dependencies; the agent
-  configuration rows and `concord agents list` behave as `P57` states.
+  configuration rows and `concord agents list` behave as `P57` states; agent egress, run logging, and agent state
+  in backups follow `P59` to `P61`.
 
 ## Out of scope
 

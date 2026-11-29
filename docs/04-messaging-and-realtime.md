@@ -120,6 +120,7 @@ Governing decisions in ADR 0016. This document applies them and does not restate
 | Deletion and restore | MSG-4 to MSG-9, MSG-12, MSG-13, RT-4 | Content-free deletion event (P11a); ledgered write order (P15a, P15b); channel deletion (P21); cursors across restore (P19) | Tombstone, ledger, restore mode (M4a, M4d–M4g, M4i); ledger write order, commit markers, cancellation, anchoring, verification, restore-required mode (ADR 0021); Q9c revised; `D3`, `D4` |
 | Authorization | RT-5, RT-6, RT-7, WS-9 | Subscription check beside the delivery gate; control events authorized against their subject (P16); dequeue-time check (P17); `stream_ended` trigger (P18) | Subscribe and reconnect checks, no timing bound, `stream_ended` (M5a–M5c); R6h |
 | Agent signals | AGT-14, AGT-18 | Transient frames outside the event log (P20) | `09-backend-agents.md` P14, P19 |
+| Agent messages and assignment | AGT-3, AGT-9, AGT-10, AGT-12, AGT-13, AGT-18 | Agent replies as channel messages (P22); assignment control events (P3); run requests and the disclosure check in the write transaction (P4) | `09-backend-agents.md` P4, P7, P11, P13, P16 |
 | WebSocket session | WS-1 to WS-8 | HTTP writes, WebSocket server-to-client events (P13) | Origins A22a–c; expiry-only case A23a; A23b–d delegated |
 | Revoked or ended session | WS-8, WS-9 | None | A23a; A23b–d delegated |
 | Administrator content access | MSG-2, MSG-6, DM-2, AUD-1 to AUD-5 | None | No live DM events (M5d); DM view by naming both accounts (Q6d); A18c–e; R6k is one PostgreSQL transaction |
@@ -189,21 +190,28 @@ versions removed from the active store).
 
 | Event | Required identifiers and metadata |
 | --- | --- |
-| `message.created` | message identifier, channel or conversation identifier, author, creation time, stream sequence |
+| `message.created` | message identifier, channel or conversation identifier, author (an account, or an agent for an agent reply, P22), creation time, stream sequence, and for an agent reply its reply link (P22) |
 | `message.edited` | message identifier, editor, edit time, stream sequence |
 | `message.deleted` | message identifier, actor, deletion time, stream sequence |
 
 Exact wire field names belong to area 5.
 
-**P3 — Access-control and list events.** Membership, role, private-channel grant, server-recovery,
-channel-creation, and channel-deletion changes are control events on the server's control stream. Conversation
-creation is not server-scoped: its event goes on each participant's account stream (one event for a
-self-conversation), beside session and notice events (ADR 0020 M1a). Every control and personal event is authorized
-against its subject before delivery (P16). Names and payloads are area 3's and area 5's.
+**P3 — Access-control and list events.** Membership, role, private-channel grant, server-recovery, channel-creation,
+channel-deletion, and agent-assignment (`agent.assigned`, `agent.unassigned`; `09` P4) changes are control events on the
+server's control stream. An assignment event never takes a message stream's counter, and the startup removal of an agent
+no longer in the build (`09` P21) writes `agent.unassigned` with no actor account. Conversation creation is not
+server-scoped: its event goes on each participant's account stream (one event for a self-conversation), beside session
+and notice events (ADR 0020 M1a). Every control and personal event is authorized against its subject before delivery
+(P16). Names and payloads are area 3's and area 5's.
 
 **P3 — Event names are logical.** Wire names, JSON shapes, and generated types belong to area 5. An unknown
 `event_type` or higher `event_version` must be ignorable by a client without losing the rest of the stream; the
 exact client rule is M2g.
+
+**P22 — Agent replies are channel messages (proposed; AGT-9, AGT-12, AGT-18).** An agent reply goes through this
+area's write path like any channel message (P4, P5): it takes the next stream counter in its channel and emits
+`message.created`. When it is posted and which checks replace the sender check are `09` P11; its author and reply
+link are represented as `05` P32 states; it is never edited (`09` P13), and its deletion follows F4.
 
 ### Atomic write rule
 
@@ -211,6 +219,11 @@ exact client rule is M2g.
 row are written in one transaction. Any failure rolls back all of it: no message without its event, no event
 without its message, and no event for a refused action. A refusal returns an error and changes no state (`03`, "A
 denied action changes no state").
+
+**P4 — A tagging message's run requests and disclosure check share its transaction (`09` P6, P7, P16).** The
+`09` P16 disclosure gate runs inside the message's write transaction, and the `09` P7 run requests are written in
+it beside the message, its version, and its event, so a refusal or rollback leaves none of them. No run executes
+inside the transaction.
 
 **P4 — Nothing is published before commit (RT-1).** The dispatcher reads only rows a separate connection sees as
 committed, never uncommitted rows or an in-memory copy of the change.
@@ -306,11 +319,12 @@ retention and carry no body (ADR 0020 M3c). A backup is never a replay source fo
 ### Deletion and restore boundary
 
 **P11a — Deletion removes content from the active store and emits a content-free event.** Current content and all
-version rows are removed (MSG-4); `message.deleted` carries the message identifier, stream, actor, and time
-(RT-4). A content-free tombstone remains: identifier, stream, counter, author, creation and deletion times, and
-who deleted it — the author, an administrator, or, for an agent reply, the tagging user (AGT-12; the third value
-extends M4a's field, delegated, DOC-2) — kept as long as its channel or conversation. The client shows the "Message
-deleted" placeholder with author and time from it (ADR 0020 M4a, Q13e). Message identifiers are never reused (M4e).
+version rows are removed (MSG-4); `message.deleted` carries the message identifier, stream, actor, and time (RT-4). A
+content-free tombstone remains: identifier, stream, counter, author (an account, or the agent for an agent reply, `09`
+P13), creation and deletion times, and who deleted it — the author, an administrator, or, for an agent reply, the
+tagging user (AGT-12; the third value extends M4a's field, delegated, DOC-2) — kept as long as its channel or
+conversation. The client shows the "Message deleted" placeholder with author and time from it (ADR 0020 M4a, Q13e).
+Message identifiers are never reused (M4e).
 
 **P11b — The frontend keeps bodies only in memory (decided, ADR 0020 Q16f).** No body is written to persistent
 browser storage, and a deleted message's body is dropped as soon as the client receives `message.deleted` or
@@ -381,13 +395,13 @@ including unrelated direct messages, continue (RT-6). Authorization is also chec
 so access already lost is refused early; the RT-5 check stays the gate (ADR 0020 M5a). Results are never cached
 (R6j).
 
-**P16 — Control and personal events are authorized against their subject (proposed; RT-5, SRV-5).** A control event
-is not delivered to every connection on the server's control stream. Each is checked against current state for its
-subject: an event about the server or a non-private channel goes to current members of the server; an event about a
-private channel (creation, grant change, creator revocation or restoration, deletion) goes only to accounts that can
-see that channel at delivery, which for a deleted private channel means only current member server administrators;
-an account that has just lost access learns it only through `stream_ended` (P18), never through the event's
-membership details. A personal event goes only to its account's connections. An account that may not see the
+**P16 — Control and personal events are authorized against their subject (proposed; RT-5, SRV-5).** A control event is
+not delivered to every connection on the server's control stream. Each is checked against current state for its subject:
+an event about the server or a non-private channel goes to current members of the server; an event about a private
+channel (creation, grant change, creator revocation or restoration, agent assignment, deletion) goes only to accounts
+that can see that channel at delivery, which for a deleted private channel means only current member server
+administrators; an account that has just lost access learns it only through `stream_ended` (P18), never through the
+event's membership details. A personal event goes only to its account's connections. An account that may not see the
 subject receives nothing, so neither a private channel's existence nor its members leak (R6h).
 
 **P17 — The RT-5 check runs when the event leaves the queue (proposed).** An event is authorized when it is taken
@@ -463,7 +477,8 @@ Each step names the decision it depends on.
    event (RT-7).
 3. The server validates the body (at most 4,000 code points, else `MessageTooLong`, ADR 0020 M6g), and writes the
    source text, its initial version, and `message.created` in one transaction (P4), assigning the stream sequence
-   under P5.
+   under P5. A message that tags assigned agents also gets the disclosure check and its run requests in that
+   transaction (P4; `09` P7, P16).
 4. After commit, the dispatcher reads the event (RT-1) and authorizes each delivery immediately before sending
    (RT-5).
 5. The sender receives the HTTP response; a duplicate arriving on its WebSocket is deduplicated by `event_id` (P8).
@@ -625,6 +640,8 @@ Domain-level identifiers. Transport representation, status codes, and payloads b
 | `DeletionLedgerUnavailable` | A ledgered action's entry cannot be appended with durable acknowledgement before commit, or a restore cannot read the ledger | The action fails and nothing commits; a restore stays in restore mode (`06`; P15a; ADR 0021) |
 | `AuditWriteFailed` | The audit record for an AUD-1 action cannot be written | The action fails, changes no state, and reports it (AUD-4); name chosen by `03` (R6i); transport area 5's |
 | `DirectMessageNoticeNotAcknowledged` | A DM send by a participant who has not acknowledged the DM-access notice; nothing is written | Name chosen by `03` (ADR 0020 R6e); transport area 5's |
+| `AgentDisclosureNotAcknowledged` | A channel send tags an assigned external agent whose current notice its author has not acknowledged; nothing is written | Owned by `09` (P16); raised in this area's write transaction (P4) |
+| `AgentReplyNotEditable` | An edit of an agent reply is attempted | Owned by `09` (AGT-12; P13) |
 | Delivery backlog overflow | A connection's queue exceeds its bound | Connection closed with a "resync required" close code (ADR 0020 M2c); code value area 5 |
 | `stream_ended` frame | A connection loses access to one stream | Not an error: names the stream, gives no reason; connection stays open (ADR 0020 M5c) |
 | Connection closed on session revocation or expiry | The session authenticating an open connection is revoked, ends, or expires | Not an error identifier: closed immediately on revocation, at revalidation on expiry, same close code (WS-8; A23a); value delegated (A23c) |
@@ -668,7 +685,7 @@ and pinned once manifests exist; the property each must satisfy is not delegated
 | `01-product-domain.md` | Domain vocabulary; Q5c, Q6d, Q12, Q13, Q14g, Q16b | Product rules not about delivery |
 | `02-authentication-and-sessions.md` | Authenticated account, instance-scoped session, handshake authentication, session revocation; A6a, A9a, A22, A23 | Registration, sign-in, sessions, bootstrap, recovery, closure mechanics |
 | `03-roles-and-permissions.md` | Current-state authorization, action matrix, R4d, R4e, R6e, R6h, R6j, R6m | Role catalogue, private-channel details, audit field set and readers, notice wording |
-| `09-backend-agents.md` | Agent tags (AGT-10) and replies, which are channel messages; reply deletion (AGT-12); the transient signals of its P14 and P19, carried as P20 frames | Agent runs, tools, and their records |
+| `09-backend-agents.md` | Agent tags (AGT-10) and replies, which are channel messages with a reply link (P22); reply deletion and agent authors on tombstones (AGT-12); assignment control events (its P4); run requests and the disclosure check in the write transaction (its P7, P16); the transient signals of its P14 and P19, carried as P20 frames | Agent runs, tools, the reply checks, and their records |
 | Area 5 (API surface) | The semantic actions, events, and errors above | Paths, status codes, payloads, frames, generated types, error transport |
 | Area 6 (packaging and operations) | Confirmed defaults, configurability, the external ledger store, audit storage obligation | Configuration keys, backup tooling, topology, ledger storage choice, log and audit retention operations |
 | Area 7 (frontend extensibility) | Event names and payload versioning as a possible extension surface | Whether extensions can consume or add events |
@@ -690,7 +707,9 @@ command; a simulated crash is a process stop between named steps. The dispatcher
 advanced by a test-controlled poll. Audit records are captured by an injected in-memory sink for content and
 field assertions; durability is proven against PostgreSQL, where audit records live (AUD-5; T35). No test
 writes to real user data or configuration, sends email, calls a federation peer, or starts a broker. Every case is
-**determinable**.
+**determinable**. The agent rules this area states are tested in `09`: run requests sharing the tagging message's
+transaction (`09` T6), the disclosure check (`09` T19), agent replies with their reply link and stream counter
+(`09` T12), agent authors on tombstones (`09` T15), and assignment control events (`09` T24).
 
 1. **T1 — A message and its event commit together.** Given an authorized member in a channel, when a send
    succeeds, exactly one message, its initial version, and one `message.created` are visible in a fresh
@@ -929,6 +948,9 @@ writes to real user data or configuration, sends email, calls a federation peer,
   dequeue (P17); processing a control event ends lost streams with `stream_ended` (P18).
 - [ ] A cursor ahead of its stream's head or from an earlier restore epoch is refused (P19); conversation creation
   goes on participants' account streams (P3); agent signals are transient frames outside the event log (P20).
+- [ ] Agent replies are channel messages with a reply link and an agent author on their tombstones (P11a, P22);
+  assignment changes are control events (P3); a tagging message's run requests and disclosure check share its
+  transaction (P4) (`09` T6, T12, T15, T19, T24).
 - [ ] The frontend holds bodies only in memory and drops a deleted body on the event or resync (ADR 0020 Q16f).
 - [ ] A member instance administrator without the Administrator position views server-message versions and deletes
   another member's server message; a non-member instance administrator is refused with `NotFound` (ADM-4; ADM-6;

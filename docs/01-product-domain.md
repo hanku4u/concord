@@ -1,6 +1,6 @@
 ---
 status: proposed
-description: Defines Concord's first-release domain — instance, account, server, membership, channel, direct message, message, and ordered role — with decisions, journeys, open questions, and tests.
+description: Defines Concord's first-release domain — instance, account, server, membership, channel, direct message, message, ordered role, and the agent entities — with decisions, journeys, open questions, and tests.
 ---
 
 # 01 Product and domain model
@@ -45,7 +45,8 @@ Governing decisions (ADR 0016):
   (durable), AUD-4 (written with the action; failure fails the action), AUD-5 (stored in PostgreSQL).
 - **Real-time delivery:** RT-1 to RT-7 and WS-8, WS-9 (owned by area 4; summarized in "Message").
 - **Agents:** AGT-3 (server administrators manage agents), AGT-9 (agent identifiers are reserved usernames),
-  AGT-10 (agent tags), AGT-12 (who may delete an agent reply) — owned by area 9.
+  AGT-10 (agent tags), AGT-12 (who may delete an agent reply), AGT-23 (account deletion removes acknowledgements)
+  — owned by area 9.
 - **Answers:** ADR 0020 answers every first-release question this document asked (see "Open questions"), and
   ADR 0021 settles the review's decisions (MSG-13, SRV-14, ADM-15, ADM-15a, revised Q9c, and the
   conversation-start limit).
@@ -100,17 +101,17 @@ messages where it has access, and take part in 1:1 direct messages.
   ledgered, so a restore reapplies them (MSG-13). A deactivated account keeps its memberships and positions and
   still counts under ADM-9's refusal rule, but not when deciding whether a server needs recovery (ADM-15).
 - **Deletion.** An account may delete itself after re-entering its password; a wrong password fails with
-  `CurrentPasswordIncorrect` (area 2's identifier), and each re-entry counts against the sign-in limit for that
-  username (ADR 0021). Deletion fails with `ServerRequiresAdministrator` while the account is the sole member
-  administrator of any server (ADM-9; ADR 0020 Q15a), and with `InstanceAdministratorDeletionForbidden` (name
-  delegated, DOC-2) while it holds instance-administrator authority, because that authority is removed only by
-  operator command (ADM-8); the operator revokes it first. Deletion ends its memberships, invalidates every
-  unaccepted invitation it issued (SRV-14), keeps its messages attributed to "Deleted account", leaves its DMs to
-  the other participant, removes its sessions and credentials, and clears its display name (ADR 0020 Q15b). It is
-  ledgered, so a restore reapplies it (MSG-13). Its username is never reused (ADR 0020 Q15c). A deleted account is
-  no longer a registered account, so starting a new conversation with it fails with `NotFound` (DM-1); the
-  existing conversation becomes read-only: the other participant keeps its history, and a send is refused with
-  `ConversationReadOnly` (ADR 0021 Q15d).
+  `CurrentPasswordIncorrect` (area 2's identifier), and each re-entry counts against the sign-in limit for that username
+  (ADR 0021). Deletion fails with `ServerRequiresAdministrator` while the account is the sole member administrator of
+  any server (ADM-9; ADR 0020 Q15a), and with `InstanceAdministratorDeletionForbidden` (name delegated, DOC-2) while it
+  holds instance-administrator authority, because that authority is removed only by operator command (ADM-8); the
+  operator revokes it first. Deletion ends its memberships, invalidates every unaccepted invitation it issued (SRV-14),
+  keeps its messages attributed to "Deleted account", leaves its DMs to the other participant, removes its sessions,
+  credentials, and agent-notice acknowledgements, and clears its display name (ADR 0020 Q15b; AGT-23). It is ledgered,
+  so a restore reapplies it (MSG-13). Its username is never reused (ADR 0020 Q15c). A deleted account is no longer a
+  registered account, so starting a new conversation with it fails with `NotFound` (DM-1); the existing conversation
+  becomes read-only: the other participant keeps its history, and a send is refused with `ConversationReadOnly` (ADR
+  0021 Q15d).
 
 ### Instance-aware identity
 
@@ -267,9 +268,9 @@ an acknowledgement required before the account's first DM (ADR 0020 Q6f).
 
 ### Message
 
-A message is a text body written by one account in one channel or one direct-message conversation, recorded with
-the time it was written. A channel message is available to accounts that can access the channel; a direct
-message to the conversation's participants.
+A message is a text body written by one account in one channel or one direct-message conversation, recorded with the
+time it was written; an agent reply is a channel message written by an agent instead (see "Agents"). A channel message
+is available to accounts that can access the channel; a direct message to the conversation's participants.
 
 - **Body and rendering.** Markdown or plain text, rendered under MSG-10, at most 4,000 code points (otherwise
   `MessageTooLong`; ADR 0020 Q14a). The accepted CommonMark syntax is emphasis and strong text, inline and fenced
@@ -326,6 +327,29 @@ message to the conversation's participants.
 
 The first release has no threads, reactions, or user mentions; agent tags (AGT-10) are the only tags (ADR 0020
 Q14g).
+
+### Agents
+
+Area 9 owns agent behaviour; this section names the entities agents add to the domain, and `09` states their
+rules. None of them is an account, and none confers membership, a ladder position, or access to a channel.
+
+- **Agent.** A PydanticAI agent in the backend build, registered through the versioned agent interface and
+  validated at startup (AGT-1, AGT-2, AGT-8; `09` P1, P2). It is a separate kind of participant, not an account
+  (AGT-9; `09` P3): it has an identifier, a display name, a description, a model provider, and service
+  destinations, and it is external when its provider or any destination is outside the deployment (AGT-13, AGT-20).
+  It belongs to the instance, and references to it are instance-qualified (ID-1; FDN-20).
+- **Agent identifier.** The persisted record of an identifier ever registered, reserved against usernames
+  (`UsernameReserved`, AGT-9); its lifecycle is `09` P20 and P21.
+- **Channel assignment.** Relates one agent to one channel of a server, never a direct message (AGT-3). Who adds
+  and removes one, and when it is removed, are `09` P4 and P21; its removal is ledgered (MSG-13; ADR 0021 AG15).
+- **Disclosure acknowledgement.** Relates one account to one external agent and the external set it covered
+  (AGT-13, AGT-20, AGT-24; `09` P16). Deleting the account deletes it (AGT-23).
+- **Run record.** One durable, content-free record per run, and one per tool call within it, kept for the
+  run-record retention period and keeping its identifiers after the referenced account or channel is deleted
+  (AGT-17; `09` P17). A run starts from the run request written with the tagging message (`09` P7).
+
+An agent reply is a channel message whose author is an agent and which links to the tagging message (`09` P11);
+its deletion follows "Edit and delete" above (AGT-12), and it is never edited.
 
 ## Configuration
 
@@ -1020,7 +1044,8 @@ Each stage implements domain rules with their storage in PostgreSQL and passes i
 Tests that need another area's surface run when that area lands and are listed with it: the CLI tests (T19, T21,
 T91's operator steps) with area 6's operator commands, the restore tests (T55, T78, T95) with area 6's restore,
 the rendering and UI tests (T43, T49, T70–T72, T74) with the frontend, the rate-limit source test (T76) with
-area 2's limiter, and T92 with area 9.
+area 2's limiter, and T92 with area 9. The agent entities are built in `09` stages 2, 3, and 7 and tested there
+(`09` T1, T2, T19, T20, T23, T24).
 
 1. Define the domain entities and instance-qualified identity, the two-position ladder, and role inheritance:
    instance, account, server, membership, invitation, channel, role ladder, direct-message conversation, and message

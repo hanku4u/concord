@@ -5,7 +5,8 @@
 - **Amended by:** 0017 (adds AUTH-16, RT-8, AUD-5; extends DOC-2); 0018 (adds AGT-1 to AGT-6, MSG-11; EXT-4
   superseded by EXT-5); 0019 (adds AGT-7 to AGT-19; AGT-5 superseded by
   AGT-7); 0020 (answers the remaining spec questions by question ID; adds ADM-14, MSG-12); 0021 (adds MSG-13,
-  SRV-14, ADM-15 including ADM-15a, AGT-20; narrows AUTH-11 and MSG-1; revises ADR 0020 A1d, Q9c, M4b, M4c, M4i)
+  SRV-14, ADM-15 including ADM-15a, AGT-20; narrows AUTH-11 and MSG-1; revises ADR 0020 A1d, Q9c, M4b, M4c, M4i);
+  0022 (adds AGT-21 to AGT-24)
 
 ## Context
 
@@ -14,7 +15,7 @@ changed a clause of an earlier one. To know what was decided, a reader had to ap
 user approved merging them into this one record.
 
 This record lists the end state of every decision in those fifteen records, grouped by topic. As first written it
-**changed no policy and resolved no open question**. Later records (0017–0021) amend it in place, and each amended
+**changed no policy and resolved no open question**. Later records (0017–0022) amend it in place, and each amended
 or added entry carries that record's number in its source tag. It holds the decisions only. The superseded records
 are kept unchanged apart from their status line; their context, options considered, and consequences remain the
 rationale for the decisions here, and the source tag after each decision names the record to read for it.
@@ -478,6 +479,16 @@ later decision that changes one of them supersedes this record or the affected I
 - **AGT-20** The operator marks each service-tool destination as inside or external. An agent with an external
   provider or an external service destination is an external agent under AGT-13. Content sent to an external service
   is outside the deletion guarantee, like MSG-11. Service tools call only operator-configured endpoints. (0021)
+- **AGT-21** Only server administrators and instance administrators may list the registered agents; any other
+  account is refused with `Forbidden`. (0022)
+- **AGT-22** The first release has a read-only administration page for agent run records, beside the audit page.
+  It shows the records for the servers the viewer administers, and an instance administrator sees every server's.
+  It uses the existing run-record reads and grants nothing beyond AGT-17. (0022)
+- **AGT-23** Deleting an account deletes its acknowledgements of external agents' notices with its other personal
+  state (ADR 0020 Q15b). (0022)
+- **AGT-24** The acknowledgement request carries a fingerprint of the provider and external service destinations
+  the notice showed. If the agent's current external set differs, the backend refuses with `AgentDisclosureChanged`
+  and the frontend shows the updated notice again. (0022)
 
 ### DOC — How decisions and documents are handled
 

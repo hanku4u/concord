@@ -28,8 +28,8 @@ mechanism for ADM-9 and SRV-2 is delegated.
 ### Before the first release
 
 None. On 2026-11-28 the user delegated every remaining question, and ADR 0020 answers G1–G20 by question ID. G21
-(agents) was settled by ADRs 0018, 0019, and 0021 (AG15). To revisit an answer, record a new ADR that names the
-question ID.
+(agents) was settled by ADRs 0018, 0019, and 0021 (AG15), and ADR 0022 settled the points `09` stage 1 raised
+(AGT-21 to AGT-24). To revisit an answer, record a new ADR that names the question ID.
 
 ### Deferred until after the first release
 

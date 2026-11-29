@@ -161,6 +161,15 @@ leans on, and record what this area adds.
   - Q13c–e, M5d: no administrator edit, no administrator DM deletion, a content-free "Message deleted"
     placeholder, and no live DM events for instance administrators.
 
+### Agents
+
+- Governing decisions: AGT-21 (who lists the registered agents), AGT-22 (the run-record page), AGT-23 (acknowledgements
+  end with the account), AGT-24 (an acknowledgement names the notice it covers), AGT-3 (server administrators assign
+  agents to channels, never DMs), AGT-9 (agents are not accounts), AGT-10 (tags), AGT-12 (reply deletion, no editing),
+  AGT-13 and AGT-20 (external badge, details, and the first-use notice), AGT-14 and AGT-18 (transient signals), AGT-17
+  (run records and their readers); MSG-13 and ADR 0021 AG15 (assignment removal is ledgered). `09-backend-agents.md`
+  owns agent behaviour; this document owns the operations, frames, and identifier transport below.
+
 ## Scope
 
 In scope:
@@ -237,6 +246,8 @@ None of these is a user-facing contract operation:
 - the operator password reset, `concord account reset-password` (ADR 0020 A9a; its one-time password per ADR 0021);
 - account deactivation and reactivation by an operator (ADR 0020 Q15a);
 - backup, restore, and ledger pruning, `concord restore` and `concord ledger prune` (MSG-8; ADR 0020 M4b, M4d);
+- defining, registering, and configuring agents, which are build-time code and operator configuration (AGT-1,
+  AGT-2, AGT-6), and listing them with `concord agents list` (`06` P57; `09` P2);
 - direct database access;
 - setting, resetting, or recovering another account's password in the product (AUTH-12).
 
@@ -285,10 +296,11 @@ Columns:
 | End another account's sessions | An instance administrator, after a confirmation step in the administration page. Ends one session or all of the account's sessions, including another instance administrator's. Audited without any session value, and never touches the password (AUTH-12). | `DELETE /…/accounts/{account}/sessions[/{session}]` | `Forbidden` (`02` A19d, chosen at `02` stage 7); `NotFound` (R6h) | ADR 0020 A19a–c, A18e |
 | List another account's sessions | **Supporting, ADR 0020.** An instance administrator, to choose the session A19a ends. Same fields as the own-session list. | `GET /…/accounts/{account}/sessions` | `Forbidden`; `NotFound` (R6h) | ADR 0020 A19a |
 | Change a known password | A signed-in account that re-enters its current password, including a session opened with an A9a one-time password (P31). Carries the synchronizer token. Ends the account's other sessions and keeps the current one (AUTH-11); the current session continues under a new session identifier and credential, so its CSRF token changes (ADR 0021 A1d; reissue mechanism delegated, DOC-2); counts as authenticated use; serialized per account; audited; writes a ledger password-change entry (MSG-12). Each re-entry counts against the sign-in limit for that username (ADR 0021). Also completes the change A9a requires. | `POST /…/account/password` | `CurrentPasswordIncorrect`; `PasswordTooShort`, `PasswordTooLong`, `PasswordTooCommon`; `rate_limited` | ADR 0020 A15a–e, A7d, A9a, M4i; ADR 0021 A1d and re-entry limit; HTTP shape `02` A15f, chosen at `02` stage 8 |
-| Delete one's own account | **ADR 0020.** A session holder that re-enters its password; the re-entry counts against the sign-in limit for that username (ADR 0021). Refused while the account is the sole member administrator of any server (ADM-9). Ends memberships, invalidates the account's unaccepted invitations (SRV-14), keeps messages attributed to "Deleted account", leaves DMs to the other participant read-only (ADR 0021 Q15d), removes sessions and credentials so every one of its WebSockets closes (WS-8), clears the display name, and writes a ledger entry (MSG-13); the username is never reused. | `DELETE /…/account` (illustrative) | `ServerRequiresAdministrator`; `InstanceAdministratorDeletionForbidden` while holding instance-administrator authority; `CurrentPasswordIncorrect` (proposed reuse from `02`); `rate_limited` | ADR 0020 Q15a–c; ADM-8; ADR 0021 |
+| Delete one's own account | **ADR 0020.** A session holder that re-enters its password; the re-entry counts against the sign-in limit for that username (ADR 0021). Refused while the account is the sole member administrator of any server (ADM-9). Ends memberships, invalidates the account's unaccepted invitations (SRV-14), keeps messages attributed to "Deleted account", leaves DMs to the other participant read-only (ADR 0021 Q15d), removes sessions and credentials so every one of its WebSockets closes (WS-8), deletes its agent-notice acknowledgements (AGT-23), clears the display name, and writes a ledger entry (MSG-13); the username is never reused. | `DELETE /…/account` (illustrative) | `ServerRequiresAdministrator`; `InstanceAdministratorDeletionForbidden` while holding instance-administrator authority; `CurrentPasswordIncorrect` (proposed reuse from `02`); `rate_limited` | ADR 0020 Q15a–c; ADM-8; ADR 0021 |
 | Change one's own display name | A session holder, for its own account only; no account may change another's (`01`). The value follows Q3b; an empty value restores the username default (delegated, DOC-2). | `PATCH /…/account` (illustrative) | `DisplayNameInvalid` | ADR 0020 Q3a, Q3b; `01` |
 | Acknowledge the DM-access notice | **ADR 0020.** A session holder. Records that the account acknowledged "Instance administrators can read direct messages. Each access is recorded." Required before the account's first DM send. | `POST /…/account/notice-acknowledgements` (illustrative) | None named | ADR 0020 R6e |
-| Read the current account | **Supporting.** A session holder, including one restricted under P31, which the read reports. Returns the account the session names, the session's derived CSRF token in the body (ADR 0021 A1d; the same token on every read of that session), whether the DM-access notice is acknowledged, and the backend release version (D7). | `GET /…/session` | One unauthenticated refusal for a missing, expired, or revoked session | ADR 0020 A11, Q3, R6e, O8d; ADR 0021 A1d |
+| Acknowledge an external agent's first-use notice | A session holder, for a registered agent. The request carries the disclosure fingerprint of the notice the client showed, taken from the agent's details; the backend compares it with the agent's current external set, which it reads from its configuration (P5), and records the acknowledgement only when they match (AGT-24); the fingerprint's form is delegated (DOC-2). Acknowledging an internal agent succeeds and records nothing (delegated, DOC-2). | `POST /…/account/agent-acknowledgements/{agent}` (illustrative), with the fingerprint in the body | `AgentNotFound`; `AgentDisclosureChanged` when the fingerprint is not the current one, with nothing recorded | AGT-13, AGT-20, AGT-24; `09` P16 |
+| Read the current account | **Supporting.** A session holder, including one restricted under P31, which the read reports. Returns the account the session names, the session's derived CSRF token in the body (ADR 0021 A1d; the same token on every read of that session), whether the DM-access notice is acknowledged, the account's agent acknowledgements, each naming the agent and the disclosure fingerprint it covered (`09` P16), and the backend release version (D7). The client shows an agent's notice when no acknowledgement carries that agent's current fingerprint. | `GET /…/session` | One unauthenticated refusal for a missing, expired, or revoked session | ADR 0020 A11, Q3, R6e, O8d; ADR 0021 A1d; AGT-13, AGT-24 |
 | Read the instance's public setup state | **Supporting.** A visitor. Reports whether registration is open, and may carry the instance display name (Q1b). It never carries the release version (D7). | `GET /…/instance` | None named | ADR 0020 A10c, A2c, Q1a, Q1b |
 | Read the backend release version | **Supporting, ADR 0020.** A session holder. The frontend compares it with its own and shows a "please reload" banner on a difference; nothing is refused. It is carried only by the current-account read and the `hello` frame, never by an unauthenticated response or a health endpoint, so a visitor cannot fingerprint the release (D7; O7b). | Field of the current-account read and of `hello` | None | ADR 0020 O8d, S1c; D7 |
 
@@ -325,6 +337,9 @@ The username and display-name identifiers are `01`'s (ADR 0020 Q2b, Q3b).
 | Rename or delete a channel | **ADR 0020.** A server administrator, or the creator while the creator has access. Deleting the last channel is refused (SRV-2). Deletion deletes every message in the channel under MSG-4, removes its assignments and grants, writes one ledger entry for the channel (ADR 0021 Q9c; MSG-13), and is audited. | `PATCH`/`DELETE /…/channels/{channel}` | `LastChannelDeletionForbidden`; `ChannelNameInvalid`, `ChannelNameTaken` on rename; `Forbidden`; `NotFound` | ADR 0020 R4g, R6o; ADR 0021 Q9c |
 | Manage private-channel access (add or remove a member) | Per SRV-6: the creator while it has access, or a server administrator. An added member cannot manage access. A non-member instance administrator cannot. Audited. | `POST`/`DELETE /…/channels/{channel}/access/{account}` | Not named | ADR 0020 R4b, R4e, R6o |
 | Revoke or restore the creator's access | A server administrator, subject to SRV-7. A creator who lost administrator status becomes subject to revocation from that moment. Revocation leaves the creator's messages in place. Audited. | `POST`/`DELETE /…/channels/{channel}/creator-access` | Not named | ADR 0020 R4d, R4j, R6o |
+| List the registered agents | A server administrator of any server, or an instance administrator, member or not (AGT-21); server administrators use it to choose an agent to add. Each entry is the agent's details: identifier, display name, description, the "External" mark, the model provider, and every service destination by name, each with its inside or external mark, and the disclosure fingerprint of that external set (`09` P16; AGT-24); never a credential, endpoint secret, or run data. | `GET /…/agents` (illustrative) | `Forbidden` for any other account (`03`) | AGT-21; AGT-3, AGT-13, AGT-20 |
+| List a channel's agents | **Supporting.** Whoever can see the channel. Returns the agents assigned to it, each with the same details as the registered-agent list, so every member who can see the channel sees which assigned agents are external (`09` P16). | `GET /…/channels/{channel}/agents` (illustrative) | `NotFound` for a caller who cannot see the channel | AGT-13, AGT-20 |
+| Add or remove an agent in a channel | A server administrator (AGT-3), for any channel of the server, private included; never a direct-message conversation. Writes `agent.assigned` or `agent.unassigned` on the server-control stream in the same transaction; adding a present assignment or removing an absent one succeeds with no event (`09` P4). Removal writes a ledger entry (MSG-13; ADR 0021 AG15). Adding grants no person access to the channel (SRV-5). | `PUT`/`DELETE /…/channels/{channel}/agents/{agent}` (illustrative) | `AgentAssignmentForbidden`; `AgentNotFound`; `AgentDirectMessageUnsupported` for a direct-message conversation; `NotFound` for a caller who cannot see the channel | AGT-3; ADR 0021 AG15; `03`; `09` P4 |
 | Leave a server | The member themselves. Refused under ADM-9. Clears any private-channel grant at once and invalidates the member's unaccepted invitations (SRV-14). | `DELETE /…/servers/{server}/membership` | `ServerRequiresAdministrator` | ADR 0020 R4e; SRV-14; concurrency delegated (DOC-2) |
 | Remove a member | A server administrator, with no reason required (ADM-12), and not themselves (they leave instead). Refused under ADM-9. Clears grants at once and invalidates the removed member's unaccepted invitations (SRV-14). Audited. | `DELETE /…/servers/{server}/members/{account}` | `MemberRemovalForbidden` (also for self-removal); `ServerRequiresAdministrator`; `NotAMember` for a non-member target | ADR 0020 R6f, R4e, R4h, R6o; SRV-14 |
 | Appoint a server administrator | Any server administrator (ADM-10), after confirming in the interface. Takes effect immediately with no acceptance step. Audited. | `POST /…/servers/{server}/administrators` | `NotAMember` for a non-member target | ADR 0020 R2a, R2f |
@@ -361,11 +376,11 @@ invitation response never returns the code again after issuance, because only th
 
 | Action | Actor and check | Proposed call shape | Confirmed refusals | Decided by |
 | --- | --- | --- | --- | --- |
-| Read current channel messages | Whoever can see the channel. A deleted message appears as a content-free "Message deleted" placeholder with author and time, from its tombstone. | `GET /…/channels/{channel}/messages` | Not named | ADR 0020 Q13e, M4a |
-| Send a channel message | Whoever can see the channel. Authorized before any write or event (RT-7). The body is Markdown source text of at most 4,000 code points. | `POST /…/channels/{channel}/messages` | `MessageTooLong` over the limit | ADR 0020 M2f, M6e–g; `01` |
-| Edit one's own message | The author, before 24 hours (MSG-1). An edit that loses a race to a delete gets `not_found`. No administrator may edit another account's message. | `PATCH /…/messages/{message}` | `EditWindowExpired`; `MessageTooLong` | ADR 0020 Q13c, M4e; transport delegated (Q13a) |
+| Read current channel messages | Whoever can see the channel. A deleted message appears as a content-free "Message deleted" placeholder with author and time, from its tombstone. Agent replies carry the P32 author and reply link. | `GET /…/channels/{channel}/messages` | Not named | ADR 0020 Q13e, M4a; `09` P3, P11 |
+| Send a channel message | Whoever can see the channel. Authorized before any write or event (RT-7). The body is Markdown source text of at most 4,000 code points. A message tagging assigned agents is checked for the author's disclosure acknowledgements and writes its run requests in the same transaction (`04` P4); runs report back only through the P33 frames, never in this response. | `POST /…/channels/{channel}/messages` | `MessageTooLong` over the limit; `AgentDisclosureNotAcknowledged` when a tagged external agent's current notice is unacknowledged, with nothing written | ADR 0020 M2f, M6e–g; `01`; AGT-10, AGT-13; `09` P6, P7, P16 |
+| Edit one's own message | The author, before 24 hours (MSG-1). An edit that loses a race to a delete gets `not_found`. No administrator may edit another account's message, and no one edits an agent reply (AGT-12). An edit never starts a run (AGT-10). | `PATCH /…/messages/{message}` | `EditWindowExpired`; `MessageTooLong`; `AgentReplyNotEditable` for an agent reply | ADR 0020 Q13c, M4e; transport delegated (Q13a); AGT-12; `09` P13 |
 | Delete one's own message | The author. No time limit is stated. | `DELETE /…/messages/{message}` | None named | ADR 0020 M4a, M4e |
-| Delete another member's server message | A server administrator, including a member instance administrator (MSG-6). A non-member instance administrator is refused. Audited. | `DELETE /…/messages/{message}` | Not named | ADR 0020 R6m |
+| Delete another member's server message | A server administrator, including a member instance administrator (MSG-6). A non-member instance administrator is refused. Audited. For an agent reply, the tagging user may also delete it, and auditing follows `09` P13 (AGT-12). | `DELETE /…/messages/{message}` | `Forbidden` for any other member (`03`) | ADR 0020 R6m; AGT-12; `09` P13 |
 | View previous versions of a server message | A server administrator, including a member instance administrator (MSG-2). Audited. | `GET /…/messages/{message}/versions` | Not named | ADR 0020 Q16b |
 | Start or read a 1:1 conversation | Any registered account (DM-1). The start names the peer by its case-insensitive username in the request body (Q2a); an unknown or deleted username gets `NotFound`. Each pair has exactly one conversation, which a repeat start, from either side, returns rather than creating another; an account may message itself. Starting a conversation, and resolving a peer, is limited to 30 per account per hour (configurable; ADR 0021); over the limit gets `rate_limited`. | `POST /…/conversations`; `GET /…/conversations/{conversation}` | `NotFound` | ADR 0020 Q12a, Q12b |
 | List one's own conversations | **ADR 0020.** A session holder. Returns only the conversations it takes part in, each with the other participant (display name and `@username`) and the last activity time, never content. | `GET /…/conversations` (illustrative) | None named | ADR 0020 Q12a, Q3c |
@@ -385,17 +400,29 @@ fetches missed content over HTTP.
 
 These pairs share one proposed operation, with different authorization rather than two routes:
 
-- deleting one's own message, and an administrator deleting another member's server message;
+- deleting one's own message, an administrator deleting another member's server message, and the tagging user
+  deleting an agent reply;
 - reading a channel as a member, and reading it as an administrator.
 
 An audited action's record is not part of the HTTP or WebSocket response (AUD-1, AUD-2). The DM-access notice's
 wording and placement are a product surface (ADR 0020 R6e); the contract carries only its acknowledgement.
+
+**P32 — A message author is an account or an agent (`09` P3, P11, P21; `04` P22).** Every message, tombstone, and
+`message.created` payload names its author as one of two kinds: an account (opaque identifier, display name, and
+`@username`), or an agent (its identifier, display name, an agent marker for the "Agent" badge, and a "removed"
+marker when the agent is no longer in the build). An agent author carries no account identifier, and the event's
+`actor_account_id` is empty. An agent reply also carries a reply link naming the tagging message, which a page or
+event resolves like any message reference, to the tombstone once that message is deleted. Field names and the
+discriminator's spelling are delegated (S5a for frames; DOC-2 for HTTP models), and the discriminated form is one
+generated type, never two parallel message types.
 
 ### Administration
 
 | Action | Actor and check | Proposed call shape | Confirmed refusals | Decided by |
 | --- | --- | --- | --- | --- |
 | Read audit records | **ADR 0020.** An instance administrator, read-only, paginated by cursor. Reading is not itself audited. Records carry the A18e fields and never content, credentials, or session values. | `GET /…/admin/audit-records` (illustrative) | Not named | ADR 0020 A18d, A18e |
+| Read every agent run record | An instance administrator, member or not, read-only, paginated by cursor. Each run record carries the `09` P17 fields with its tool-call records, and never a prompt, argument, result, message content, or credential. | `GET /…/admin/agent-runs` (illustrative) | `Forbidden` for an account without instance-administrator authority (`03`) | AGT-17; `03`; `09` P17 |
+| Read a server's agent run records | A server administrator of that server, for the server's channels, private ones included; same fields and paging as above. These two reads back the AGT-22 run-record page (`07` P51), which adds no operation. | `GET /…/servers/{server}/agent-runs` (illustrative) | `Forbidden` for a member who is not a server administrator; `NotFound` for a non-member (R6h) | AGT-17; `03`; `09` P17 |
 
 The confirmed instance-administrator powers in this inventory are:
 
@@ -405,7 +432,8 @@ The confirmed instance-administrator powers in this inventory are:
 - server-administrator status where the administrator is a member;
 - recovery, including the list of servers needing it and the recovery member list (ADM-15);
 - reading audit records;
-- reading every agent run record (AGT-17), an operation `09` stage 1 adds to this inventory.
+- reading every agent run record (AGT-17), shown on the run-record page (AGT-22);
+- listing the registered agents (AGT-21).
 
 Instance administrators have no other power (ADR 0020 R6b). The contract must not expose a general "read any
 server" operation, any listing or search of conversations, any in-product appointment or removal of instance
@@ -447,6 +475,12 @@ find it convenient.
 | Deployment setup over HTTP | Operator action | AUTH-13; ADR 0020 A10a |
 | Read a backup or trigger a restore | Operator procedure under MSG-8 | MSG-8; ADR 0020 M4d |
 | Federation discovery or cross-instance delivery | Later work | ARCH-7; area 8 |
+| Define, register, or configure an agent in-product | Agents are build-time code; providers, destinations, and credentials are operator configuration | AGT-1, AGT-2, AGT-6; EXT-5 |
+| Add an agent to a direct-message conversation | Not in the first release | AGT-3 |
+| Edit an agent reply | Never granted | AGT-12 |
+| Confirm, approve, or cancel an agent's tool call | No confirmation step exists | AGT-17 |
+| Read a run's prompt, arguments, results, or output | Never recorded | AGT-17; `09` P17, P18 |
+| Set an agent usage limit or budget | Concord sets none | AGT-15 |
 
 ## Proposed request and response conventions
 
@@ -575,9 +609,9 @@ exists and carries one undifferentiated refusal (ADR 0020 S5d).
 | Category | Meaning | Typical cause |
 | --- | --- | --- |
 | `unauthenticated` | No usable session, or an expired or revoked one | Missing cookie, expiry, sign-out, revocation. One client-visible outcome, `SessionRequired`; the cause is logged server-side only (ADR 0020 A11) |
-| `forbidden` | A valid session whose account can see the resource but lacks the permission (ADR 0020 R6h) | A member who is not an administrator renaming the server; a send before the DM-access notice is acknowledged; a one-time-password session making any request but those P31 allows. A creator whose private-channel access was revoked cannot see the channel and gets `not_found` |
+| `forbidden` | A valid session whose account can see the resource but lacks the permission (ADR 0020 R6h) | A member who is not an administrator renaming the server; a send before the DM-access notice, or a tagged external agent's notice, is acknowledged; a one-time-password session making any request but those P31 allows. A creator whose private-channel access was revoked cannot see the channel and gets `not_found` |
 | `not_found` | Absent, or not visible to the caller (ADR 0020 R6h) | A non-member acting on a server, an unadded member on a private channel, a non-participant on a conversation |
-| `conflict` | Conflicts with current state or an invariant | `ServerRequiresAdministrator`, `LastChannelDeletionForbidden`, `InvitationAlreadyUsed`, `InvitationExpired`, `AlreadyMember`, `UsernameAlreadyTaken`, `RecoveryNotRequired`, `RecoveryTargetUnusable` |
+| `conflict` | Conflicts with current state or an invariant | `ServerRequiresAdministrator`, `LastChannelDeletionForbidden`, `InvitationAlreadyUsed`, `InvitationExpired`, `AlreadyMember`, `UsernameAlreadyTaken`, `RecoveryNotRequired`, `RecoveryTargetUnusable`, `AgentDisclosureChanged` |
 | `validation_failed` | Malformed, or violates a confirmed input rule | Unknown field, bad identifier, invalid body, a name or body outside its ADR 0020 limits, a rejected password |
 | `rate_limited` | A registration, sign-in, invitation-acceptance, invitation-issuance, or conversation-start limit was reached, including a current-password re-entry counted against the sign-in limit and a peer resolution counted against the conversation-start limit (30 per account per hour, configurable; AUTH-14; ADR 0020 Q7i; ADR 0021) | Source from `X-Forwarded-For` through trusted proxies (A8c); the refusal is `RateLimited` with a `Retry-After` header (A8g, chosen at stage 1), and invitation issuance keeps `InvitationIssuanceLimitReached` |
 | `replay_unavailable` | A WebSocket cursor is outside retention or otherwise unusable | A cursor older than the 7-day retention (ADR 0020 M3a); the name is delegated (M2e) |
@@ -618,6 +652,14 @@ exists and carries one undifferentiated refusal (ADR 0020 S5d).
 | `RecoveryTargetUnusable` | `01` (ADR 0021 ADM-15a); a recovery pick that is deactivated or restore-locked, or a self-join while a usable member exists | `conflict` |
 | `DirectMessageNoticeNotAcknowledged` | `03` (ADR 0020 R6e); a DM send before the DM-access notice is acknowledged; name delegated (DOC-2) | `forbidden` |
 | `AuditWriteFailed` | `03` (AUD-4; R6i); an audited action's record cannot be written, so the action fails and changes no state | `internal` |
+| `AgentNotFound` | `09` (P4); an assignment or acknowledgement names an agent that is not registered | `not_found` |
+| `AgentAssignmentForbidden` | `09` (AGT-3); someone who is not a server administrator adds or removes an agent | `forbidden` |
+| `AgentDirectMessageUnsupported` | `09` (AGT-3); an assignment names a direct-message conversation | `validation_failed` |
+| `AgentDisclosureNotAcknowledged` | `09` (P16); a send tags an assigned external agent whose current notice its author has not acknowledged; nothing is written | `forbidden` |
+| `AgentReplyNotEditable` | `09` (AGT-12; P13); an edit of an agent reply | `forbidden` |
+| `AgentDisclosureChanged` | `09` (AGT-24; P16); an acknowledgement's fingerprint is not the agent's current external set, so nothing is recorded | `conflict` |
+| `AgentRegistrationInvalid` | `09` (P2); a startup refusal, not an HTTP response | — |
+| `AgentRunFailed` | `09` (P19); carried only by the `agent.failed` frame (P33) with its reason category, never as an HTTP response to the tagging message | — |
 | `InstanceIdentityInvalid` | `01`; a `concord setup` refusal, not an HTTP response; name delegated (DOC-2) | — |
 | `InvalidCredentials` | `02`; one generic sign-in refusal for every cause (ADR 0020 A5) | `unauthenticated` |
 | `SessionRequired` | `02`; the single outcome for a missing, expired, or revoked session (ADR 0020 A11). `SessionExpired` and `SessionRevoked` are retired | `unauthenticated` |
@@ -675,9 +717,9 @@ cap, and whether they are configurable (S3a, delegated). The contract must not h
 - Message history uses the per-stream order (RT-2), never arrival order, a timestamp, an identity value, or a
   global sequence. Serialization is D6. Control events live on their own per-server stream, with no order against
   message events (ADR 0020 M1a).
-- Channels are listed alphabetically (ADR 0020 Q9a). Other lists with no confirmed order (servers, members,
-  invitations, sessions, audit records) use a stable tie-break, such as creation order plus identifier, so paging
-  neither duplicates nor skips an item while the list changes. The exact order is S3c's (delegated).
+- Channels are listed alphabetically (ADR 0020 Q9a). Other lists with no confirmed order (servers, members, invitations,
+  sessions, audit records, agent run records, agents) use a stable tie-break, such as creation order plus identifier, so
+  paging neither duplicates nor skips an item while the list changes. The exact order is S3c's (delegated).
 
 The contract should support both directions for message history, older messages before a cursor and newer ones
 after it, rather than making the client reverse a page. S3b (delegated) decides whether both are exposed and
@@ -887,6 +929,25 @@ per-connection queue is bounded (P7). When it overflows, the server closes the c
 "resync required", and the client resyncs over HTTP. It never silently discards an authorized event. The queue
 size (M2d) and close code value (S5b) are delegated.
 
+### Agent frames and assignment events
+
+**P33 — Agent signals are transient frames, not events (`04` P20; `09` P14, P19).** Three server-to-client frames
+sit outside the P26 envelope: they carry no `event_id`, take no stream sequence, advance no cursor, and are never
+replayed or resynced, so a frame missed while disconnected is lost.
+
+| Frame | Sent to | Carries |
+| --- | --- | --- |
+| `agent.working` | Connections whose account can see the channel, authorized at send time (RT-5) | The agent, the channel, the tagging message, and an expiry no later than the run's timeout deadline |
+| `agent.idle` | The same connections, when the run ends with or without a reply | The agent, the channel, and the tagging message |
+| `agent.failed` | Only the tagging user's connections | The agent, the channel, the tagging message, and the `09` P19 reason category (`AgentRunFailed`) |
+
+None carries message content, a prompt, a tool argument or result, model output, or a credential. How a client
+clears the working indicator is `09` P14. Frame names and fields are S5a's (delegated).
+
+`agent.assigned` and `agent.unassigned` are ordinary control events in the P26 envelope on the server-control stream,
+authorized against their channel like any other (`04` P3, P16), so a private channel's non-grantees never receive
+them. They carry the agent and the channel, never a credential or destination endpoint.
+
 ### What the WebSocket does not carry
 
 Under P1 and `04` P13, the WebSocket is not a write path. It carries no credential in its URL. It is not an
@@ -1030,7 +1091,7 @@ renderer) and any S5 WebSocket schema tool are recorded here when they are chose
 | Area 6 | Configuration keys, packaging, setup command, TLS and proxy, backup tooling, audit storage, proxy access logs | The contract names none of those keys |
 | Area 7 | The frontend extension API v1 (EXT-2, EXT-3) | Manifest format, navigation contract, extension-point catalogue |
 | Area 8 | Instance-qualified identifiers and cross-instance trust | Federation protocol and discovery |
-| `09-backend-agents.md` | Nothing yet. Its dev-plan stage 1 amends this document: operations to list registered agents and a channel's agents, add and remove an assignment, acknowledge an external agent's notice (AGT-13, AGT-20), and read run records (AGT-17), plus the author representation for agent messages | Agent contracts until that amendment lands |
+| `09-backend-agents.md` | The agent operations (registered and channel agent lists with agent details, assignment, acknowledgement, run-record reads), the agent author and reply link (P32), the agent frames (P33), the AGT-12 delete and edit rules, and the agent identifiers | Agent registration, runs, tools, disclosure rules, record contents, and the reason categories |
 
 ADR 0020 and ADR 0021 answer every question this contract waited on from `01` to `04` and its own S items that
 needed the user. What remains is delegated (D1 to D9 and the ADR 0017 list) or deferred (S1a).
@@ -1398,6 +1459,26 @@ proposal is the subject, the test uses the proposed shape.
     set, or the ledger ahead of the anchor, they get `503` with `RestoreRequired`, and never `RestoreInProgress`,
     until `concord restore` succeeds. Each body uses the P10 envelope and carries no secret or content.
     *Determinable* (AUD-4; MSG-7; ADR 0020 R6e, M4d; ADR 0021; `03`, `06`).
+66. **T66 — The agent operations, author representation, and frames follow the contract.** Setup: an isolated
+    PostgreSQL database, a test-registered internal agent `x` and external agent `y` running under PydanticAI's
+    `TestModel`, a server with a non-private and a private channel, and an injected clock. Given the artifact, the
+    inventory's agent rows each have an operation, and every agent author in the schema is one discriminated type.
+    An account that administers no server listing the registered agents gets `forbidden` with `Forbidden`, and an
+    instance administrator who is a member of no server gets the list. A member who is not a server administrator
+    adding `x` gets category `forbidden` with
+    `AgentAssignmentForbidden`; an unknown agent gets `not_found` with `AgentNotFound`; a send tagging `@y` before
+    acknowledgement gets `forbidden` with `AgentDisclosureNotAcknowledged` and writes nothing; editing `x`'s reply
+    gets `forbidden` with `AgentReplyNotEditable`. Acknowledging `y` with a stale fingerprint gets `conflict` with
+    `AgentDisclosureChanged` and records nothing. After acknowledging `y` with the fingerprint from its details, the
+    current-account read lists it with that fingerprint, and
+    after that account is deleted no acknowledgement of it remains. The
+    channel's agent list shows `y` as external with its provider and destination names and no endpoint secret or
+    credential. A page holding `x`'s reply gives it an agent author with no account identifier and a reply link to
+    the tagging message, which resolves to the tombstone after that message is deleted. The run-record reads return
+    only `09` P17 fields, to the readers the inventory names. The `agent.working`, `agent.idle`, and `agent.failed`
+    frames carry no `event_id`, stream sequence, or content, and a replay from a cursor returns none of them.
+    Behaviour behind these operations is tested in `09` (T3, T4, T12, T15 to T17, T19, T20, T24). *Determinable*
+    (AGT-3, AGT-12, AGT-13, AGT-17, AGT-18, AGT-21, AGT-23, AGT-24; P32, P33).
 
 ## Acceptance criteria
 
@@ -1406,8 +1487,8 @@ proposal is the subject, the test uses the proposed shape.
   session, and the ADR 0020 rows (own sessions, account self-deletion, the DM-access acknowledgement, read
   positions, invitation revocation, server and channel rename and deletion, the recovery server and member lists,
   the instance-administrator DM view, and the audit read), the own display-name change and conversation list, and
-  the server invitation list (SRV-14). Reset and recovery are absent, and every action without a
-  contract is listed as deliberately absent.
+  the server invitation list (SRV-14), and the agent rows (`09`). Reset and recovery are absent, and every action
+  without a contract is listed as deliberately absent.
 - [ ] No endpoint, method, relative path, field, status, frame, generator command, or dependency version is
   presented as approved. Each is marked `P<n>`, `S<n>`, or `D<n>`.
 - [ ] No confirmed action is described as a confirmed endpoint, and no domain identifier as a confirmed status
@@ -1448,6 +1529,8 @@ proposal is the subject, the test uses the proposed shape.
   or triggers a restore. The restore gate is MSG-7 to MSG-9, MSG-12, and MSG-13, with the ADR 0020 M4b–M4d order as
   revised by ADR 0021.
 - [ ] Delivery meets RT-3 to RT-6 and ADR 0020 M1a, M2a, M2c, M3a, and M5a–d.
+- [ ] Message authors are accounts or agents in one discriminated type with the agent reply link (P32), and the
+  agent frames are transient, content-free, and outside the event envelope (P33) (T66).
 - [ ] Rendering meets MSG-10 and ADR 0020 M6a–g, with the renderer chosen under D3.
 - [ ] Lists paginate by cursor (API-3), with the encoding chosen under D2. Message order follows RT-2, with
   serialization chosen under D6. Pagination tests assume no snapshot isolation.
@@ -1472,7 +1555,7 @@ proposal is the subject, the test uses the proposed shape.
   (area 6).
 - Frontend extension points (area 7).
 - Federation (area 8).
-- Agent contracts (`09`; AGT-1 to AGT-20), until `09` stage 1 adds its operations here.
+- Agent definition, registration, runs, tools, and record contents (`09`; AGT-1 to AGT-24).
 - File uploads, voice, video, horizontal scaling, runtime plugins, and GitLab SSO (ARCH-6, ARCH-7).
 - Presence, typing indicators, read receipts, reactions, threads, user mentions, search, notifications, and push.
 
@@ -1534,7 +1617,8 @@ implementation's pinned dependencies.
   `after` a cursor (newer). With no cursor, a read returns the newest page.
 - **S3c — closed at stage 1.** Servers by case-folded name, members by join time, invitations by creation time,
   sessions newest first, and audit records newest first; each list breaks ties by identifier. Channels are
-  alphabetical (ADR 0020 Q9a).
+  alphabetical (ADR 0020 Q9a). Agent run records are newest first by start time and agent lists are by identifier,
+  chosen at `09` stage 1.
 - **S3d — closed at stage 1.** An invalid or unresolvable cursor on a non-message list is `validation_failed` with
   `details` naming the `cursor` field and no domain identifier; the client fetches the first page again. The
   event-resume position is a per-stream `(stream, sequence)` pair, separate from list cursors, and one outside
@@ -1546,9 +1630,9 @@ implementation's pinned dependencies.
 - **S4c — Whether the generated output records a schema version or hash.** It is for diagnosis only, never runtime
   rejection (P14).
 - **S4d — Whether WebSocket frame types get their own generated schema and CI check.** Within P20.
-- **S5a — WebSocket frame names and fields.** For `hello`, `subscribe`, `subscribed`, `event`, `error` (including
-  a replay refusal), and `stream_ended` (ADR 0020 M5c). "Resync required" is a close code, not a frame (M2c).
-  Constrained by P24 to P30.
+- **S5a — WebSocket frame names and fields.** For `hello`, `subscribe`, `subscribed`, `event`, `error` (including a
+  replay refusal), `stream_ended` (ADR 0020 M5c), and the agent frames (P33). "Resync required" is a close code, not a
+  frame (M2c). Constrained by P24 to P30.
 - **S5b — Post-upgrade close codes and error frames.** Close codes for a revoked or expired session and for backlog
   overflow ("resync required", M2c); the error frame for a replay refusal (M3a). Constrained by ADR 0020 M2c, M3a,
   A23a, and M5c.
@@ -1559,8 +1643,8 @@ implementation's pinned dependencies.
 ## Dev plan
 
 Stages are provisional. D1 to D9 and the ADR 0017 S items are implementation choices, made and recorded at the
-stage that needs them. Implementation starts only when the user asks (DOC-1). `09` stage 1 amends this document
-with the agent operations before stage 1 here begins, so the skeleton enumerates them too.
+stage that needs them. Implementation starts only when the user asks (DOC-1). `09` stage 1 added the agent
+operations to the inventory, so the skeleton enumerates them too.
 
 1. **Error and input conventions.** Record S2a, S2b, and the S3 choices first, because every later stage maps to
    them. Implement the envelope and status mapping, P5 to P8 with the ADR 0021 A1d derived token, P31, and the
@@ -1594,7 +1678,9 @@ with the agent operations before stage 1 here begins, so the skeleton enumerates
      usability (R2a–g; ADM-14; ADR 0021);
    - message send, edit, and delete, DM start, the own conversation list, DM reads and sends, the DM-access
      acknowledgement, and read positions (Q12a–c, R6e, M6g);
-   - the instance-administrator DM view with attempt auditing, and the audit read (R6b; A18d, A18e).
+   - the instance-administrator DM view with attempt auditing, and the audit read (R6b; A18d, A18e);
+   - the agent operations, the P32 author representation, and the AGT-12 delete and edit rules, built with `09`
+     stages 3, 6, and 7 (T66).
 
    Each operation calls the area 3 authorization decision and the area 4 write path, and each refusal changes no
    state and writes no ledger entry. Rate-limit thresholds are chosen under D5 and the renderer under D3. Each
@@ -1608,7 +1694,8 @@ with the agent operations before stage 1 here begins, so the skeleton enumerates
    - per-server control and per-account personal streams (M1a);
    - delivery-time authorization (RT-5), with any subscription check never the only gate;
    - the body-free envelope with the release version in `hello` (D7);
-   - replay and resync, duplicate handling, and the pre-upgrade refusal.
+   - replay and resync, duplicate handling, and the pre-upgrade refusal;
+   - the P33 agent frames and the assignment control events, with `09` stage 6.
 
    A lost access filters only that resource (RT-6; WS-9). Keep the WebSocket free of writes (M2f). Check access at
    subscribe and reconnect as well (M5a), and send instance administrators no live DM events (M5d). Tests T28 to
