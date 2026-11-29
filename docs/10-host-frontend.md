@@ -761,6 +761,18 @@ channel, send, and receive live in a second window.
    administrator message deletion and previous versions (P15, P17), and private-channel access with UI-2's read once
    it lands in `05` (P16), adding UI-2's read to the backend as this stage's prerequisite. Tests T12, T21 to T24, T27
    (server part), T37.
+   Progress (2026-11-29), part 1 of 2: UI-2's read is built as `GET /api/v1/channels/{channel}/access`
+   (`readChannelAccess`), with T37 passing. Invitations are built: any member issues one from the server's actions
+   and sees the link and the bare code once, each copyable; `/join` takes the code from the fragment into memory
+   before the router exists (so no URL, history entry, or history state ever holds it), removes the fragment from
+   the address bar, lets a signed-out visitor sign in or register in place, then accepts with the code in the body
+   and opens the server, showing each refusal by identifier. Channel creation sends the private flag, and leaving
+   shows `ServerRequiresAdministrator`. T21 passes, with T23's creation flag and T22's leave refusal; a manual
+   headless Brave check, scripted against a real backend and not part of the test suite, issued an invitation as the
+   administrator and, in a second signed-out context, opened the link, registered in place, and joined. Still to
+   come (part 2): the administration controls (outstanding invitations, appoint and demote, removal, server and
+   channel rename and delete, administrator message deletion and previous versions), private-channel access
+   management on UI-2's read, and T12, the rest of T22 to T24, and T27's server part.
 6. **Direct messages.** Conversation list, start by username, the header notice and acknowledgement gate, read-only
    conversations, and the read-position divider when its operation lands (P18, P19). Tests T25.
 7. **Instance administration.** The P20 pages, offered by UI-1's flag (stage 1), each as its operation lands; the

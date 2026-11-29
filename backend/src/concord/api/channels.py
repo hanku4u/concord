@@ -205,6 +205,48 @@ def _audit_access(connection: Connection, request: Request, current: CurrentSess
                                   current.account_id, server_id=found.server_id), request.app.state.clock)
 
 
+class AccessMember(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: str
+    username: str
+    display_name: str
+
+
+class AccessList(BaseModel):
+    """A private channel's access list (UI-2): no content, only who may see the channel."""
+
+    model_config = ConfigDict(extra="forbid")
+    grantees: list[AccessMember]
+    creator: AccessMember | None  # None once the creator's membership ended (the creator column is cleared)
+    creator_access_revoked: bool
+
+
+@router.get("/channels/{channel}/access", operation_id="readChannelAccess", response_model=AccessList,
+            responses=_REFUSALS)
+def read_access(channel: str, current: SessionDep, request: Request) -> AccessList:
+    """The creator while their access stands, or a server administrator of the channel's server (UI-2; SRV-6, SRV-7).
+    A caller who cannot see the channel gets ``NotFound``, one who can but may not manage it ``Forbidden`` (R6h).
+    A non-private channel has no access list and gets ``NotFound``, as its management operations do, so the refusal
+    discloses no more than the channel's visibility (delegated, DOC-2). A read: not audited (AUD-1)."""
+    with request.app.state.engine.connect() as connection:
+        found, held = visible_channel(connection, channel, current)
+        if not found.private:
+            raise not_found()
+        if not can_manage(found, held):
+            raise forbidden()
+        rows = connection.execute(text(
+            "SELECT a.id, a.username, COALESCE(a.display_name, a.username) AS display_name FROM channel_grants g"
+            " JOIN accounts a ON a.id = g.account_id WHERE g.channel_id = :c ORDER BY a.username COLLATE \"C\""),
+            {"c": channel}).all()
+        creator = connection.execute(text(
+            "SELECT a.id, a.username, COALESCE(a.display_name, a.username) AS display_name FROM accounts a"
+            " WHERE a.id = :a"), {"a": found.creator_account_id}).one_or_none() if found.creator_account_id else None
+    member = lambda row: AccessMember(account_id=row.id, username=row.username,  # noqa: E731
+                                      display_name=row.display_name)
+    return AccessList(grantees=[member(r) for r in rows], creator=member(creator) if creator else None,
+                      creator_access_revoked=found.creator_access_revoked)
+
+
 @router.post("/channels/{channel}/access/{account}", operation_id="grantChannelAccess", status_code=204,
              responses=_REFUSALS)
 def grant_access(channel: str, account: str, current: SessionDep, request: Request) -> Response:

@@ -6,9 +6,12 @@ import { useRoute, useRouter } from "vue-router";
 import { describe } from "../errors";
 import { isLost, live } from "../live";
 import { session, signOut } from "../session";
+import { call } from "../api/typed";
 import { loadServer, loadServers, servers } from "../stores/servers";
 import ChannelPane from "./ChannelPane.vue";
+import CreateChannel from "./CreateChannel.vue";
 import CreateServer from "./CreateServer.vue";
+import InvitePanel from "./InvitePanel.vue";
 import Settings from "./Settings.vue";
 
 const route = useRoute();
@@ -58,12 +61,23 @@ watch(
     await show(() => loadServer(id));
     // A server opens on its first channel, in the order returned (Q9a).
     const first = servers.channels[id]?.[0];
-    if (!channelId.value && first && serverId.value === id) {
+    if (route.name === "server" && first && serverId.value === id) { // a bare server route only
       await router.replace({ name: "channel", params: { server: id, channel: first.id } });
     }
   },
   { immediate: true },
 );
+
+/** Leave the server (ADM-9: `ServerRequiresAdministrator` when the last administrator would go). */
+async function leaveServer(): Promise<void> {
+  const id = serverId.value;
+  if (!id || !window.confirm(`Leave ${detail.value?.name ?? "this server"}?`)) return;
+  const left = await show(() => call("delete", "/api/v1/servers/{server}/membership", { params: { server: id } }));
+  if (left === undefined && error.value) return;
+  delete servers.details[id];
+  await show(loadServers);
+  await router.replace({ name: "home" });
+}
 
 async function leave(): Promise<void> {
   await signOut();
@@ -97,6 +111,11 @@ async function leave(): Promise<void> {
     <aside class="list" aria-label="Channels">
       <template v-if="detail">
         <h2 class="list-title">{{ detail.name }}</h2>
+        <nav class="server-actions" aria-label="Server actions">
+          <RouterLink :to="{ name: 'invite', params: { server: detail.id } }">Invite people</RouterLink>
+          <RouterLink :to="{ name: 'new-channel', params: { server: detail.id } }">Create channel</RouterLink>
+          <button type="button" class="link" @click="leaveServer">Leave server</button>
+        </nav>
         <ul class="channels">
           <li v-for="item in channels" :key="item.id">
             <RouterLink
@@ -118,6 +137,9 @@ async function leave(): Promise<void> {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <CreateServer v-if="route.name === 'new-server'" />
       <Settings v-else-if="route.name === 'settings'" />
+      <InvitePanel v-else-if="route.name === 'invite' && detail" :key="detail.id" :server="detail.id"
+                   :name="detail.name" />
+      <CreateChannel v-else-if="route.name === 'new-channel' && detail" :server="detail.id" />
       <ChannelPane v-else-if="channel" :key="channel.id" :channel="channel" />
       <!-- P29: a channel lost while open may also have left the list; the notice stays either way. -->
       <p v-else-if="channelId && isLost({ kind: 'channel', id: channelId })" class="empty" role="status">

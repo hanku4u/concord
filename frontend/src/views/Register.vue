@@ -10,6 +10,7 @@ import { fieldErrors, formError } from "../errors";
 import { register } from "../session";
 import RecoveryNotice from "./RecoveryNotice.vue";
 
+const props = defineProps<{ embedded?: boolean }>(); // inside another page (`/join`): stay on it
 const router = useRouter();
 const username = ref("");
 const displayName = ref("");
@@ -26,7 +27,7 @@ async function submit(): Promise<void> {
   try {
     await register(username.value, password.value, displayName.value);
     password.value = "";
-    await router.replace({ name: "home" });
+    if (!props.embedded) await router.replace({ name: "home" });
   } catch (refusal) {
     if (refusal instanceof ApiError && refusal.domainError === "SetupRequired") {
       unavailable.value = true;
@@ -43,7 +44,7 @@ const describedBy = (field: string, id: string) => (fields.value[field] ? id : u
 </script>
 
 <template>
-  <main class="centered">
+  <component :is="embedded ? 'div' : 'main'" :class="embedded ? 'embedded' : 'centered'">
     <section v-if="unavailable" class="card" aria-labelledby="register-title">
       <h1 id="register-title">Registration isn't open yet</h1>
       <p>This deployment hasn't been set up yet. Ask its operator.</p>
@@ -75,7 +76,9 @@ const describedBy = (field: string, id: string) => (fields.value[field] ? id : u
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <button type="submit" :disabled="busy">Create account</button>
       <RecoveryNotice />
-      <p class="muted">Already have an account? <RouterLink :to="{ name: 'sign-in' }">Sign in</RouterLink></p>
+      <p v-if="!embedded" class="muted">
+        Already have an account? <RouterLink :to="{ name: 'sign-in' }">Sign in</RouterLink>
+      </p>
     </form>
-  </main>
+  </component>
 </template>
