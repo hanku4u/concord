@@ -21,6 +21,8 @@ const BY_IDENTIFIER: Record<string, string> = {
   MemberRemovalForbidden: "You can't remove that member.",
   LastChannelDeletionForbidden: "A server needs at least one channel, so its last channel can't be deleted.",
   NotAMember: "That account isn't a member of this server.",
+  ConversationReadOnly: "This conversation is read-only: the other account was deleted.",
+  DirectMessageNoticeNotAcknowledged: "Please acknowledge the notice about direct messages first.",
   InvitationIssuanceLimitReached: "You've created a lot of invitations recently. Try again later.",
   UsernameInvalid: "Use 3 to 32 lowercase letters, digits, dots, dashes, or underscores.",
   UsernameReserved: "That username is reserved.",

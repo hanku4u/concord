@@ -7,9 +7,11 @@ import { describe } from "../errors";
 import { isLost, live } from "../live";
 import { session, signOut } from "../session";
 import { call } from "../api/typed";
+import { conversations, loadConversations, startConversation } from "../stores/conversations";
 import { administers, loadServer, loadServers, servers } from "../stores/servers";
 import ChannelPane from "./ChannelPane.vue";
 import ChannelAccess from "./ChannelAccess.vue";
+import ConversationPane from "./ConversationPane.vue";
 import CreateChannel from "./CreateChannel.vue";
 import CreateServer from "./CreateServer.vue";
 import InvitePanel from "./InvitePanel.vue";
@@ -21,6 +23,28 @@ const router = useRouter();
 const error = ref<string | null>(null);
 
 const serverId = computed(() => (route.params.server as string | undefined) ?? null);
+const inDms = computed(() => route.name === "dms" || route.name === "dm");
+const conversationId = computed(() => (route.params.conversation as string | undefined) ?? null);
+const newPeer = ref("");
+
+watch(inDms, (open) => {
+  if (open && !conversations.loaded) void show(loadConversations);
+}, { immediate: true });
+
+/** Start or open a conversation by username (Q2a, Q12b); `NotFound` and `rate_limited` are shown. */
+async function startDm(): Promise<void> {
+  const username = newPeer.value.trim();
+  if (!username) return;
+  const view = await show(() => startConversation(username));
+  if (view) {
+    newPeer.value = "";
+    await router.push({ name: "dm", params: { conversation: view.id } });
+  }
+}
+
+function lastActive(iso: string): string {
+  return new Date(iso).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+}
 const channelId = computed(() => (route.params.channel as string | undefined) ?? null);
 const detail = computed(() => (serverId.value ? servers.details[serverId.value] : undefined));
 const channels = computed(() => (serverId.value ? servers.channels[serverId.value] ?? [] : []));
@@ -118,6 +142,8 @@ async function leave(): Promise<void> {
 <template>
   <div class="shell">
     <nav class="rail" aria-label="Servers">
+      <RouterLink class="rail-item dm-entry" :class="{ active: inDms }" :to="{ name: 'dms' }"
+                  title="Direct messages" aria-label="Direct messages">DM</RouterLink>
       <RouterLink
         v-for="server in servers.list"
         :key="server.id"
@@ -138,8 +164,26 @@ async function leave(): Promise<void> {
       >+</RouterLink>
     </nav>
 
-    <aside class="list" aria-label="Channels">
-      <template v-if="detail">
+    <aside class="list" :aria-label="inDms ? 'Conversations' : 'Channels'">
+      <template v-if="inDms">
+        <h2 class="list-title">Direct messages</h2>
+        <form class="copy-row new-dm" @submit.prevent="startDm">
+          <input v-model="newPeer" name="peer" placeholder="Username" aria-label="Start a conversation with" />
+          <button type="submit" class="secondary">Start</button>
+        </form>
+        <ul class="channels conversations">
+          <li v-for="item in conversations.list" :key="item.id">
+            <RouterLink :to="{ name: 'dm', params: { conversation: item.id } }"
+                        :class="{ active: item.id === conversationId }">
+              {{ item.peer.display_name }}
+              <span v-if="item.peer.username" class="muted">@{{ item.peer.username }}</span>
+              <span class="muted when">{{ lastActive(item.last_activity_at) }}</span>
+            </RouterLink>
+          </li>
+        </ul>
+        <p v-if="conversations.loaded && !conversations.list.length" class="empty">No conversations yet.</p>
+      </template>
+      <template v-else-if="detail">
         <h2 class="list-title">{{ detail.name }}</h2>
         <nav class="server-actions" aria-label="Server actions">
           <RouterLink :to="{ name: 'invite', params: { server: detail.id } }">Invite people</RouterLink>
@@ -169,6 +213,9 @@ async function leave(): Promise<void> {
     <main class="pane">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <CreateServer v-if="route.name === 'new-server'" />
+      <ConversationPane v-else-if="route.name === 'dm' && conversationId" :key="conversationId"
+                        :conversation="conversationId" />
+      <p v-else-if="route.name === 'dms'" class="empty">Pick a conversation, or start one by username.</p>
       <Settings v-else-if="route.name === 'settings'" />
       <InvitePanel v-else-if="route.name === 'invite' && detail" :key="detail.id" :server="detail.id"
                    :name="detail.name" />
@@ -185,7 +232,7 @@ async function leave(): Promise<void> {
       <p v-else class="empty">Signed in as {{ session.account?.display_name }}. Pick a server.</p>
     </main>
 
-    <aside v-if="detail" class="members" aria-label="Members">
+    <aside v-if="detail && !inDms" class="members" aria-label="Members">
       <h2 class="list-title">Members</h2>
       <ul>
         <li v-for="member in detail.roster" :key="member.account_id">

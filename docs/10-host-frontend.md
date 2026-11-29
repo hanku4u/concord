@@ -786,6 +786,17 @@ channel, send, and receive live in a second window.
    a private channel's access.
 6. **Direct messages.** Conversation list, start by username, the header notice and acknowledgement gate, read-only
    conversations, and the read-position divider when its operation lands (P18, P19). Tests T25.
+   Progress (2026-11-29): the direct-message views are built. A rail entry opens the conversation list (peer with
+   `@username`, last activity, newest first) with a start-by-username form; a conversation shows the R6e text in its
+   header permanently; while the notice is unacknowledged a first send shows it and sends nothing, cancelling keeps
+   the draft, and acknowledging calls `acknowledgeDmNotice` and then sends, with
+   `DirectMessageNoticeNotAcknowledged` re-showing it; a read-only conversation replaces the composer with an
+   explanation while the user's own messages stay deletable; a DM shows no administrator controls and no tag
+   suggestions; the conversation's stream is subscribed while it is open, and `conversation.created` re-reads the
+   list. Channel and conversation views share one message list (`MessageList.vue`). T25 passes; a manual headless
+   Brave check, scripted against a real backend and not part of the test suite, started a DM, passed the notice
+   gate, and saw the message arrive live in the other account's view. Still to come: the read-position divider
+   (P18), which waits for `05`'s read-position operation.
 7. **Instance administration.** The P20 pages, offered by UI-1's flag (stage 1), each as its operation lands; the
    link to `07` P51's run-record page. Tests T26, T27.
 8. **Rendering, security, accessibility, and acceptance.** Wire `04` stage 8's renderer into every body path (P32),
