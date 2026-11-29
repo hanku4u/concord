@@ -56,6 +56,16 @@ def username(value: str) -> str:
     return folded
 
 
+def display_name_value(value: str) -> str:
+    """``display_name`` for a value checked outside a request model: raises ``DomainError`` instead."""
+    from concord.errors import DomainError
+
+    try:
+        return display_name(value)
+    except PydanticCustomError as exc:
+        raise DomainError.named(exc.type) from None
+
+
 def display_name(value: str) -> str:
     """NFC, trimmed, 1–64 code points, no control or format characters (Q3b)."""
     normalized = unicodedata.normalize("NFC", value).strip()

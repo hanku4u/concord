@@ -88,8 +88,8 @@ def test_t1_t4_registration_creates_one_account_and_signs_it_in(ready) -> None:
     assert "Domain" not in cookie
     rows = query(application, "SELECT account_id FROM sessions WHERE credential_digest = :d", d=digest(value))
     assert [r[0] for r in rows] == [body["account"]["id"]]  # the cookie names the new session (read: stage 5)
-    for table in ("memberships", "invitations"):  # created by later stages; none exist to create yet
-        assert not query(application, "SELECT 1 FROM pg_tables WHERE tablename = :t", t=table)
+    for table in ("memberships", "invitations"):  # registration creates no membership and no invitation
+        assert query(application, f"SELECT count(*) FROM {table}")[0][0] == 0
 
 
 def test_t41_a_display_name_is_optional_and_an_extra_field_is_refused(ready) -> None:

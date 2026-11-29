@@ -1049,9 +1049,22 @@ area 2's limiter, and T92 with area 9. The agent entities are built in `09` stag
 
 1. Define the domain entities and instance-qualified identity, the two-position ladder, and role inheritance:
    instance, account, server, membership, invitation, channel, role ladder, direct-message conversation, and message
-   (ID-1, ADM-1 to ADM-3; T10, T11, T59).
-2. Enforce setup before registration with the instance identity, registration with username and display-name
-   rules, and no promotion (AUTH-13; T1–T3, T21, T57, T58, T81).
+   (ID-1, ADM-1 to ADM-3; T10, T11, T59). **Completed 2026-11-28.** Migration 0007 adds servers (with their instance
+   and name length), memberships (one per account and server, exactly one position), channels (name form and
+   per-server uniqueness, the creator of any channel, and a private creator's revoked access), private-channel
+   grants, and invitations (SHA-256 code digest only, accepted or revoked but not both, a fixed 24-hour lifetime).
+   Grants and the creator entitlement are tied to the member's membership by foreign keys, so ending a membership
+   clears them in the same statement and a creator who rejoins regains nothing (SRV-8; Q10a–c); no operation changes
+   the private flag (R4i). The instance and account came with `02` stage 1. Every lookup qualifies by instance, so a
+   reference qualified with another instance resolves to nothing. The direct-message conversation and message
+   entities are `04` stage 1's, with the event model they belong to. Delegated choices (DOC-2): positions are stored
+   as `member` and `administrator`; SRV-14's departure invalidation sets the invitation's revocation time, so a
+   rejoining issuer brings no code back.
+2. Enforce setup before registration with the instance identity, registration with username and display-name rules,
+   and no promotion (AUTH-13; T1–T3, T21, T57, T58, T81). **Completed 2026-11-28.** Setup and registration were
+   built by `02` stages 1 and 3 and are tested there; this stage adds `PATCH /api/v1/account`, the account's own
+   display-name change, where an empty value restores the username default and no operation takes another account,
+   and tests T2, T58's authority half, and T81. Still to come: T58's server-creation refusal is stage 3's.
 3. Enforce administrator-only server creation, naming, rename, and deletion; creator membership and Administrator
    with a named non-private first channel; membership-conditioned instance-administrator status; channel creation,
    naming, deletion with its grants and assignments, and the at-least-one-channel invariant; and private-channel
