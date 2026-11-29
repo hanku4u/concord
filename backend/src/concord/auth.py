@@ -28,10 +28,12 @@ class CurrentSession:
     instance: str
     username: str
     display_name: str
+    password_change_required: bool = False
 
 
 _READ = text(
-    "SELECT s.id, s.account_id, s.instance, s.absolute_deadline, s.last_used_at, a.username, a.display_name,"
+    "SELECT s.id, s.account_id, s.instance, s.absolute_deadline, s.last_used_at, s.password_change_required,"
+    " a.username, a.display_name,"
     " a.state, a.restore_locked FROM sessions s JOIN accounts a ON a.id = s.account_id AND a.instance = s.instance"
     " JOIN instance i ON i.identity = s.instance WHERE s.credential_digest = :d")
 
@@ -62,7 +64,8 @@ def authenticate(request: Request, *, record_use: bool = True) -> CurrentSession
         if row.state != "active" or row.restore_locked:
             refuse(AuthCause.ACCOUNT_UNUSABLE)
             return None
-    current = CurrentSession(row.id, row.account_id, row.instance, row.username, row.display_name or row.username)
+    current = CurrentSession(row.id, row.account_id, row.instance, row.username, row.display_name or row.username,
+                             row.password_change_required)
     if record_use:
         record(request, current)
     return current
@@ -75,13 +78,22 @@ def record(request: Request, current: CurrentSession) -> None:
                            {"now": request.app.state.clock.now(), "id": current.session_id})
 
 
-def require_session(request: Request) -> CurrentSession:
-    """A FastAPI dependency: the request's session, and its CSRF token on a state-changing method. A request refused
-    for its token is not authenticated use."""
+def require_any_session(request: Request) -> CurrentSession:
+    """A FastAPI dependency: the request's session, including a password-change-required one, and its CSRF token
+    on a state-changing method. Only the session read and the password change use it directly (P38). A request
+    refused for its token is not authenticated use."""
     current = authenticate(request, record_use=False)
     if current is None:
         raise DomainError.named("SessionRequired")
     check_csrf(request, request.app.state.csrf_secret, current.session_id)
     record(request, current)
     request.state.session = current
+    return current
+
+
+def require_session(request: Request) -> CurrentSession:
+    """The default dependency: refuses a password-change-required session with ``PasswordChangeRequired`` (P38)."""
+    current = require_any_session(request)
+    if current.password_change_required:
+        raise DomainError.named("PasswordChangeRequired")
     return current

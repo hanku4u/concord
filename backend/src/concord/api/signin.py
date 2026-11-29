@@ -40,17 +40,16 @@ def _origin(request: Request) -> None:
     check_exact_origin(request, request.app.state.config.origins)
 
 
-def _folded(username: str) -> str:
-    return username.lower() if username.isascii() else username
+def _usable(row, now) -> bool:  # noqa: ANN001
+    """An account that may sign in with its stored credential: active, not restore-locked, and, for an operator
+    one-time password, neither spent nor expired (P38; exactly 24 hours after issue is expired, A25's rule)."""
+    if row.state != "active" or row.restore_locked:
+        return False
+    return not row.one_time or (not row.one_time_spent and row.expires_at is not None and now < row.expires_at)
 
 
-def _usable(row) -> bool:  # noqa: ANN001
-    """An account that may sign in with its stored credential. One-time passwords are `02` stage 9's: until it
-    builds the password-change-required session, any one-time credential is refused, as an expired one is."""
-    return row.state == "active" and not row.restore_locked and not row.one_time
-
-
-_LOOKUP = ("SELECT a.id, a.instance, a.username, a.display_name, a.state, a.restore_locked, c.hash, c.one_time"
+_LOOKUP = ("SELECT a.id, a.instance, a.username, a.display_name, a.state, a.restore_locked, c.hash, c.one_time,"
+           " c.one_time_spent, c.expires_at"
            " FROM accounts a JOIN instance i ON i.identity = a.instance"
            " LEFT JOIN credentials c ON c.account_id = a.id AND c.kind = 'password'")
 
@@ -73,8 +72,8 @@ def sign_in(body: SignInRequest, request: Request, response: Response) -> SignIn
     # Read, then release the connection: no database connection is held while waiting for or running Argon2id.
     with state.engine.connect() as connection:
         row = connection.execute(text(_LOOKUP + " WHERE a.username = :u"),
-                                 {"u": _folded(body.username)}).one_or_none()
-    if row is None or row.hash is None or not _usable(row):
+                                 {"u": inputs.fold(body.username)}).one_or_none()
+    if row is None or row.hash is None or not _usable(row, state.clock.now()):
         state.hashing.dummy_verify(body.password)
         auth_event(AuthEvent.SIGN_IN_FAILED, source=source, account_id=row.id if row else None)
         raise refused
@@ -89,16 +88,20 @@ def sign_in(body: SignInRequest, request: Request, response: Response) -> SignIn
         # (its one verification is already spent, so its cost is unchanged).
         current = connection.execute(text(_LOOKUP + " WHERE a.id = :id FOR UPDATE OF a"),
                                      {"id": row.id}).one_or_none()
-        if current is None or current.hash != row.hash or not _usable(current):
+        if current is None or current.hash != row.hash or not _usable(current, now):
             connection.rollback()
             auth_event(AuthEvent.SIGN_IN_FAILED, source=source, account_id=row.id)
             raise refused
         if rehashed is not None:  # P43, in the session's transaction
             connection.execute(text("UPDATE credentials SET hash = :h WHERE account_id = :a AND kind = 'password'"),
                                {"h": rehashed, "a": row.id})
+        if current.one_time:  # spent by this sign-in; the session may only change the password (P38)
+            connection.execute(text("UPDATE credentials SET one_time_spent = true WHERE account_id = :a"
+                                    " AND kind = 'password'"), {"a": row.id})
         end_presented(connection, request.cookies.get(COOKIE_NAME), row.instance)  # P47
         issued = issue(connection, row.id, row.instance, state.clock, now=now,
-                       client=describe_client(request.headers.get("user-agent")))
+                       client=describe_client(request.headers.get("user-agent")),
+                       password_change_required=bool(current.one_time))
         connection.commit()
     response.headers.append("Set-Cookie", cookie_header(issued, now))
     response.headers["Cache-Control"] = "no-store"

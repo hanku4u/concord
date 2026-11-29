@@ -871,10 +871,9 @@ implementation's pinned dependencies.
   chosen at `05` stage 1.
 - **A14 — closed at stage 5:** expired rows are deleted when presented, before the cap counts, and in a startup
   sweep; revoked rows are already gone (A21a).
-- **A15f — Known-password change operation shape.** The HTTP operation and request fields (with area 5), within
-  AUTH-9, AUTH-11, and the error names above.
-- **A19d — Administrator session-ending refusal reporting.** The error identifier and representation for a refused
-  session-ending request.
+- **A15f — closed at stage 8:** `POST /api/v1/account/password` with `current_password` and `new_password`,
+  answered `204` with the replacement cookie.
+- **A19d — closed at stage 7:** `Forbidden`, with a "denied" audit record.
 - **A20a — closed at stage 3:** 32 CSPRNG bytes, base64url without padding (256 bits), no lookup prefix.
 - **A21a — closed at stage 3:** revocation deletes the session row, so a revoked session is simply absent and
   cleanup removes only expired rows.
@@ -980,11 +979,52 @@ documented process. No amendments to earlier specs are required.
 6. WebSocket authentication with area 4: WS-1 to WS-7 handshake and origin checks, WS-8 revalidation and immediate
    closure on revocation or expiry. No path may leave a receive-only connection honouring a dead session.
 7. Audit and the operator administrator commands: the AUD-2 to AUD-5 record rule, `concord admin grant` and `revoke`
-   with ledger entries and the P49 outcomes (needs `01`'s ADM-9 check) (P41, P42, P49; T30, T46, T53).
+   with ledger entries and the P49 outcomes (needs `01`'s ADM-9 check) (P41, P42, P49; T30, T46, T53). **Completed
+   2026-11-28.** `concord admin grant|revoke --username` run under the runtime credential; a change, its audit
+   record (actor "operator"), and its ledger entry (the account) commit together through the ledger writer, and a
+   no-op or refusal writes neither. `GET`, `DELETE /api/v1/accounts/{account}/sessions` and `DELETE
+   /api/v1/accounts/{account}/sessions/{session}` let an instance administrator list and end another account's
+   sessions, audited in the same transaction, which also reads the caller's authority under a share lock. Delegated
+   choices (DOC-2): A19d's refusal is `Forbidden`; a `Forbidden` or `NotFound` refusal writes one "denied" record
+   afterwards when the target is a well-formed identifier (R6p); ending all sessions of an account that holds none
+   deletes nothing and records nothing; listing another account's sessions is a read and is not audited; a deleted
+   account is `AccountNotFound` to the commands, and an unknown or deleted target account is `NotFound` to the
+   endpoints; a no-op exits `0` and reports that nothing changed, a refusal, an unknown commit outcome, or an
+   unreachable database exits `1`, and a configuration error exits `2`. Still to come: ADM-9's check finds no
+   servers until `01` stage 4 builds memberships and replaces it (named in that stage), so the
+   `ServerRequiresAdministrator` refusal is tested here by substituting the check; the ended sessions' WebSocket
+   closure is stage 6; the administration page's confirmation step is `07`'s.
 8. Known-password change: current-password re-entry under the sign-in limit, per-account serialization, row
    replacement, audit, and the ledger entry before commit; no reset or recovery path (P46, P48; T22, T56, T57, T59).
+   **Completed 2026-11-28.** A15f's shape: `POST /api/v1/account/password` with `current_password` and
+   `new_password`, answered `204` with the replacement cookie and `no-store`; the client re-reads the session for
+   its new token. The session and its CSRF token come first, then the re-entry limit for the username, then the new
+   password's policy, then one verification and the new hash outside any transaction. Under the account lock the
+   current password is re-verified only if another change committed meanwhile, so a racing change is refused with
+   `CurrentPasswordIncorrect` (T57). One transaction then replaces the hash and clears any one-time state, ends
+   every other session, replaces this session's row (same creation time and absolute deadline, idle window reset),
+   and writes the audit record, committing through the ledger writer with a password-change entry (account only).
+   Delegated choices (DOC-2): the changing session's row is locked too, and a session ended meanwhile, or an account
+   deactivated or restore-locked meanwhile, is `SessionRequired`; refusals and successes are logged as
+   `password_change_refused` and `password_changed`; a cookie's expiry is formatted in UTC whatever time zone
+   PostgreSQL returns. Still to come: the revoked sessions' and the replaced row's WebSocket closures (revoked and
+   "session renewed" close codes) are stage 6; the change that completes an operator one-time password, including
+   refusing an expired one as the current password, is stage 9; the racing sign-in that takes the lock after a
+   change is covered by stage 4's P46 test.
 9. Operator-assisted recovery: `concord account reset-password` with ADR 0021's one-time password, the
    password-change-required session, restore-lock release, no reactivation, ledger entry, and audit (P38; T51, T54,
-   T55). No in-product administrator credential reset exists (AUTH-12).
+   T55). No in-product administrator credential reset exists (AUTH-12). **Completed 2026-11-28.** `concord account
+   reset-password --username` issues the one-time password, prints it only to the operator, and in one transaction
+   replaces the credential (and any unused one-time password), ends every session, clears a restore lock, and writes
+   the audit record (actor "operator"), committing through the ledger writer with a password-change entry; a
+   deactivated account stays deactivated. A sign-in with it spends it and creates a password-change-required session
+   (migration 0006). That session may read itself, sign out, and change the password, with the one-time password as
+   the current password until it expires; everything else is `PasswordChangeRequired`. The change ends the
+   restriction with a replacement row. Delegated choices (DOC-2): the encoding is uppercase base32 without padding;
+   an expired one-time password costs one dummy verification and is `CurrentPasswordIncorrect`; the command uses the
+   runtime credential; operations that need no session (the instance read, registration, sign-in) ignore the
+   restriction, and sign-in still replaces the restricted session (P47); a one-time credential must carry an expiry
+   (a constraint). Still to come: the handshake refusal for a restricted session and the WebSocket closures are
+   stage 6; P39's disclosure text is `07`'s pages.
 10. OIDC-compatibility guard: verify P25 and P26 and that nothing links on a username match alone (A24). No OIDC
     endpoint, configuration key, or dependency is added.

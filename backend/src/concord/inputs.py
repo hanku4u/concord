@@ -41,9 +41,14 @@ def _has_control_or_format(text: str) -> bool:
     return any(unicodedata.category(ch) in ("Cc", "Cf") for ch in text)
 
 
+def fold(value: str) -> str:
+    """Q2a's case folding, ASCII only: the one rule every username comparison uses."""
+    return value.lower() if value.isascii() else value
+
+
 def username(value: str) -> str:
     """Fold to lowercase (Q2a); 3–32 of a–z 0–9 . _ -, starting with a letter or digit, not ending in . or - (Q2b)."""
-    folded = value.lower() if value.isascii() else value
+    folded = fold(value)
     if not _USERNAME.fullmatch(folded):
         raise _fail("UsernameInvalid", "A username is 3–32 characters from a–z, 0–9, '.', '_', and '-'.")
     if folded in RESERVED_USERNAMES:

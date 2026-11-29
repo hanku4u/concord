@@ -65,11 +65,10 @@ apply.
 
 - **`01`:** Q7k invitation rate-limit key names; Q7l invitation error identifiers; Q9d concurrency for last-channel
   deletion (SRV-2); Q13a transport of `EditWindowExpired`; Q16a retention key name. Closed: Q4a at `03` stage 1.
-- **`02`:** A15f password-change HTTP shape; A19d end-session refusal identifier; A22d origin configuration keys and
-  malformed-origin reporting; A23b revocation propagation and enforcement of the 30-second check; A23c close code
-  and reason; A23d keepalive (subscription re-checks are decided by ADR 0020 M5a). Closed: A1c, A1e, and A8g at `05`
-  stage 1 and `06` stage 2; A18f at `03` stage 1; A7e at `02` stage 1; A1a, A20a, and A21a at `02` stage 3; A14 at
-  `02` stage 5.
+- **`02`:** A22d origin configuration keys and malformed-origin reporting; A23b revocation propagation and
+  enforcement of the 30-second check; A23c close code and reason; A23d keepalive (subscription re-checks are decided
+  by ADR 0020 M5a). Closed: A1c, A1e, and A8g at `05` stage 1 and `06` stage 2; A18f at `03` stage 1; A7e at `02`
+  stage 1; A1a, A20a, and A21a at `02` stage 3; A14 at `02` stage 5; A19d at `02` stage 7; A15f at `02` stage 8.
 - **`03`:** R5c in-process revocation path (same as A23b and A23c); R5e refusal message shape; R6i the remaining
   denial identifiers (`AuditWriteFailed` is chosen); R6l concurrency for ADM-9 and SRV-2. Closed: R1b and R6k at
   `03` stage 1.
