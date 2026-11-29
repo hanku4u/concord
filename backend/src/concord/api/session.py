@@ -39,6 +39,9 @@ class SessionRead(BaseModel):
     # A session opened with an operator one-time password: only this read, sign-out, and the password change (P38).
     password_change_required: bool
     release_version: str
+    # The caller's own instance-administrator authority, read on every request (UI-1; ADM-8). The host uses it to
+    # offer server creation and the administration pages; every action is still authorized by the server.
+    instance_administrator: bool
 
 
 class SessionSummary(BaseModel):
@@ -57,22 +60,27 @@ class SessionList(BaseModel):
     sessions: list[SessionSummary]
 
 
-def _acknowledged(request: Request, current: CurrentSession) -> bool:
+def _account_flags(request: Request, current: CurrentSession) -> tuple[bool, bool]:
+    """The DM-notice acknowledgement (R6e) and the instance-administrator authority (UI-1), from current state."""
     with request.app.state.engine.connect() as connection:
-        return connection.execute(text("SELECT dm_notice_acknowledged_at IS NOT NULL FROM accounts WHERE id = :a"),
-                                  {"a": current.account_id}).scalar_one()
+        row = connection.execute(text("SELECT dm_notice_acknowledged_at IS NOT NULL AS acknowledged,"
+                                      " instance_administrator FROM accounts WHERE id = :a"),
+                                 {"a": current.account_id}).one()
+    return row.acknowledged, row.instance_administrator
 
 
 @router.get("/session", operation_id="readSession", response_model=SessionRead,
             responses=error_responses("unauthenticated", "unavailable", "internal"))
 def read_session(current: AnySessionDep, request: Request, response: Response) -> SessionRead:
     response.headers["Cache-Control"] = "no-store"
+    acknowledged, administrator = _account_flags(request, current)
     return SessionRead(
         account=Account(id=current.account_id, username=current.username, display_name=current.display_name),
         csrf_token=csrf_token(request.app.state.csrf_secret, current.session_id),
-        dm_notice_acknowledged=_acknowledged(request, current),
+        dm_notice_acknowledged=acknowledged,
         password_change_required=current.password_change_required,
         release_version=__version__,
+        instance_administrator=administrator,
     )
 
 

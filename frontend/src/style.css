@@ -1,4 +1,183 @@
+/* Style tokens in one place (`10` P3; UI-3), so H10's Mobbin-derived choice changes only these values. Dark first,
+   light when the browser prefers it; system fonts; one blue accent; soft neutrals; rounded containers. */
 :root {
-  font-family: system-ui, sans-serif;
-  color-scheme: light dark;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --accent: #3e91ff;
+  --accent-text: #ffffff;
+  --surface-0: #101114;
+  --surface-1: #17181c;
+  --surface-2: #1f2126;
+  --surface-3: #2a2c33;
+  --text: #f1f2f4;
+  --text-muted: #a3a7b0;
+  --danger: #ff6b6b;
+  --radius-s: 8px;
+  --radius-m: 14px;
+  --radius-l: 22px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --accent: #0a6cff;
+    --surface-0: #f2f3f7;
+    --surface-1: #ffffff;
+    --surface-2: #f7f8fa;
+    --surface-3: #e6e8ee;
+    --text: #15171c;
+    --text-muted: #5b606b;
+    --danger: #c62828;
+    color-scheme: light;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--surface-0);
+  color: var(--text);
+}
+
+.centered {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: var(--space-4);
+}
+
+.card {
+  display: grid;
+  gap: var(--space-3);
+  width: min(100%, 380px);
+  padding: var(--space-6);
+  border-radius: var(--radius-l);
+  background: var(--surface-1);
+}
+
+.card h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+label {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+input {
+  padding: var(--space-3);
+  border: 1px solid var(--surface-3);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button {
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+}
+
+.banner {
+  padding: var(--space-2) var(--space-4);
+  background: var(--danger);
+  color: var(--accent-text);
+  text-align: center;
+}
+
+/* The shell's regions (UI-3): server rail, list, main pane; the member list arrives with the roster (stage 2). */
+.shell {
+  display: grid;
+  grid-template-columns: 72px 240px 1fr;
+  grid-template-rows: 1fr auto;
+  height: 100%;
+}
+
+.rail {
+  grid-row: 1 / 3;
+  background: var(--surface-0);
+}
+
+.list {
+  background: var(--surface-1);
+}
+
+.pane {
+  grid-row: 1 / 3;
+  grid-column: 3;
+  background: var(--surface-2);
+  padding: var(--space-4);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-1);
+}
+
+.empty {
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .shell {
+    grid-template-columns: 72px 1fr;
+  }
+
+  .list,
+  .account {
+    grid-column: 2;
+  }
+
+  .pane {
+    grid-column: 1 / 3;
+    grid-row: auto;
+  }
 }

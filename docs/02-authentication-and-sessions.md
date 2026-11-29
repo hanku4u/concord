@@ -1003,7 +1003,7 @@ documented process. No amendments to earlier specs are required.
    unreachable database exits `1`, and a configuration error exits `2`. Still to come: ADM-9's check finds no
    servers until `01` stage 4 builds memberships and replaces it (named in that stage), so the
    `ServerRequiresAdministrator` refusal is tested here by substituting the check; the ended sessions' WebSocket
-   closure is stage 6; the administration page's confirmation step is `07`'s.
+   closure is stage 6; the administration page's confirmation step is `10`'s (P20).
 8. Known-password change: current-password re-entry under the sign-in limit, per-account serialization, row
    replacement, audit, and the ledger entry before commit; no reset or recovery path (P46, P48; T22, T56, T57, T59).
    **Completed 2026-11-28.** A15f's shape: `POST /api/v1/account/password` with `current_password` and

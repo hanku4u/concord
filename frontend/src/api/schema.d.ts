@@ -1081,6 +1081,8 @@ export interface components {
             csrf_token: string;
             /** Dm Notice Acknowledged */
             dm_notice_acknowledged: boolean;
+            /** Instance Administrator */
+            instance_administrator: boolean;
             /** Password Change Required */
             password_change_required: boolean;
             /** Release Version */

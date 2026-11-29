@@ -13,7 +13,7 @@ written. Write specifications; wait for the user to ask for implementation after
 
 | File | Holds |
 | --- | --- |
-| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADRs 0017 to 0024 amend it (0018 and 0019 add backend agents; 0020 answers every remaining spec question by question ID; 0021 records the review's decisions and corrections; 0022 settles the agent-list readers, the run-record page, and the acknowledgement lifecycle; 0023 ships the prebuilt frontend inside the one PyPI package and drops npm publication; 0024 answers the host frontend's questions). These are the user's requirements; do not contradict them. |
+| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADRs 0017 to 0025 amend it (0018 and 0019 add backend agents; 0020 answers every remaining spec question by question ID; 0021 records the review's decisions and corrections; 0022 settles the agent-list readers, the run-record page, and the acknowledgement lifecycle; 0023 ships the prebuilt frontend inside the one PyPI package and drops npm publication; 0024 answers the host frontend's questions; 0025 sets the supported browsers). These are the user's requirements; do not contradict them. |
 | `docs/open-decisions.md` | Every open item: decisions that need the user, and choices delegated to the implementer. |
 | `docs/01`–`10-*.md` | The proposed specifications. They cite decision IDs instead of restating decisions. |
 | `docs/adr/0001`–`0015-*.md` | Superseded by 0016. Kept unchanged as the rationale for each decision; read them for *why*, never for *what*. |
@@ -24,13 +24,13 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 
 ## Rules for agents
 
-- **Decisions.** ADR 0016, as amended by ADRs 0017–0024, is authoritative. If a task needs something it rules out,
+- **Decisions.** ADR 0016, as amended by ADRs 0017–0025, is authoritative. If a task needs something it rules out,
   or contradicts it, say so and ask; never choose a design silently. Where 0016 omits or misstates something a
   superseded record decided, the superseded record applies and 0016 is corrected (DOC-3).
 - **Open items.** Anything under "Needs the user" in `docs/open-decisions.md` is the user's to decide: ask before
   settling it in a specification. Items under "Delegated to the implementer" are the implementer's choice within
   the stated constraint (DOC-2), recorded with the implementation's pinned dependencies.
-- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0025
+- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0026
   is next). Name the ADR 0016 IDs it adds or changes, and update ADR 0016 (superseding the affected IDs
   explicitly), `docs/open-decisions.md`, and the affected specifications in the same change.
 - **No duplication.** Specifications and this file cite decision IDs; they do not copy decision text. Keep each
@@ -40,7 +40,7 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 
 ## Current state: implementation started
 
-The documentation is `docs/README.md`, the decision record ADR 0016 (amended by ADRs 0017–0024; ADRs 0001–0015 are
+The documentation is `docs/README.md`, the decision record ADR 0016 (amended by ADRs 0017–0025; ADRs 0001–0015 are
 superseded and kept for rationale), `docs/open-decisions.md`, and ten `proposed` specifications:
 
 1. `01-product-domain.md` — product and domain model
@@ -85,6 +85,7 @@ on 2026-11-28. Work follows each spec's dev plan one stage at a time, and a comp
   `--check src/concord/openapi.json`.
 - Generated TypeScript: `cd frontend && npm run api:generate`, checked with `npm run api:check`. Both read the
   committed schema artifact. Regenerate both whenever an HTTP operation or model changes, and commit both.
+- Frontend tests: `cd frontend && npm test` (Vitest against an in-process stub backend; CI runs them).
 - Frontend build: `cd frontend && npm run build` (type check, then Vite build with `dist/build-manifest.json`).
 - Configuration: one TOML file passed as `--config PATH` or `$CONCORD_CONFIG`. `uv run concord config check` validates
   it, and `uv run concord config show` prints the values in effect with secrets redacted. `uv run concord serve`
@@ -108,7 +109,10 @@ on 2026-11-28. Work follows each spec's dev plan one stage at a time, and a comp
 
 - The schema's `info.version` is the API contract version (`1`), not the release version. A release bump must
   never change the generated TypeScript.
-- Vite inlines no assets (`assetsInlineLimit: 0`), because the mandated CSP blocks `data:` URIs.
+- Vite inlines no assets (`assetsInlineLimit: 0`): the mandated CSP allows `data:` only for images, so fonts and
+  other assets must be files.
+- The test client runs WebSockets in-process, so it cannot catch a missing server-side WebSocket implementation;
+  `concord serve` needs the `websockets` dependency for `/api/v1/events`. Check live features with a real run.
 - `starlette.testclient` warns that `httpx` is deprecated in favour of `httpx2`. That switch was not made: the
   permission check blocked installing an unfamiliar package name.
 

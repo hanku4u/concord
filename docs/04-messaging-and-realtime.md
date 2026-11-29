@@ -1039,7 +1039,8 @@ implementation's pinned dependencies.
 - **M2e** — Resync thresholds (how old, unknown, or large a cursor triggers refusal) and the refusal identifier
   name (`ReplayUnavailable` proposed); constraint: RT-3 resync, M3a retention.
 - **M2g** — Client handling of an unknown `event_type` or higher `event_version`; constraint: API-2 additive
-  changes keep older clients working, and the rest of the stream is not lost.
+  changes keep older clients working, and the rest of the stream is not lost. `10` P30 proposes the host's rule;
+  this item closes when `10` stage 3 builds it.
 - **M2h** — Dispatcher poll interval for the safety-net read; constraint: P7, hermetic tests via a controlled poll.
 - **M4h** — How a restore computes expired edit history and implements session and invitation invalidation;
   constraint: MSG-8 steps 2–5 complete before exposure, in ADR 0020 M4d's order.
@@ -1093,7 +1094,7 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
    256-event queue, but the queue is shared by the connection's streams, so several replays at once, or a replay on
    top of a backlog, can overflow it and close with "resync required" (M2c). A subscription to a stream that no
    longer exists is refused like a hidden one, with `NotFound` (R6h, P9), so a deleted stream and an invisible one
-   look alike. Still to come: T32's client resync, with the frontend (`07`); the
+   look alike. Still to come: T32's client resync, with the frontend (`10` P28); the
    restore-epoch part of P19 (`D4`), with stage 6.
 5. **Retention and the active-store boundary.** MSG-3 version retention (Q16b), the 7-day event-log purge (M3a to
    M3d), and the rule that a purge deletes no message. **Completed 2026-11-29.** `backend/src/concord/retention.py`
@@ -1144,7 +1145,7 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
    T34 are tested; T34's 30-second schedule runs on the event loop's own clock, so its tests force the revalidation
    with `revalidate_now` and use the per-tick check for the missed-notification case. Still to come: the agent
    frames (P20, `09`); T41's single recipients query per dispatch step (today each connection authorizes each event
-   with its own queries); T22 (client deduplication, `07`) and the rest of T40 (the grant, creator-revocation, and
+   with its own queries); T22 (client deduplication, `10` P25) and the rest of T40 (the grant, creator-revocation, and
    deleted-channel recipients) as tests; and P7's lag and queue-depth logging with `06` stage 7.
 8. **Markdown and rendering.** MSG-10 with M6a to M6g on the frontend from stored source text, for every rendered
    body including DMs and previous versions, with bodies held only in memory (Q16f); `D2` chosen and recorded.

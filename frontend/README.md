@@ -1,11 +1,58 @@
-# @concord-chat/web
+# Concord host frontend
 
-The Concord web frontend. The published package carries prebuilt assets (`dist/`) for deployments without
-extensions, and the buildable source with its build scaffold for deployments that add trusted build-time
-extensions (ADR 0020 O1c; `docs/07-frontend-extensibility.md`).
+The Concord web frontend, the "host" (`docs/10-host-frontend.md`). Under ADR 0023 its build output ships inside the
+`concord-server` wheel, once `06` stage 1's amendment is built; trusted build-time extensions plug into it
+(`docs/07-frontend-extensibility.md`).
 
+- `npm run dev` — the Vite dev server on `http://localhost:5173`, proxying `/api` to a local backend.
+- `npm test` — the host tests (Vitest, Vue Test Utils, happy-dom), against an in-process stub backend.
 - `npm run build` — type check, then build `dist/`, including `dist/build-manifest.json`.
+- `npm run preview` — serve the build on `http://localhost:4173` with the proxy and the production CSP.
 - `npm run api:generate` / `npm run api:check` — regenerate or check `src/api/schema.d.ts` from the backend's
   committed OpenAPI schema artifact. The generated file is committed and never edited by hand.
 
-See the repository's `docs/` for the specifications.
+## Local development
+
+From the repository root, with Docker or a local PostgreSQL 17 (`docs/10-host-frontend.md`, "Local development",
+is the authority; this is the short form):
+
+1. **Database.** As a PostgreSQL superuser, create the two roles and the database:
+
+   ```sql
+   CREATE ROLE concord_owner LOGIN PASSWORD '<migration password>';
+   CREATE ROLE concord_app LOGIN PASSWORD '<runtime password>';
+   CREATE DATABASE concord OWNER concord_owner;
+   ```
+
+2. **Configuration.** Write a TOML file outside the repository (the spec lists the keys), create the CSRF secret
+   with `openssl rand -base64 48 > <path>/csrf.key`, and export the two database passwords in
+   `CONCORD_DB_PASSWORD` and `CONCORD_DB_MIGRATION_PASSWORD`, and its path in `CONCORD_CONFIG` (or pass
+   `--config <file>` after each command). Check it with `cd backend && uv run concord config check`.
+3. **Backend.** In `backend/`: `uv run concord migrate up`, then once
+   `uv run concord setup --username <name> --instance-identity localhost`, then `uv run concord serve`.
+4. **Seed a second account** (until the registration and invitation screens exist): in `backend/`,
+   `uv run python scripts/dev_seed.py --username <setup account> --second-username <name>`. It prompts for both
+   passwords without echoing them (you choose the second), creates a server if none exists, and makes the second
+   account a member.
+5. **Frontend.** Here: `npm ci && npm run dev`, then open `http://localhost:5173`. Use `localhost`, not
+   `127.0.0.1`, so the browser's `Origin` matches the approved one exactly. Set `CONCORD_DEV_BACKEND` to point the
+   proxy at a backend other than `http://127.0.0.1:8000`.
+
+### Supported browsers
+
+The project supports Chrome, Edge, Firefox, and Brave; Safari is not supported (UI-5, ADR 0025). The session
+cookie carries `Secure` and the `__Host-` prefix, and all four accept it from plain `http://localhost` in local
+development (deployments are HTTPS). Brave is Chromium-based and behaves as Chrome does here. Safari does not
+accept `Secure` cookies over plain `http://localhost`. This follows each vendor's documentation and has not yet been
+confirmed by hand in each browser; the first manual run in each confirms it.
+
+## Dependencies (`docs/10-host-frontend.md` H5, H6)
+
+| Package | Version | Role |
+| --- | --- | --- |
+| `vue-router` | 5.5.3 | History-mode routing (H5). State is held in small reactive modules; no store library and no component library. |
+| `vitest` | 5.1.2 | Test runner (H6) |
+| `@vue/test-utils` | 2.6.0 | Component mounting in tests (H6) |
+| `happy-dom` | 21.0.4 | DOM for tests (H6) |
+
+Versions are pinned exactly here and in `package-lock.json`.

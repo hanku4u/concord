@@ -1,0 +1,64 @@
+// Error text by identifier (`10` P10). Wording other than the texts decisions fix is delegated (H7).
+import { ApiError } from "./api/client";
+
+const BY_IDENTIFIER: Record<string, string> = {
+  InvalidCredentials: "That username and password don't match an account.", // one message for every cause (A5)
+  CurrentPasswordIncorrect: "Your current password is incorrect.",
+  PasswordTooShort: "That password is too short.",
+  PasswordTooCommon: "That password is too common. Choose another.",
+  OriginNotApproved: "This page's address isn't approved for this deployment.",
+};
+
+const BY_CATEGORY: Record<string, string> = {
+  unauthenticated: "Please sign in.",
+  forbidden: "You can't do that.",
+  not_found: "That isn't available.",
+  conflict: "That conflicts with the current state. Refresh and try again.",
+  validation_failed: "Check the highlighted fields.",
+  unavailable: "Concord is temporarily unavailable.",
+  outcome_unknown: "The request may not have completed. Check, then try again if needed.",
+};
+
+const BY_RULE: Record<string, string> = {
+  missing: "Required.",
+  string_too_short: "Too short.",
+  string_too_long: "Too long.",
+};
+
+/**
+ * Field-level refusals, keyed by the request's field name, to show beside each field (P10). A `validation_failed`
+ * envelope names fields and rules, never the input (`05` P7); a domain identifier that concerns one field is
+ * attributed to it through `owners` (for example `CurrentPasswordIncorrect` to the current-password field).
+ */
+export function fieldErrors(error: unknown, owners: Record<string, string> = {}): Record<string, string> {
+  if (!(error instanceof ApiError)) return {};
+  const result: Record<string, string> = {};
+  if (error.domainError && owners[error.domainError]) {
+    result[owners[error.domainError]] = describe(error);
+  }
+  const fields = (error.details as { fields?: { field: string; rule: string }[] } | null)?.fields ?? [];
+  for (const { field, rule } of fields) {
+    result[field] ??= BY_IDENTIFIER[rule] ?? BY_RULE[rule] ?? "Check this field.";
+  }
+  return result;
+}
+
+/** The form-level text for a refusal that no field owns, or `null` when every part is shown beside a field. */
+export function formError(error: unknown, fields: Record<string, string>): string | null {
+  if (error instanceof ApiError && error.category === "unavailable") return null; // the banner says it (P10)
+  return Object.keys(fields).length ? null : describe(error);
+}
+
+/** The text for a refusal: by identifier, then by category, then the envelope's own message (P10). */
+export function describe(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Something went wrong.";
+  if (error.category === "rate_limited") {
+    return error.retryAfter
+      ? `Too many attempts. Try again in ${error.retryAfter} seconds.`
+      : "Too many attempts. Try again later.";
+  }
+  if (error.category === "internal") {
+    return `Something went wrong on the server${error.requestId ? ` (reference ${error.requestId})` : ""}.`;
+  }
+  return (error.domainError && BY_IDENTIFIER[error.domainError]) || BY_CATEGORY[error.category] || error.message;
+}
