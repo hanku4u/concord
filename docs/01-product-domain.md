@@ -513,13 +513,11 @@ implementation's pinned dependencies.
 
 - **Q4a — closed at `03` stage 1:** an identifier is 22 base64url characters over 128 random bits
   (`concord.ids`), never sequential, with the instance implied by the deployment and recorded separately (ID-1).
-- **Q7k — Rate-limit configuration keys.** Key names and accepted-value validation for invitation acceptance and
-  issuance, following area 2 A8's pattern.
-- **Q7l — Rate-limited acceptance identifier.** The error identifier for a rate-limited acceptance, within area 5's
-  error conventions. The loser of a concurrent acceptance is not delegated: it fails with `InvitationAlreadyUsed`
-  (ADR 0020 Q7f).
-- **Q9d — Concurrent last-channel deletion.** The mechanism that stops two concurrent deletions from both
-  succeeding, provided SRV-2 always holds.
+- **Q7k — closed at stage 5:** `rate_limits.invitation_acceptance_per_source`, `…_per_account`, and
+  `invitation_issuance_per_account`, each a positive integer (`06` "Configuration").
+- **Q7l — closed at stage 5:** a rate-limited acceptance is the generic `RateLimited` (`rate_limited`). The loser of
+  a concurrent acceptance is not delegated: it fails with `InvitationAlreadyUsed` (ADR 0020 Q7f).
+- **Q9d — closed at stage 3:** a lock on the server row before the at-least-one-channel count.
 - **Q13a — Late-edit error transport.** The transport representation of `EditWindowExpired`, within area 5's
   error envelope.
 - **Q16a — History-retention configuration key.** The key name for the MSG-3 retention period.
@@ -1115,7 +1113,21 @@ area 2's limiter, and T92 with area 9. The agent entities are built in `09` stag
 5. Enforce single-use, revocable invitations with an injected clock, issuance within its limit, CSPRNG codes stored
    only as digests, code secrecy, the already-member and unknown-code refusals, departure invalidation and the
    administrator listing, and the separate acceptance rate-limit domain (SRV-10 to SRV-14, AUTH-14; T7, T8, T15,
-   T18, T64, T65, T75, T76, T79, T82, T83, T88, T89, T94).
+   T18, T64, T65, T75, T76, T79, T82, T83, T88, T89, T94). **Completed 2026-11-29.** `POST`, `GET
+   /api/v1/servers/{server}/invitations`, `DELETE /api/v1/invitations/{invitation}`, and `POST
+   /api/v1/invitation-acceptances` with the code in the body. Acceptance counts against its limits first, so every
+   attempt counts, an unknown or malformed code included; it reads the invitation under the server lock and locks
+   its row, so of two racing acceptances the first to commit wins, and a refusal consumes nothing. Delegated choices
+   (DOC-2): D4's encoding is 16 CSPRNG bytes in base64url without padding (22 characters); the link is the
+   deployment's approved origin, `/join`, and the code after `#`; the issuance response carries `no-store`; the
+   refusal order is `AlreadyMember`, `InvitationRevoked` (including SRV-14 invalidation), `InvitationAlreadyUsed`,
+   then `InvitationExpired`; revoking an invitation already revoked or accepted changes nothing; issuance,
+   revocation, and acceptance are not audited (ADR 0020 A18a lists none) but are logged without the code (`06` P34);
+   the link uses the deployment's one approved origin (OPS-2), the lexicographically smallest if several are
+   configured, and is relative if none is; a body that is not one string `code` is a malformed request, refused
+   before the limit, not a malformed code; the accepting account must still be usable under its own lock; Q7k and
+   Q7l are closed below. Still to come: T64's browser-side clauses (the page's requests and `Referer`) are the
+   frontend's; the membership events these actions emit are `04`'s.
 6. Enforce the edit window, the message length limit, previous-version retention and visibility, deletion scope
    and placeholder, administrator and agent-reply deletion, audit durability and coupling, the DM disclosure,
    MSG-10 rendering, and 1:1 direct messages with no blocking, the conversation-start limit, and read-only

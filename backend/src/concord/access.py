@@ -12,7 +12,7 @@
 - A refused audited action writes one "denied" record after its rollback (`03` R6p), through ``audited``; a failure
   such as an unavailable ledger or audit store is not a refusal and writes none.
 - Lock order, everywhere: server rows (an account's several servers in identifier order), then the channel row, then
-  memberships, then account rows, so no two actions can deadlock.
+  invitation rows, then memberships, then account rows, so no two actions can deadlock.
 """
 
 from __future__ import annotations

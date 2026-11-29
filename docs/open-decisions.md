@@ -69,8 +69,8 @@ Those are recorded in the owning spec and are reviewed with it; they are not rep
 ADR 0017 delegated these. Each spec states the constraint the choice must satisfy, and DOC-2's exclusions still
 apply.
 
-- **`01`:** Q7k invitation rate-limit key names; Q7l invitation error identifiers; Q9d concurrency for last-channel
-  deletion (SRV-2); Q13a transport of `EditWindowExpired`; Q16a retention key name. Closed: Q4a at `03` stage 1.
+- **`01`:** Q13a transport of `EditWindowExpired`; Q16a retention key name. Closed: Q4a at `03` stage 1; Q9d at
+  `01` stage 3; Q7k and Q7l at `01` stage 5.
 - **`02`:** A22d origin configuration keys and malformed-origin reporting; A23b revocation propagation and
   enforcement of the 30-second check; A23c close code and reason; A23d keepalive (subscription re-checks are decided
   by ADR 0020 M5a). Closed: A1c, A1e, and A8g at `05` stage 1 and `06` stage 2; A18f at `03` stage 1; A7e at `02`

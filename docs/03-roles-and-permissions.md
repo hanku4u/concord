@@ -1007,7 +1007,8 @@ through the documented process.
 4. Invitation authority and membership entry: any member issues; issuer or administrator revokes; administrators
    list outstanding invitations; a departing issuer's unaccepted invitations are invalidated with the departure
    (SRV-14); non-members are refused; `AlreadyMember`; acceptance mechanics are area 2's and
-   `01-product-domain.md`'s; entry and rejoin at Member.
+   `01-product-domain.md`'s; entry and rejoin at Member. **Completed 2026-11-29**, built at `01` stage 5 (its
+   completion note records the choices).
 5. Message and history authorization: author-only edit and delete within MSG-1 (ADR 0021 R7a: only while visible); administrator
    deletion of any other member's server message; agent reply deletion (AGT-12); previous-version visibility; the
    non-administrator author's exclusion; direct-message participation, the own-conversation list, the notice
