@@ -255,7 +255,9 @@ describe("P29 — a load in flight when access is lost writes nothing", () => {
     const gate = new Promise<void>((resolve) => { release = resolve; });
     install(async (r) => {
       if (r.url === "/api/v1/session") return { status: 200, body: session() };
-      await gate;
+      if (r.url === "/api/v1/servers") return { status: 200, body: { servers: [] } }; // the shell's own read
+      if (!r.url.startsWith("/api/v1/channels/c1/messages")) return refusal(404, "not_found", "NotFound");
+      await gate; // only the channel's history read is held
       return { status: 200, body: { messages: [{ id: "m1", stream_sequence: 1, body: "revoked words",
         created_at: CREATED, edited_at: null, deleted: false,
         author: { kind: "account", account_id: "acct-2", username: "bob", display_name: "Bob" } }],
