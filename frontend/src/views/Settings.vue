@@ -3,7 +3,8 @@
 import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 
-import { request, type Schemas } from "../api/client";
+import type { Schemas } from "../api/client";
+import { call } from "../api/typed";
 import { describe, fieldErrors, formError } from "../errors";
 import { changeDisplayName, changePassword, deleteAccount, endSession, session } from "../session";
 import RecoveryNotice from "./RecoveryNotice.vue";
@@ -54,7 +55,7 @@ const sessionError = ref<string | null>(null);
 
 async function loadSessions(): Promise<void> {
   try {
-    sessions.value = (await request<Schemas["SessionList"]>("GET", "/account/sessions")).sessions;
+    sessions.value = (await call("get", "/api/v1/account/sessions")).sessions;
     sessionError.value = null;
   } catch (refusal) {
     sessionError.value = describe(refusal);
@@ -64,7 +65,7 @@ async function loadSessions(): Promise<void> {
 async function end(item: Schemas["SessionSummary"]): Promise<void> {
   sessionError.value = null;
   try {
-    await request("DELETE", `/account/sessions/${encodeURIComponent(item.id)}`);
+    await call("delete", "/api/v1/account/sessions/{session}", { params: { session: item.id } });
     if (item.current) {
       endSession(); // ending the current session is sign-out (P9)
       return;

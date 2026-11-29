@@ -2,7 +2,8 @@
 // memory: no credential, token, or body is written to storage (AUTH-7, AUTH-8; ADR 0020 Q16f).
 import { reactive } from "vue";
 
-import { ApiError, install, request, type Schemas } from "./api/client";
+import { ApiError, install, type Schemas } from "./api/client";
+import { call } from "./api/typed";
 import { live } from "./live";
 
 export type Phase = "loading" | "signed-out" | "restricted" | "ready";
@@ -47,7 +48,7 @@ function apply(read: Schemas["SessionRead"]): void {
 /** Read the session and route by its state (P4). Opens the WebSocket only for a full session. */
 export async function bootstrap(): Promise<void> {
   try {
-    apply(await request<Schemas["SessionRead"]>("GET", "/session"));
+    apply(await call("get", "/api/v1/session"));
   } catch (error) {
     if (error instanceof ApiError && error.category === "unauthenticated") {
       endSession();
@@ -63,7 +64,7 @@ export async function bootstrap(): Promise<void> {
 
 /** Re-read the session in place, keeping the connection (a renewed token, a changed flag). */
 export async function refreshSession(): Promise<void> {
-  apply(await request<Schemas["SessionRead"]>("GET", "/session"));
+  apply(await call("get", "/api/v1/session"));
 }
 
 /** P9: one handler for `SessionRequired`, a 4001 close, and sign-out. It never says why the session ended. */
@@ -80,34 +81,34 @@ export function endSession(): void {
 
 export async function signIn(username: string, password: string): Promise<void> {
   clearExtensionStorage(); // before the new account's view loads (`07` P49)
-  await request("POST", "/sessions", { username, password });
+  await call("post", "/api/v1/sessions", { body: { username, password } });
   await bootstrap(); // the token rotates with the new session (P7)
 }
 
 /** Registration signs in (ADR 0020 A4); the token rotates with the new session (P7). */
 export async function register(username: string, password: string, displayName: string): Promise<void> {
   clearExtensionStorage(); // before the new account's view loads (`07` P49)
-  await request("POST", "/registrations", {
-    username, password, ...(displayName ? { display_name: displayName } : {}), // the server judges it (P12)
+  await call("post", "/api/v1/registrations", {
+    body: { username, password, ...(displayName ? { display_name: displayName } : {}) }, // the server judges it (P12)
   });
   await bootstrap();
 }
 
 /** Sent as typed: an empty value restores the username default, and the server judges anything else (Q3b; `05`). */
 export async function changeDisplayName(displayName: string): Promise<void> {
-  await request("PATCH", "/account", { display_name: displayName });
+  await call("patch", "/api/v1/account", { body: { display_name: displayName } });
   await refreshSession();
 }
 
 /** Q15a: the password is re-entered; a success ends the session everywhere (P9). */
 export async function deleteAccount(password: string): Promise<void> {
-  await request("DELETE", "/account", { password });
+  await call("delete", "/api/v1/account", { body: { password } });
   endSession();
 }
 
 export async function signOut(): Promise<void> {
   try {
-    await request("DELETE", "/session");
+    await call("delete", "/api/v1/session");
   } finally {
     endSession();
   }
@@ -116,7 +117,9 @@ export async function signOut(): Promise<void> {
 /** The restricted page's only action besides sign-out (P6), and account settings' change (P14). */
 export async function changePassword(current: string, next: string): Promise<void> {
   const wasRestricted = session.phase === "restricted";
-  await request("POST", "/account/password", { current_password: current, new_password: next });
+  await call("post", "/api/v1/account/password", {
+    body: { current_password: current, new_password: next },
+  });
   // The token rotates (P7). A restricted session becomes a full one and connects (P6); a full one keeps its socket,
   // which the server closes with 4002 so it reconnects on the renewed session (P27).
   if (wasRestricted) await bootstrap();
@@ -127,7 +130,7 @@ install({
   token: () => session.csrfToken,
   refreshToken: async () => {
     try {
-      apply(await request<Schemas["SessionRead"]>("GET", "/session"));
+      apply(await call("get", "/api/v1/session"));
     } catch (error) {
       // The session ended between the refusal and the re-read: the one handler runs (P9).
       if (error instanceof ApiError && error.category === "unauthenticated") endSession();
