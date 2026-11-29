@@ -56,6 +56,12 @@ class MessagePage(BaseModel):
     next_before: int | None  # pass as `before` for the next older page; None when there is none
 
 
+def _notify(request: Request) -> None:
+    from concord.realtime import wake
+
+    wake(request.app.state)  # after commit (P7)
+
+
 def view(row) -> MessageView:  # noqa: ANN001
     gone = row.author_account_id is None or row.state == "deleted"
     author = Author(kind="account", account_id=row.author_account_id, username=None if gone else row.username,
@@ -80,6 +86,7 @@ def send(channel: str, body: MessageSend, current: SessionDep, request: Request)
                         author=current.account_id, body=body.body, now=state.clock.now())
         row = _one(connection, written.id)
         connection.commit()
+    _notify(request)
     return view(row)
 
 
@@ -143,6 +150,7 @@ def edit_message(message: str, body: MessageSend, current: SessionDep, request: 
              editor=current.account_id, body=body.body, now=now, previous=row.body)
         updated = _one(connection, message)
         connection.commit()
+    _notify(request)
     return view(updated)
 
 
@@ -210,6 +218,7 @@ def delete_message(message: str, current: SessionDep, request: Request) -> Respo
             record(connection, AuditEvent(AuditAction.MESSAGE_DELETE_BY_ADMINISTRATOR, TargetType.MESSAGE, message,
                                           current.account_id, server_id=server), state.clock)
         state.ledger_writer.write(connection, LedgerAction.MESSAGE_DELETE, {"message": message}, deleter)
+    _notify(request)
     return Response(status_code=204)
 
 

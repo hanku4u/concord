@@ -42,6 +42,8 @@ class AuthCause(StrEnum):
     SESSION_MISSING = "session_missing"  # no cookie, or one that names no session (unknown or revoked)
     SESSION_EXPIRED = "session_expired"
     ACCOUNT_UNUSABLE = "account_unusable"
+    ORIGIN_NOT_APPROVED = "origin_not_approved"
+    PASSWORD_CHANGE_REQUIRED = "password_change_required"
 
 
 def auth_event(event: AuthEvent, *, source: str, account_id: str | None = None,

@@ -103,9 +103,15 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
         if config is not None:
             _check_database(app, config)
             from concord.passwords import PasswordHashing
+            from concord.realtime.hub import Hub
 
             app.state.hashing = PasswordHashing(config.settings.passwords)
+            app.state.hub = Hub(app.state.engine, lambda: app.state.clock)
+            await app.state.hub.start()
         yield
+        hub = getattr(app.state, "hub", None)
+        if hub is not None:
+            await hub.stop()
         engine = getattr(app.state, "engine", None)
         if engine is not None:
             engine.dispose()
@@ -158,4 +164,7 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
     app.include_router(invitations.router, prefix=API_PREFIX)
     app.include_router(messages.router, prefix=API_PREFIX)
     app.include_router(conversations.router, prefix=API_PREFIX)
+    from concord.realtime import endpoint
+
+    app.include_router(endpoint.router, prefix=API_PREFIX)
     return app

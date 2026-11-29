@@ -86,7 +86,7 @@ def create_channel(server: str, body: ChannelCreate, current: SessionDep, reques
                 raise DomainError.named("ChannelNameTaken") from None
             raise
         control(connection, server, "channel.created", state.clock.now(), current.account_id, {"channel": channel},
-                current.instance)
+                current.instance, {"private": body.private})
         view = _view(connection, channel)
         connection.commit()
     return view
@@ -122,9 +122,10 @@ def rename_channel(channel: str, body: ChannelRename, current: SessionDep, reque
         managed_channel(connection, channel, current, lock=True)
         try:
             connection.execute(text("UPDATE channels SET name = :n WHERE id = :c"), {"n": body.name, "c": channel})
-            found = connection.execute(text("SELECT server_id FROM channels WHERE id = :c"), {"c": channel}).scalar()
-            control(connection, found, "channel.renamed", request.app.state.clock.now(), current.account_id,
-                    {"channel": channel}, current.instance)
+            found = connection.execute(text("SELECT server_id, private FROM channels WHERE id = :c"),
+                                       {"c": channel}).one()
+            control(connection, found.server_id, "channel.renamed", request.app.state.clock.now(),
+                    current.account_id, {"channel": channel}, current.instance, {"private": found.private})
         except sqlalchemy.exc.IntegrityError as exc:
             connection.rollback()
             if _name_taken(exc):
@@ -160,7 +161,7 @@ def delete_channel(channel: str, current: SessionDep, request: Request) -> Respo
             raise DomainError.named("LastChannelDeletionForbidden")
         connection.execute(text("DELETE FROM channels WHERE id = :c"), {"c": channel})
         control(connection, found.server_id, "channel.deleted", state.clock.now(), current.account_id,
-                {"channel": channel}, current.instance)
+                {"channel": channel}, current.instance, {"private": found.private})
         record(connection, AuditEvent(AuditAction.CHANNEL_DELETE, TargetType.CHANNEL, channel, current.account_id,
                                       server_id=found.server_id), state.clock)
         state.ledger_writer.write(connection, LedgerAction.CHANNEL_DELETE, {"channel": channel,
@@ -199,7 +200,7 @@ def _target_member(connection: Connection, found: Channel, account: str) -> None
 def _audit_access(connection: Connection, request: Request, current: CurrentSession, found: Channel,
                   account: str, event: str) -> None:
     control(connection, found.server_id, event, request.app.state.clock.now(), current.account_id,
-            {"channel": found.id, "account": account}, current.instance)
+            {"channel": found.id, "account": account}, current.instance, {"private": True})
     record(connection, AuditEvent(AuditAction.PRIVATE_CHANNEL_ACCESS_CHANGE, TargetType.ACCOUNT, account,
                                   current.account_id, server_id=found.server_id), request.app.state.clock)
 

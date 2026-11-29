@@ -65,6 +65,7 @@ def change_password(body: PasswordChange, request: Request,
         raise incorrect
     new_hash = state.hashing.hash(body.new_password)
     now = state.clock.now()
+    hub = getattr(state, "hub", None)
     with state.engine.connect() as connection:
         usable = connection.execute(text("SELECT state = 'active' AND NOT restore_locked FROM accounts WHERE id = :a"
                                          " FOR UPDATE"), {"a": current.account_id}).scalar_one()
@@ -93,10 +94,17 @@ def change_password(body: PasswordChange, request: Request,
             raise DomainError.named("SessionRequired")
         record(connection, AuditEvent(AuditAction.OWN_PASSWORD_CHANGE, TargetType.ACCOUNT, current.account_id,
                                       current.account_id), state.clock)
-        state.ledger_writer.write(connection, LedgerAction.PASSWORD_CHANGE, {"account": current.account_id})
+        if hub is not None:  # every check has passed: label before commit, so its sockets close "renewed" (P48)
+            hub.session_renewed(current.session_id)
+        try:
+            state.ledger_writer.write(connection, LedgerAction.PASSWORD_CHANGE, {"account": current.account_id})
+        except Exception:
+            if hub is not None:
+                hub.forget_renewal(current.session_id)
+            raise
     auth_event(AuthEvent.PASSWORD_CHANGED, source=from_request(request), account_id=current.account_id)
+
     response = Response(status_code=204)
     response.headers["Set-Cookie"] = cookie_header(issued, now)
     response.headers["Cache-Control"] = "no-store"
-    # The revoked sessions' and the replaced row's WebSocket closures (revoked / "session renewed") are stage 6.
     return response

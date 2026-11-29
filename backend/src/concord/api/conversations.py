@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 
 from concord import inputs
-from concord.api.messages import PAGE, MessagePage, MessageSend, MessageView, _one, page, view
+from concord.api.messages import PAGE, MessagePage, MessageSend, MessageView, _notify, _one, page, view
 from concord.auth import CurrentSession, require_session
 from concord.conversations import pair, participant_conversation, read_only
 from concord.errors import DomainError, error_responses, not_found
@@ -148,6 +148,7 @@ def send(conversation: str, body: MessageSend, current: SessionDep, request: Req
                            {"t": now, "c": conversation})
         row = _one(connection, written.id)
         connection.commit()
+    _notify(request)
     return view(row)
 
 

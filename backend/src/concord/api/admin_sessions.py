@@ -19,6 +19,7 @@ from concord.audit import AuditAction, AuditEvent, TargetType, record, record_de
 from concord.auth import CurrentSession, require_session
 from concord.errors import error_responses, forbidden, not_found
 from concord.ids import is_id
+from concord.realtime import wake
 from concord.sessions import IDLE_TIMEOUT
 
 router = APIRouter(tags=["administration"])
@@ -83,7 +84,7 @@ def _end(request: Request, current: CurrentSession, account: str, session: str |
             return
         record(connection, AuditEvent(action, target_type, target, current.account_id), state.clock)
         connection.commit()
-    # Closing the ended sessions' live connections (WS-8) joins with `02` stage 6.
+    wake(state)  # the ended sessions' sockets close now (WS-8)
 
 
 @router.delete("/accounts/{account}/sessions", operation_id="endAccountSessions", status_code=204,

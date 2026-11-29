@@ -87,7 +87,8 @@ def create_server(body: ServerCreate, current: SessionDep, request: Request) -> 
                                 " VALUES (:c, :s, :n, false, :a, :t)"),
                            {"c": channel, "s": server, "n": body.first_channel, "a": current.account_id, "t": now})
         control(connection, server, "server.created", now, current.account_id, {}, current.instance)
-        control(connection, server, "channel.created", now, current.account_id, {"channel": channel}, current.instance)
+        control(connection, server, "channel.created", now, current.account_id, {"channel": channel}, current.instance,
+                {"private": False})
     return ServerSummary(id=server, name=body.name)
 
 

@@ -20,6 +20,7 @@ from concord.authlog import AuthEvent, auth_event
 from concord.client_source import from_request
 from concord.errors import DomainError, error_responses
 from concord.security import check_exact_origin
+from concord.realtime import wake
 from concord.sessions import COOKIE_NAME, cookie_header, describe_client, end_presented, issue
 
 router = APIRouter(tags=["session"])
@@ -103,6 +104,7 @@ def sign_in(body: SignInRequest, request: Request, response: Response) -> SignIn
                        client=describe_client(request.headers.get("user-agent")),
                        password_change_required=bool(current.one_time))
         connection.commit()
+    wake(state)  # a cap-revoked (A6a) or replaced (P47) session's sockets close now (WS-8)
     response.headers.append("Set-Cookie", cookie_header(issued, now))
     response.headers["Cache-Control"] = "no-store"
     auth_event(AuthEvent.SIGN_IN_SUCCEEDED, source=source, account_id=row.id)

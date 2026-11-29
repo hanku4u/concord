@@ -17,6 +17,7 @@ from concord import __version__
 from concord.api.registration import Account
 from concord.auth import CurrentSession, authenticate, require_any_session, require_session
 from concord.authlog import AuthEvent, auth_event
+from concord.realtime import wake
 from concord.client_source import from_request
 from concord.errors import error_responses, not_found
 from concord.security import check_csrf, csrf_token
@@ -85,6 +86,7 @@ def sign_out(request: Request) -> Response:
         check_csrf(request, request.app.state.csrf_secret, current.session_id)
         with request.app.state.engine.begin() as connection:
             connection.execute(text("DELETE FROM sessions WHERE id = :id"), {"id": current.session_id})
+        wake(request.app.state)  # its sockets close now, not at the next tick (WS-8)
         auth_event(AuthEvent.SIGN_OUT, source=from_request(request), account_id=current.account_id)
     response = Response(status_code=204)
     response.headers["Set-Cookie"] = clearing_cookie_header()
@@ -118,5 +120,6 @@ def end_session(session: str, current: SessionDep, request: Request) -> Response
              "idle": IDLE_TIMEOUT}).scalar_one_or_none()
     if ended is None:
         raise not_found()
+    wake(request.app.state)  # WS-8
     auth_event(AuthEvent.SESSION_REVOKED, source=from_request(request), account_id=current.account_id)
     return Response(status_code=204)

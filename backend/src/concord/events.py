@@ -61,10 +61,11 @@ def emit(connection: Connection, *, instance: str, kind: str, stream_id: str, ev
 
 
 def control(connection: Connection, server_id: str, event_type: str, occurred_at: datetime, actor: str | None,
-            subject: dict[str, str], instance: str) -> Emitted:
-    """An access-control or list event on the server's control stream (P1d, P3)."""
+            subject: dict[str, str], instance: str, payload: dict[str, Any] | None = None) -> Emitted:
+    """An access-control or list event on the server's control stream (P1d, P3). A channel event's payload says
+    whether the channel is private, so delivery can be limited to those who may see it (P16)."""
     return emit(connection, instance=instance, kind="server", stream_id=server_id, event_type=event_type,
-                occurred_at=occurred_at, actor=actor, subject={"server": server_id} | subject)
+                occurred_at=occurred_at, actor=actor, subject={"server": server_id} | subject, payload=payload)
 
 
 def personal(connection: Connection, account_id: str, event_type: str, occurred_at: datetime, actor: str | None,

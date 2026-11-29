@@ -874,15 +874,19 @@ subprotocol, or the URL to work around `SameSite=Lax`. If a later release change
 endpoint and connection code change, and the no-URL rule (AUTH-5) still applies.
 
 **P23 — A refused handshake is reported before the upgrade.** The refusal is an HTTP-shaped response or a
-transport-level rejection, with the `handshake_refused` category. It is never a post-upgrade error frame or a
-prompt to authenticate. It does not distinguish a missing session, an invalid or revoked session, an unapproved
-origin, or a malformed `Origin` (ADR 0020 S5d, A11).
+transport-level rejection, with the `handshake_refused` category. It is never a post-upgrade error frame or a prompt
+to authenticate. It does not distinguish a missing session, an invalid or revoked session, an unapproved origin, or
+a malformed `Origin` (ADR 0020 S5d, A11). Chosen at `02` stage 6: an HTTP 403 before the upgrade (S5c); the endpoint
+is `/api/v1/events`.
 
 ### Connection and subscription
 
 **P24 — A server `hello` frame opens the protocol.** It carries the protocol version, a connection identifier, the
-backend release version (D7), and, proposed for diagnosis, the server's schema version. It carries no credential and no authority. The client
-then sends `subscribe` frames naming streams and, where it has one, the last cursor per stream.
+backend release version (D7), and, proposed for diagnosis, the server's schema version. It carries no credential and
+no authority. The client then sends `subscribe` frames naming streams and, where it has one, the last cursor per
+stream. Chosen at `04` stage 3: `hello` carries the protocol version, which stands in for a schema version until S1b
+and S4d settle WebSocket versioning. The frame names chosen there (S5a) are `hello`, `subscribe`, `subscribed`,
+`subscribe_refused`, `replay_unavailable`, `event`, `stream_ended`, and `unsubscribe`.
 
 **P25 — Delivery is authorized against current state per event (RT-5, RT-6; `04` P16).** A subscription to a stream the
 account cannot see is refused at subscribe and at reconnect (ADR 0020 M5a), with no more disclosure than R6h's
@@ -890,7 +894,8 @@ account cannot see is refused at subscribe and at reconnect (ADR 0020 M5a), with
 a `stream_ended` frame that names the stream and gives no reason (M5c). There is no timing bound beyond the
 delivery check (M5b). Session revalidation and closure follow WS-8 and WS-9, and neither check replaces the other;
 an expiry-only session closes within 30 seconds with the revoked-session close code (A23a). The close code value
-and propagation are delegated (A23b, A23c).
+and propagation are delegated (A23b, A23c). Chosen at `02` stage 6: an ended, revoked, or expired session closes
+with 4001 and one a password change replaced with 4002, found by the dispatcher's per-tick session check.
 
 **P26 — The event envelope mirrors area 4's proposed fields.**
 
@@ -915,13 +920,15 @@ M4a), and its event rows expire with normal retention (M4g).
 **P27 — Duplicates are expected; clients deduplicate by `event_id` (RT-3).** The client keeps one rendered result
 per `event_id`. Exactly-once delivery is not promised.
 
-**P28 — Replay uses the per-stream position, and resync uses HTTP.** A client that has seen events through
-sequence `s` asks for the events after `s`. The client cannot resume when its cursor is older than retention, the
-stream is gone, or the backlog is too large. The client holds the cursor, as the last counter seen per stream; the
-server stores none (ADR 0020 M2a). Event rows are kept 7 days (M3a). The server refuses an unusable cursor with
-`ReplayUnavailable` (name delegated, M2e), and the client resyncs over HTTP and subscribes from the current end.
-The handoff order is delegated (M2b). The handoff may duplicate at the boundary, and the contract claims no
-gap-free handoff.
+**P28 — Replay uses the per-stream position, and resync uses HTTP.** A client that has seen events through sequence
+`s` asks for the events after `s`. The client cannot resume when its cursor is older than retention or the backlog
+is too large; a stream that is gone is refused like a hidden one (`04` P9, R6h). The client holds the cursor, as the
+last counter seen per stream; the server stores none (ADR 0020 M2a). Event rows are kept 7 days (M3a). The server
+refuses an unusable cursor with `ReplayUnavailable` (name delegated, M2e), and the client resyncs over HTTP and
+subscribes from the current end. The handoff order is delegated (M2b). The handoff may duplicate at the boundary,
+and the contract claims no gap-free handoff. Chosen at `04` stage 4: the frame is `replay_unavailable` for a cursor
+ahead of the head, before the oldest retained event, or more than 200 events behind (M2e); replay and live delivery
+share one position (M2b).
 
 **P29 — Unknown event types and higher event versions are ignorable without losing the stream.** API-2 allows new
 event types. The contract should not require a client to close the connection when it sees an unknown type. The
@@ -929,8 +936,9 @@ handling rule is delegated (M2g).
 
 **P30 — Backpressure closes the connection with "resync required" (revised to ADR 0020 M2c).** Area 4's
 per-connection queue is bounded (P7). When it overflows, the server closes the connection with a close code meaning
-"resync required", and the client resyncs over HTTP. It never silently discards an authorized event. The queue
-size (M2d) and close code value (S5b) are delegated.
+"resync required", and the client resyncs over HTTP. It never silently discards an authorized event. The queue size
+(M2d) and close code value (S5b) are delegated. Chosen at `04` stage 3: a 256-event queue and close code 4003 (M2d,
+S5b).
 
 ### Agent frames and assignment events
 

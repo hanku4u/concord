@@ -287,9 +287,10 @@ required" (ADR 0020 M2c).
 **P9 — A cursor is `(stream_id, stream_sequence)`.** A client that has seen through `s` asks for events after `s`
 and receives retained events in order. A cursor is not an event identifier and implies no global position.
 
-**P9 — Replay is best effort within retention.** If the position is older than the retained log, or the stream no
-longer exists, or the cursor fails P19, the server refuses replay with the proposed domain error `ReplayUnavailable`
-and the client resyncs. The server may also choose resync when the backlog is too large (M2e).
+**P9 — Replay is best effort within retention.** If the position is older than the retained log, or the cursor fails
+P19, the server refuses replay with the proposed domain error `ReplayUnavailable` and the client resyncs. A stream
+that no longer exists is refused like one the caller cannot see, with `NotFound` (R6h). The server may also choose
+resync when the backlog is too large (M2e).
 
 **P9 — Resync is over HTTP, not the event log (confirmed, RT-3).** The client fetches current messages and state
 through the normal read path, then subscribes from the current end. Endpoints are area 5's.
@@ -632,7 +633,7 @@ Domain-level identifiers. Transport representation, status codes, and payloads b
 | --- | --- | --- |
 | `EditWindowExpired` | An edit is attempted at or after creation plus 24 hours | Confirmed (`01`; MSG-1) |
 | `NotAMember` | Not raised by this area: it applies only when an action's *target* is not a member (for example appointment, ADR 0020 R2a). A non-member *actor*, including a non-member instance administrator, gets `NotFound` | Decided (ADR 0020 R6h) |
-| `ReplayUnavailable` | A cursor is older than retained events, unknown, ahead of its stream's committed head, from an earlier restore epoch (P19), or beyond the backlog threshold | Proposed name (M2e, delegated) |
+| `ReplayUnavailable` | A cursor is older than retained events, ahead of its stream's committed head, from an earlier restore epoch (P19), or beyond the backlog threshold | Proposed name (M2e, delegated) |
 | `NotFound` | The caller cannot see the message, channel, private channel, or conversation it reads, sends to, subscribes to, edits, or deletes, including a non-member acting on a server; also an edit whose message was deleted first | Decided (ADR 0020 R6h, M4e) |
 | `Forbidden` | The caller can see the message but may not edit or delete it (a non-author, or an administrator without the power) | Decided (ADR 0020 R6h) |
 | `MessageTooLong` | A body exceeds 4,000 code points; nothing is written | Decided (`01`; ADR 0020 M6g, Q14a). Raw HTML is escaped, not rejected (MSG-10) |
@@ -878,11 +879,12 @@ transaction (`09` T6), the disclosure check (`09` T19), agent replies with their
     (area 3) are resolved by the same sequence rule, never by inspecting the account or the assignment.
     *Determinable* (P15a; MSG-12; MSG-13; ADR 0021; `06` P53, P56).
 40. **T40 — Control events reach only accounts that may see their subject.** On a server with members A (no grant),
-    B (granted), and administrator C: creating a private channel, granting B, and revoking the creator each deliver
-    their control event to the creator, B where granted, and C, and never to A; A's control stream shows no event
-    naming the channel or its members; deleting the private channel delivers its control event only to C and
-    `stream_ended` to B; a non-private channel's creation reaches all three. A personal event reaches only its
-    account's connections. *Determinable* (P16; RT-5; R6h).
+    B (granted), and administrator C: creating a private channel and granting B each deliver their control event to
+    the creator, B where granted, and C, and never to A; revoking the creator delivers its control event to B and C
+    and `stream_ended` to the creator, who learns it only that way (P16); A's control stream shows no event naming
+    the channel or its members; deleting the private channel delivers its control event only to C and `stream_ended`
+    to B; a non-private channel's creation reaches all three. A personal event reaches only its account's
+    connections. *Determinable* (P16; RT-5; R6h).
 41. **T41 — Authorization runs at dequeue.** An event enqueued for a connection while it was authorized, with the
     queue held by the test, is not written after the account's grant is revoked and the queue released; with no
     queue wait, one dispatch step serving N connections for one event issues one recipients query, and an event
@@ -1076,9 +1078,23 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
    delivery-order and no-watermark clauses need the stage 3 dispatcher, which reads streams in counter order.
 3. **Dispatcher and live fan-out.** The in-process dispatcher, post-commit wake-up and safety-net read, per-stream
    read order, bounded queues closing with "resync required" on overflow (M2c), RT-5 delivery-time authorization
-   with subscribe and reconnect checks (M5a), and RT-3 delivery. M2b, M2d, M2h delegated.
+   with subscribe and reconnect checks (M5a), and RT-3 delivery. M2b, M2d, M2h delegated. **Completed 2026-11-29.**
+   One dispatcher task per process (`backend/src/concord/realtime/hub.py`) wakes on a commit's notification or a 500
+   ms safety net (M2h), reads the committed counter of every subscribed stream, and queues each stream's new events
+   in counter order; no global watermark is read (RT-2). Each connection authorizes every event as it dequeues it
+   (RT-5, P17). Delegated choices (DOC-2): M2d's queue holds 256 events, and an overflow closes the connection with
+   close code 4003, "resync required" (M2c); replay and live delivery share one per-stream position, so M2b's
+   handoff is the subscription's starting counter, at which live delivery continues.
 4. **Replay, cursors, and resync.** The client-held `(stream, sequence)` cursor (M2a), retained-event replay, RT-3
-   resync, and `ReplayUnavailable`. M2e delegated.
+   resync, and `ReplayUnavailable`. M2e delegated. Progress (2026-11-29): the server side is built. A `subscribe`
+   frame carries the client's last counter (M2a); delivery resumes after it. Delegated choices (DOC-2): M2e's
+   `ReplayUnavailable` answers a cursor ahead of the stream's head (P19), one before the oldest retained event, or
+   one more than 200 events behind; the client then resyncs over HTTP. 200 events fit one replay into an empty
+   256-event queue, but the queue is shared by the connection's streams, so several replays at once, or a replay on
+   top of a backlog, can overflow it and close with "resync required" (M2c). A subscription to a stream that no
+   longer exists is refused like a hidden one, with `NotFound` (R6h, P9), so a deleted stream and an invisible one
+   look alike. Still to come: T32's client resync, with the frontend (`07`); the
+   restore-epoch part of P19 (`D4`), with stage 6.
 5. **Retention and the active-store boundary.** MSG-3 version retention (Q16b), the 7-day event-log purge (M3a to
    M3d), and the rule that a purge deletes no message.
 6. **Deletion and restore.** MSG-4 deletion with the M4a tombstone, the RT-4 content-free event, the M4e row lock,
@@ -1098,7 +1114,24 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
 7. **Live authorization enforcement with area 3.** Subject-scoped control and personal events (P16), dequeue-time
    RT-5 checks (P17), RT-6 resource filtering with `stream_ended` triggered by control-event processing (P18) that
    never closes the socket (M5c), transient agent frames (P20); WS-8 immediate closure on revocation, A23a expiry
-   closure, and the 30-second safety net; A23b to A23d delegated.
+   closure, and the 30-second safety net; A23b to A23d delegated. Progress (2026-11-29): delivery-time checks (P17),
+   RT-6 filtering with `stream_ended` that keeps the socket open (M5c), P18's re-check of every subscription when a
+   followed server's control stream moves (so a removal, revoked grant, or deleted channel ends its stream with no
+   further traffic, once per subscription), subject-scoped control and personal events (P16: a private channel's
+   events reach only those who can see it, and an account that lost access learns it only through `stream_ended`),
+   no live DM events for a non-participant instance administrator (M5d), WS-8 closure on any ended session at the
+   next dispatcher tick, whichever process ended it, the 30-second revalidation that also catches expiry (A23a), and
+   the "session renewed" closure after a password change are built. Delegated choices (DOC-2): A23b's closure path
+   is the dispatcher's per-tick session check; A23c's close codes are 4001 (revoked, ended, or expired) and 4002
+   (renewed); A23d adds no application keepalive beyond the WebSocket protocol's own. Every commit that ends a
+   session in this process (sign-out, ending a session from the list, an administrator's session end, the 11th
+   sign-in, a replacing sign-in, a password change) wakes the dispatcher at once, so its sockets close before the
+   next tick would; a session ended by another process or the operator CLI closes at the next tick. T15, T19, and
+   T34 are tested; T34's 30-second schedule runs on the event loop's own clock, so its tests force the revalidation
+   with `revalidate_now` and use the per-tick check for the missed-notification case. Still to come: the agent
+   frames (P20, `09`); T41's single recipients query per dispatch step (today each connection authorizes each event
+   with its own queries); T22 (client deduplication, `07`) and the rest of T40 (the grant, creator-revocation, and
+   deleted-channel recipients) as tests; and P7's lag and queue-depth logging with `06` stage 7.
 8. **Markdown and rendering.** MSG-10 with M6a to M6g on the frontend from stored source text, for every rendered
    body including DMs and previous versions, with bodies held only in memory (Q16f); `D2` chosen and recorded.
 9. **Administrator audit records and the direct-message access notice.** Durable, content-free A18e records written
