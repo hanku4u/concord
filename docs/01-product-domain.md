@@ -1069,7 +1069,23 @@ area 2's limiter, and T92 with area 9. The agent entities are built in `09` stag
    with a named non-private first channel; membership-conditioned instance-administrator status; channel creation,
    naming, deletion with its grants and assignments, and the at-least-one-channel invariant; and private-channel
    visibility, posting, management, revocation, and grant clearing (ADM-6, ADM-7, SRV-1 to SRV-8; T4–T6, T16, T17,
-   T20, T22–T29, T60, T61, T73, T84, T85, T90).
+   T20, T22–T29, T60, T61, T73, T84, T85, T90). **Completed 2026-11-28.** `POST`, `GET /api/v1/servers`, `GET`,
+   `PATCH`, `DELETE /api/v1/servers/{server}`, `POST`, `GET /api/v1/servers/{server}/channels`, `GET`, `PATCH`,
+   `DELETE /api/v1/channels/{channel}`, `POST`, `DELETE /api/v1/channels/{channel}/access/{account}`, and `POST`,
+   `DELETE /api/v1/channels/{channel}/creator-access`, all checked by one access module
+   (`backend/src/concord/access.py`). Server and channel deletion finish every check, then commit through the ledger
+   writer with their entry and audit record (ADR 0021). Delegated choices (DOC-2): Q9d's concurrency is a lock on
+   the server row before the at-least-one-channel count; the server deletion's typed name travels in the request
+   body as `confirm_name`; managing access, or the creator's access, on a non-private channel, or on one whose
+   creator has departed, is `NotFound`; a grant already held, a removal of none, and a revocation already in force
+   change nothing and are not audited; a private-channel access change, including a creator's revocation or
+   restoration, is audited as one action with the affected account as its target and the server, so the record does
+   not name the channel or the direction; the creator is not a grant target, since a creator's access is the
+   revocation flag alone; every refused audited action (`Forbidden`, `NotFound`, `NotAMember`,
+   `LastChannelDeletionForbidden`, `ServerNameConfirmationMismatch`) writes one "denied" record after its rollback
+   (`03` R6p); the memberships each decision rests on are read under row locks (R6l). Still to come: T24's and T28's
+   sends are `04`'s, tested here through the check the send uses; T61's leave, removal, and rejoin are stages 4 and
+   5; T84's and T90's message removal and T90's agent assignment join with `04` and `09`.
 4. Enforce memberships with at most one per server, appointment, demotion, removal, leaving, the
    member-administrator invariant with its single refusal identifier, recovery under ADM-15 and ADM-15a, account
    deletion and deactivation including the instance-administrator refusal, and multiple instance administrators

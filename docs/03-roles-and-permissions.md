@@ -989,15 +989,20 @@ through the documented process.
    ADM-9 for leave, removal, demotion, self-deletion, and authority removal, under concurrency (R6l); recovery with
    the finding-servers list, the ADM-15 precondition re-checked in the grant transaction, `RecoveryNotRequired`,
    `RecoveryTargetUnusable`, and member pick or self-join for an empty server or one with no usable member (ADM-11,
-   ADM-14, ADM-15, ADM-15a; T73); server rename and deletion with the backend name check and check-before-ledger order
-   (Q5c; ADR 0021); rejoin at Member.
+   ADM-14, ADM-15, ADM-15a; T73); server rename and deletion with the backend name check and check-before-ledger
+   order (Q5c; ADR 0021); rejoin at Member. Server creation, rename, and deletion were built at `01` stage 3 (its
+   completion note records the choices); still to come here are appointment, demotion, removal, leaving, ADM-9, and
+   recovery (`01` stage 4), and server deletion's message removal (`04`).
 3. Channel authorization: at least one channel and last-channel refusal under concurrency; creation by every member;
-   non-private visibility and posting; channel rename and deletion with message deletion, grant and assignment removal,
-   and one ledger entry (Q9c; ADR 0021 Q9c; MSG-13); private-channel visibility, management with `NotAMember` for
-   non-member targets, revoke and restore, administrator-creator non-revocability refused with `Forbidden` (SRV-7) and
-   the status-loss transition (R4d), collective control after creator departure, grant clearing at departure (SRV-8,
-   R4e); agent assignment and ledgered agent removal (AGT-3; MSG-13; T74); the registered-agent list readers (AGT-21;
-   T75); denial without state change.
+   non-private visibility and posting; channel rename and deletion with message deletion, grant and assignment
+   removal, and one ledger entry (Q9c; ADR 0021 Q9c; MSG-13); private-channel visibility, management with
+   `NotAMember` for non-member targets, revoke and restore, administrator-creator non-revocability refused with
+   `Forbidden` (SRV-7) and the status-loss transition (R4d), collective control after creator departure, grant
+   clearing at departure (SRV-8, R4e); agent assignment and ledgered agent removal (AGT-3; MSG-13; T74); the
+   registered-agent list readers (AGT-21; T75); denial without state change. The channel rules, private-channel
+   access, and creator access, with their denied records, were built at `01` stage 3 (its completion note records
+   the choices); still to come here are channel deletion's message removal (`04`) and agent assignment and removal
+   and the registered-agent list (`09` stage 3; T74, T75).
 4. Invitation authority and membership entry: any member issues; issuer or administrator revokes; administrators
    list outstanding invitations; a departing issuer's unaccepted invitations are invalidated with the departure
    (SRV-14); non-members are refused; `AlreadyMember`; acceptance mechanics are area 2's and
