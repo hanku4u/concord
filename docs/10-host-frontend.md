@@ -703,6 +703,18 @@ channel, send, and receive live in a second window.
    developer can now sign in as the setup account, create a server, open its channel, and send; with the seeded
    second account (Local development, step 4) in another window, the other's messages appear on reload. Tests T9 to
    T11, T13, T26 (create-server clause).
+   **Completed 2026-11-29.** The server rail (with server creation when UI-1's flag is set), the channel list in the
+   order returned with private channels marked, the roster as the member list, the channel view with newest-page
+   loading, "Load older messages" paging, and the "Message deleted" placeholder, and the composer with the author's
+   own edit and delete are built; the edit control is hidden at created_at + 24 hours by the injectable host clock,
+   including while the view stays open (a re-render is scheduled at the deadline through the injectable timer).
+   Messages are kept in memory by identifier, so the copy a send returns and its later event merge into one (P26),
+   and they are dropped at session end; until stage 3's client, the merge is shown at the store level. Bodies are
+   escaped text until `04` stage 8. Tests T9 to T11, T13, and T26's create-server clause pass, and T3 is repeated on
+   the composer. A headless Brave run against a real backend (`concord serve`, the seed script, and the Vite dev
+   server) signed in with the `localhost` session cookie, opened the seeded channel, and sent a message, with no
+   console errors, and the layout keeps every region reachable at 820 and 360 pixels wide (P3). Channel creation,
+   invitations, and the rest of P15's administration rows are stage 5's.
 3. **Live delivery.** The WebSocket client (P23 to P31): subscriptions, event application and deduplication, body
    fetch, close codes, reconnect with H9's backoff, resync, lost access, and the M2g rule. Messages now arrive live in
    a second window. Tests T14 to T20, T34.

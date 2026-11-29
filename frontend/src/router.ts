@@ -12,6 +12,9 @@ export function makeRouter() {
     history: createWebHistory(),
     routes: [
       { path: "/", name: "home", component: Shell },
+      { path: "/servers/new", name: "new-server", component: Shell },
+      { path: "/servers/:server", name: "server", component: Shell },
+      { path: "/servers/:server/channels/:channel", name: "channel", component: Shell },
       { path: "/sign-in", name: "sign-in", component: SignIn },
       { path: "/password-change", name: "restricted", component: Restricted },
       { path: "/:rest(.*)*", redirect: "/" },

@@ -8,8 +8,7 @@
 `10` stage 1 had to confirm which browsers the host supports, because the session cookie carries `Secure` and the
 `__Host-` prefix, and over plain `http://localhost` in local development a browser must accept such a cookie from
 `localhost`. Safari treats `localhost` as a secure context but does not accept `Secure` cookies over plain
-`http://localhost`. On 2026-11-29 the user said the project will not use Safari and
-that Brave must be included.
+`http://localhost`. On 2026-11-29 the user said the project will not use Safari and that Brave must be included.
 
 ## Decision
 
@@ -18,5 +17,5 @@ that Brave must be included.
 
 ## Consequences
 
-- `frontend/README.md` and `10`, "Local development", list the four browsers.
+- `frontend/README.md` lists the four browsers, and `10` cites UI-5.
 - The next decision record is 0026.
