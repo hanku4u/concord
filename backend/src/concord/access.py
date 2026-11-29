@@ -11,8 +11,9 @@
   revoked (SRV-7); one who loses that status becomes revocable from that moment (Q10d).
 - A refused audited action writes one "denied" record after its rollback (`03` R6p), through ``audited``; a failure
   such as an unavailable ledger or audit store is not a refusal and writes none.
-- Lock order, everywhere: the server row, then the channel row, then memberships (share locks), so two actions on
-  one channel cannot deadlock.
+- Lock order, everywhere: server rows (an account's several servers in identifier order), then the channel row, then
+  invitation rows, then memberships, then the conversation row, then the message row, then account rows, then stream
+  counter rows (several in a stable order), so no two actions can deadlock.
 """
 
 from __future__ import annotations
@@ -40,8 +41,9 @@ class Channel:
     creator_access_revoked: bool
 
 
-REFUSALS = frozenset({"Forbidden", "NotFound", "NotAMember", "LastChannelDeletionForbidden",
-                      "ServerNameConfirmationMismatch"})
+REFUSALS = frozenset({"Forbidden", "NotFound", "NotAMember", "MemberRemovalForbidden", "ServerRequiresAdministrator",
+                      "LastChannelDeletionForbidden", "RecoveryNotRequired", "RecoveryTargetUnusable",
+                      "ServerNameConfirmationMismatch"})  # `03` R6p
 
 
 def _is_refusal(exc: DomainError) -> bool:
@@ -74,11 +76,11 @@ def member_of(connection: Connection, server_id: str, current: CurrentSession, *
 
 
 def load_channel(connection: Connection, channel_id: str, current: CurrentSession, *,
-                 lock: bool = False) -> Channel:
+                 lock: bool | str = False) -> Channel:
     row = connection.execute(text(
         "SELECT c.id, c.server_id, c.name, c.private, c.creator_account_id, c.creator_access_revoked FROM channels c"
         " JOIN servers s ON s.id = c.server_id WHERE c.id = :c AND s.instance = :i"
-        + (" FOR UPDATE OF c" if lock else "")),
+        + (" FOR SHARE OF c" if lock == "share" else " FOR UPDATE OF c" if lock else "")),
         {"c": channel_id, "i": current.instance}).one_or_none()
     if row is None:
         raise not_found()
@@ -107,9 +109,10 @@ def can_manage(channel: Channel, held: Membership) -> bool:
 
 
 def visible_channel(connection: Connection, channel_id: str, current: CurrentSession, *,
-                    lock: bool = False) -> tuple[Channel, Membership]:
+                    lock: bool | str = False) -> tuple[Channel, Membership]:
     """A channel the caller can see, with their membership; anything else is ``NotFound`` (R6h). With ``lock``, the
-    server row (share), the channel row, and the caller's membership (share) are locked, in that order."""
+    server row (share), the channel row (``FOR UPDATE``, or ``FOR SHARE`` with ``lock="share"``, as a send or edit
+    uses), and the caller's membership (share) are locked, in that order."""
     if lock:
         connection.execute(text("SELECT 1 FROM servers s JOIN channels c ON c.server_id = s.id WHERE c.id = :c"
                                 " FOR SHARE OF s"), {"c": channel_id})

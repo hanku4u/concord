@@ -879,13 +879,13 @@ implementation's pinned dependencies.
   cleanup removes only expired rows.
 - **A22d — Origin configuration keys and malformed-origin reporting.** Key names (area 6) and how a refused
   malformed origin is logged, within WS-3 to WS-6 and ADR 0020 A11.
-- **A23b — Revocation closure mechanism.** How the revocation reaches a live connection and which component closes
-  it, within WS-8 and ARCH-2, and how the 30-second revalidation is enforced.
-- **A23c — Close code and reason.** The WebSocket close code, shared by revoked and expired sessions (ADR 0020
-  A23a), the distinct "session renewed" close code used when a password change replaces the row (P48; ADR 0021),
-  any reason text, and how a client tells an intentional closure from a network failure.
-- **A23d — Keepalive and subscription re-check.** Keepalive behaviour; subscribe and reconnect re-check
-  authorization (ADR 0020 M5a), and RT-5 authorizes every event.
+- **A23b — closed at stage 6:** `04` stage 7's dispatcher checks every open connection's session at each tick, so
+  any process that ends a session closes its sockets within the 500 ms interval; a 30-second revalidation also
+  catches expiry.
+- **A23c — closed at stage 6:** close code 4001 for a revoked, ended, or expired session, 4002 for one renewed by a
+  password change, and 4003 for "resync required"; no reason text.
+- **A23d — closed at stage 6:** no application keepalive beyond the WebSocket protocol's own; subscribe and
+  reconnect re-checks are ADR 0020 M5a's.
 - **A18f — closed at `03` stage 1 (R6k):** one PostgreSQL transaction, with the record written inside the
   action's transaction.
 
@@ -978,6 +978,16 @@ documented process. No amendments to earlier specs are required.
    password-change replacement is stage 8.
 6. WebSocket authentication with area 4: WS-1 to WS-7 handshake and origin checks, WS-8 revalidation and immediate
    closure on revocation or expiry. No path may leave a receive-only connection honouring a dead session.
+   **Completed 2026-11-29.** `/api/v1/events` authenticates in the handshake by the session cookie and the exact
+   `Origin` before the upgrade (WS-1, WS-2, WS-5 to WS-7), counts the handshake as authenticated use (A26), and
+   refuses a missing, invalid, expired, or ended session, an unapproved, absent, empty, `null`, or malformed origin
+   (including one that only matches the request's `Host`), and a password-change-required session (P38) with one
+   undifferentiated pre-upgrade refusal (an HTTP 403) (T15, T29). The closures of stages 5, 7, 8, and 9 (sign-out,
+   ending a session from the list (P44), an administrator's session end, the 11th sign-in (A6a), a replacing
+   sign-in, with a failed one leaving the held session and its socket (T63), password change, operator reset,
+   deactivation) reach open sockets through `04` stage 7's dispatcher check, and the in-process ones are tested;
+   neither event delivery nor revalidation resets the idle window (T11). See `04` stage 7's note for the close codes
+   (A23b, A23c, A23d closed).
 7. Audit and the operator administrator commands: the AUD-2 to AUD-5 record rule, `concord admin grant` and `revoke`
    with ledger entries and the P49 outcomes (needs `01`'s ADM-9 check) (P41, P42, P49; T30, T46, T53). **Completed
    2026-11-28.** `concord admin grant|revoke --username` run under the runtime credential; a change, its audit
@@ -1007,10 +1017,10 @@ documented process. No amendments to earlier specs are required.
    Delegated choices (DOC-2): the changing session's row is locked too, and a session ended meanwhile, or an account
    deactivated or restore-locked meanwhile, is `SessionRequired`; refusals and successes are logged as
    `password_change_refused` and `password_changed`; a cookie's expiry is formatted in UTC whatever time zone
-   PostgreSQL returns. Still to come: the revoked sessions' and the replaced row's WebSocket closures (revoked and
-   "session renewed" close codes) are stage 6; the change that completes an operator one-time password, including
-   refusing an expired one as the current password, is stage 9; the racing sign-in that takes the lock after a
-   change is covered by stage 4's P46 test.
+   PostgreSQL returns. The revoked sessions' and the replaced row's WebSocket closures (4001 and 4002) were built at
+   stage 6; the change that completes an operator one-time password, including refusing an expired one as the
+   current password, is stage 9; the racing sign-in that takes the lock after a change is covered by stage 4's P46
+   test.
 9. Operator-assisted recovery: `concord account reset-password` with ADR 0021's one-time password, the
    password-change-required session, restore-lock release, no reactivation, ledger entry, and audit (P38; T51, T54,
    T55). No in-product administrator credential reset exists (AUTH-12). **Completed 2026-11-28.** `concord account

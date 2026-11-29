@@ -65,7 +65,7 @@ def start() -> PostgresServer:
     try:
         subprocess.run(["docker", "exec", container, "sh", "-c", wait], capture_output=True, check=True)
     except subprocess.CalledProcessError:
-        subprocess.run(["docker", "rm", "-f", container], capture_output=True, check=False)
+        subprocess.run(["docker", "rm", "-f", "-v", container], capture_output=True, check=False)
         raise
     port_line = subprocess.run(["docker", "port", container, "5432/tcp"], capture_output=True, text=True,
                                check=True).stdout.splitlines()[0]
@@ -79,4 +79,5 @@ def start() -> PostgresServer:
 
 
 def stop(server: PostgresServer) -> None:
-    subprocess.run(["docker", "rm", "-f", server.container], capture_output=True, check=False)
+    # -v removes the image's anonymous data volume too; without it every run leaks one (about 0.7 GB).
+    subprocess.run(["docker", "rm", "-f", "-v", server.container], capture_output=True, check=False)

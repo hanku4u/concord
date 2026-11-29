@@ -1301,6 +1301,8 @@ Stages are sequential; each states its tests.
 5. **Operator commands.** The `concord` CLI with `setup` (genesis anchor), `admin grant|revoke`,
    `account reset-password|deactivate|reactivate`, and `agents list`, each ledgered through stage 4's writer where
    MSG-12 or MSG-13 applies. Tests T10, T32, T42, T51, T52.
+   Progress: `setup` (`02` stage 1), `admin grant|revoke` (`02` stage 7), `account reset-password` (`02` stage
+   9), and `account deactivate|reactivate` (`01` stage 4) are built; `agents list` is `09`'s.
 6. **Deployment topology and proxy contract.** The published contract and nginx sample, single public origin, no
    backend TLS, CSP, HSTS and `nosniff`, no body logging, upgrade and `Origin` pass-through, `X-Forwarded-For`
    handling, idle-timeout rule, fragment-only invitation links in access logs, prompt closure of revoked and expired

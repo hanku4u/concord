@@ -513,15 +513,12 @@ implementation's pinned dependencies.
 
 - **Q4a — closed at `03` stage 1:** an identifier is 22 base64url characters over 128 random bits
   (`concord.ids`), never sequential, with the instance implied by the deployment and recorded separately (ID-1).
-- **Q7k — Rate-limit configuration keys.** Key names and accepted-value validation for invitation acceptance and
-  issuance, following area 2 A8's pattern.
-- **Q7l — Rate-limited acceptance identifier.** The error identifier for a rate-limited acceptance, within area 5's
-  error conventions. The loser of a concurrent acceptance is not delegated: it fails with `InvitationAlreadyUsed`
-  (ADR 0020 Q7f).
-- **Q9d — Concurrent last-channel deletion.** The mechanism that stops two concurrent deletions from both
-  succeeding, provided SRV-2 always holds.
-- **Q13a — Late-edit error transport.** The transport representation of `EditWindowExpired`, within area 5's
-  error envelope.
+- **Q7k — closed at stage 5:** `rate_limits.invitation_acceptance_per_source`, `…_per_account`, and
+  `invitation_issuance_per_account`, each a positive integer (`06` "Configuration").
+- **Q7l — closed at stage 5:** a rate-limited acceptance is the generic `RateLimited` (`rate_limited`). The loser of
+  a concurrent acceptance is not delegated: it fails with `InvitationAlreadyUsed` (ADR 0020 Q7f).
+- **Q9d — closed at stage 3:** a lock on the server row before the at-least-one-channel count.
+- **Q13a — closed at `04` stage 1:** `EditWindowExpired` is category `conflict` (409) under `05` S2b.
 - **Q16a — History-retention configuration key.** The key name for the MSG-3 retention period.
 
 Three questions from this document's earliest draft, numbered before the current Q-IDs, were answered by ADR 0016:
@@ -1092,16 +1089,53 @@ area 2's limiter, and T92 with area 9. The agent entities are built in `09` stag
    (ADM-8 to ADM-12, ADM-14, ADM-15; T13, T14, T19, T30–T41, T62, T63, T69, T80, T86, T91, T93, T98). This stage
    also replaces `servers_left_without_administrator` in `backend/src/concord/operator.py`, which `02` stage 7 left
    finding no servers, so `concord admin revoke` is refused under ADM-9 against real memberships, tested with a sole
-   member administrator and under concurrency (R6l).
+   member administrator and under concurrency (R6l), including a revoke racing the last member administrator's
+   departure. **Completed 2026-11-29.** `DELETE /api/v1/servers/{server}/membership` (leave), `DELETE
+   /api/v1/servers/{server}/members/{account}` (removal), `POST /api/v1/servers/{server}/administrators`
+   (appointment), `DELETE /api/v1/servers/{server}/administrators/{account}` (demotion), `GET
+   /api/v1/admin/servers-needing-recovery`, `GET /api/v1/servers/{server}/recovery/members`, `POST
+   /api/v1/servers/{server}/recovery`, `DELETE /api/v1/account` (account deletion), and `concord account
+   deactivate|reactivate`; `concord admin revoke`'s ADM-9 check now reads real memberships
+   (`backend/src/concord/memberships.py`). ADM-9 counts every member administrator, deactivated and restore-locked
+   included, and recovery's precondition and pick count only usable ones (ADM-15, ADM-15a). Leaving and account
+   deletion are not audited, because ADR 0020 A18a lists neither; removal, appointment, demotion, recovery,
+   deactivation, and reactivation are. Delegated choices (DOC-2): ADM-9's concurrency is a lock on the server row
+   taken before the count, with an account's servers locked in identifier order, under one lock order everywhere
+   (server rows, then channel, then memberships, then account rows); account deletion re-verifies the password under
+   the account lock if it changed meanwhile; a no-op appointment, demotion, deactivation, or reactivation changes
+   nothing and writes nothing; recovery takes the picked account in the body, and the actor's own identifier is the
+   self-join; account deletion keeps the row with its username, clears the display name, ends memberships, sessions,
+   and credentials, clears the cookie, and is refused for an instance administrator before ADM-9 is checked. Still
+   to come: T13's and T40's invitations are stage 5; T38, T39, and T41's messages and DMs, and T86's "Deleted
+   account" attribution and read-only DMs, are `04`'s; T91's conversation start is `04`'s; the agent
+   acknowledgements removed at deletion (AGT-23) are `09`'s.
 5. Enforce single-use, revocable invitations with an injected clock, issuance within its limit, CSPRNG codes stored
    only as digests, code secrecy, the already-member and unknown-code refusals, departure invalidation and the
    administrator listing, and the separate acceptance rate-limit domain (SRV-10 to SRV-14, AUTH-14; T7, T8, T15,
-   T18, T64, T65, T75, T76, T79, T82, T83, T88, T89, T94).
-6. Enforce the edit window, the message length limit, previous-version retention and visibility, deletion scope
-   and placeholder, administrator and agent-reply deletion, audit durability and coupling, the DM disclosure,
-   MSG-10 rendering, and 1:1 direct messages with no blocking, the conversation-start limit, and read-only
-   conversations with a deleted account (MSG-1 to MSG-6, MSG-10, DM-1, DM-2, AUD-1 to AUD-5, AGT-12; T9, T12,
-   T42–T54, T66–T68, T70–T72, T74, T77, T87, T92, T97, T99).
+   T18, T64, T65, T75, T76, T79, T82, T83, T88, T89, T94). **Completed 2026-11-29.** `POST`, `GET
+   /api/v1/servers/{server}/invitations`, `DELETE /api/v1/invitations/{invitation}`, and `POST
+   /api/v1/invitation-acceptances` with the code in the body. Acceptance counts against its limits first, so every
+   attempt counts, an unknown or malformed code included; it reads the invitation under the server lock and locks
+   its row, so of two racing acceptances the first to commit wins, and a refusal consumes nothing. Delegated choices
+   (DOC-2): D4's encoding is 16 CSPRNG bytes in base64url without padding (22 characters); the link is the
+   deployment's approved origin, `/join`, and the code after `#`; the issuance response carries `no-store`; the
+   refusal order is `AlreadyMember`, `InvitationRevoked` (including SRV-14 invalidation), `InvitationAlreadyUsed`,
+   then `InvitationExpired`; revoking an invitation already revoked or accepted changes nothing; issuance,
+   revocation, and acceptance are not audited (ADR 0020 A18a lists none) but are logged without the code (`06` P34);
+   the link uses the deployment's one approved origin (OPS-2), the lexicographically smallest if several are
+   configured, and is relative if none is; a body that is not one string `code` is a malformed request, refused
+   before the limit, not a malformed code; the accepting account must still be usable under its own lock; Q7k and
+   Q7l are closed below. Still to come: T64's browser-side clauses (the page's requests and `Referer`) are the
+   frontend's; the membership events these actions emit are `04`'s.
+6. Enforce the edit window, the message length limit, previous-version retention and visibility, deletion scope and
+   placeholder, administrator and agent-reply deletion, audit durability and coupling, the DM disclosure, MSG-10
+   rendering, and 1:1 direct messages with no blocking, the conversation-start limit, and read-only conversations
+   with a deleted account (MSG-1 to MSG-6, MSG-10, DM-1, DM-2, AUD-1 to AUD-5, AGT-12; T9, T12, T42–T54, T66–T68,
+   T70–T72, T74, T77, T87, T92, T97, T99). Progress: the 24-hour edit window, the 4,000-code-point limit,
+   previous-version rows, the "Deleted account" attribution, conversation start with its limit, one conversation per
+   pair including a self-conversation, the DM-access notice gate, and read-only DMs (T97) are built with `04` stages
+   1 and 2; deletion and the server-message previous-version read are built with `04` stage 6; MSG-3 retention, DM
+   version reads, and rendering are still to come.
 7. Wire every ledgered action through the ledger adapter in the ADR 0021 write order, and the backup exception,
    restore gate, and restore-required start (MSG-5, MSG-7 to MSG-9, MSG-12, MSG-13; T55, T56, T78, T95, T96).
 8. Record every DOC-2 choice this document makes (Open questions, part 2) and those of part 3 with the

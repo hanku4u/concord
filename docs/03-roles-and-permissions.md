@@ -991,8 +991,9 @@ through the documented process.
    `RecoveryTargetUnusable`, and member pick or self-join for an empty server or one with no usable member (ADM-11,
    ADM-14, ADM-15, ADM-15a; T73); server rename and deletion with the backend name check and check-before-ledger
    order (Q5c; ADR 0021); rejoin at Member. Server creation, rename, and deletion were built at `01` stage 3 (its
-   completion note records the choices); still to come here are appointment, demotion, removal, leaving, ADM-9, and
-   recovery (`01` stage 4), and server deletion's message removal (`04`).
+   completion note records the choices); appointment, demotion, removal, leaving, ADM-9 under concurrency, and
+   recovery were built at `01` stage 4, with their denied records; still to come here is server deletion's message
+   removal (`04`).
 3. Channel authorization: at least one channel and last-channel refusal under concurrency; creation by every member;
    non-private visibility and posting; channel rename and deletion with message deletion, grant and assignment
    removal, and one ledger entry (Q9c; ADR 0021 Q9c; MSG-13); private-channel visibility, management with
@@ -1006,12 +1007,16 @@ through the documented process.
 4. Invitation authority and membership entry: any member issues; issuer or administrator revokes; administrators
    list outstanding invitations; a departing issuer's unaccepted invitations are invalidated with the departure
    (SRV-14); non-members are refused; `AlreadyMember`; acceptance mechanics are area 2's and
-   `01-product-domain.md`'s; entry and rejoin at Member.
-5. Message and history authorization: author-only edit and delete within MSG-1 (ADR 0021 R7a: only while visible); administrator
-   deletion of any other member's server message; agent reply deletion (AGT-12); previous-version visibility; the
-   non-administrator author's exclusion; direct-message participation, the own-conversation list, the notice
-   acknowledgement and send gate, and instance-administrator viewing by naming both accounts, with no DM
-   deletion.
+   `01-product-domain.md`'s; entry and rejoin at Member. **Completed 2026-11-29**, built at `01` stage 5 (its
+   completion note records the choices).
+5. Message and history authorization: author-only edit and delete within MSG-1 (ADR 0021 R7a: only while visible);
+   administrator deletion of any other member's server message; agent reply deletion (AGT-12); previous-version
+   visibility; the non-administrator author's exclusion; direct-message participation, the own-conversation list,
+   the notice acknowledgement and send gate, and instance-administrator viewing by naming both accounts, with no DM
+   deletion. Progress: author-only edit within the window while the message is visible (R7a), sending only where the
+   caller can see the container, and the DM-access notice acknowledgement with its send gate (R6e) are built with
+   `04` stages 1 and 2; author and administrator deletion and the server-message previous-version read are built
+   with `04` stage 6's deletion; the instance administrator's DM reads are still to come.
 6. Enforcement surfaces: HTTP authorizes against current state with no cache; instance scoping; `NotFound` versus
    `Forbidden` (R6h); client affordances are not authorization; subscription, reconnect, and per-event delivery
    authorization with `stream_ended` filtering (RT-5, RT-6; M5a, M5c); cookie-authenticated handshake, 30-second

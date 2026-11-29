@@ -302,6 +302,58 @@ def account_reset_password(config_path: Path | None, username: str) -> None:
     click.echo(one_time)
 
 
+def _set_state(config_path: Path | None, username: str, *, deactivate: bool) -> None:
+    from concord.clock import SystemClock
+    from concord.db.engine import make_engine
+    from concord.errors import DomainError, OperatorRefusal
+    from concord.ledger import make_writer
+    from concord.ledger.writer import LedgerWriterStopped
+    from concord.operator import set_deactivated
+
+    loaded = _load_or_exit(config_path)
+    clock = SystemClock()
+    engine = make_engine(loaded.settings.database, "runtime")
+    verb = "deactivate" if deactivate else "reactivate"
+    try:
+        outcome = set_deactivated(engine, make_writer(loaded.settings.ledger, clock), clock, username,
+                                  deactivate=deactivate)
+    except OperatorRefusal as exc:
+        click.echo(f"{exc.code}: {verb} refused; nothing changed", err=True)
+        sys.exit(1)
+    except DomainError as exc:
+        click.echo(f"{exc.domain_error}: {verb} failed; nothing changed", err=True)
+        sys.exit(1)
+    except LedgerWriterStopped:
+        click.echo(f"DeletionLedgerUnavailable: the {verb} commit outcome is unknown; the next start resolves it",
+                   err=True)
+        sys.exit(1)
+    except sqlalchemy.exc.SQLAlchemyError:
+        click.echo(f"DatabaseUnavailable: {verb} failed; nothing changed", err=True)
+        sys.exit(1)
+    finally:
+        engine.dispose()
+    if outcome.changed:
+        click.echo(f"{username} {verb}d")
+    else:
+        click.echo(f"{username} is already {'deactivated' if deactivate else 'active'}; nothing changed")
+
+
+@account.command("deactivate")
+@config_option
+@click.option("--username", required=True)
+def account_deactivate(config_path: Path | None, username: str) -> None:
+    """Block sign-in and end every session; memberships stay."""
+    _set_state(config_path, username, deactivate=True)
+
+
+@account.command("reactivate")
+@config_option
+@click.option("--username", required=True)
+def account_reactivate(config_path: Path | None, username: str) -> None:
+    """Allow a deactivated account to sign in again."""
+    _set_state(config_path, username, deactivate=False)
+
+
 @main.group()
 def ledger() -> None:
     """Operate the deletion ledger."""

@@ -69,24 +69,21 @@ Those are recorded in the owning spec and are reviewed with it; they are not rep
 ADR 0017 delegated these. Each spec states the constraint the choice must satisfy, and DOC-2's exclusions still
 apply.
 
-- **`01`:** Q7k invitation rate-limit key names; Q7l invitation error identifiers; Q9d concurrency for last-channel
-  deletion (SRV-2); Q13a transport of `EditWindowExpired`; Q16a retention key name. Closed: Q4a at `03` stage 1.
-- **`02`:** A22d origin configuration keys and malformed-origin reporting; A23b revocation propagation and
-  enforcement of the 30-second check; A23c close code and reason; A23d keepalive (subscription re-checks are decided
-  by ADR 0020 M5a). Closed: A1c, A1e, and A8g at `05` stage 1 and `06` stage 2; A18f at `03` stage 1; A7e at `02`
-  stage 1; A1a, A20a, and A21a at `02` stage 3; A14 at `02` stage 5; A19d at `02` stage 7; A15f at `02` stage 8.
-- **`03`:** R5c in-process revocation path (same as A23b and A23c); R5e refusal message shape; R6i the remaining
-  denial identifiers (`AuditWriteFailed` is chosen); R6l concurrency for ADM-9 and SRV-2. Closed: R1b and R6k at
-  `03` stage 1.
-- **`04`:** M2b replay-to-live handoff order (RT-3); M2d queue size; M2e resync thresholds and the
-  `ReplayUnavailable` name; M2g handling of unknown event types (API-2); M2h dispatcher poll interval; M4h how a
-  restore carries out MSG-8 steps 2–5 (the evidence it produces stays with `06` O6g); M5e push invalidation beyond
-  RT-5; M6h renderer proof tests.
+- **`01`:** Q16a retention key name. Closed: Q4a at `03` stage 1; Q9d at `01` stage 3; Q7k and Q7l at `01` stage 5;
+  Q13a at `04` stage 1.
+- **`02`:** A22d origin configuration keys and malformed-origin reporting. Closed: A1c, A1e, and A8g at `05` stage 1
+  and `06` stage 2; A18f at `03` stage 1; A7e at `02` stage 1; A1a, A20a, and A21a at `02` stage 3; A14 at `02`
+  stage 5; A19d at `02` stage 7; A15f at `02` stage 8; A23b, A23c, and A23d at `02` stage 6.
+- **`03`:** R5e refusal message shape; R6i the remaining denial identifiers (`AuditWriteFailed` is chosen); R6l
+  concurrency for ADM-9 and SRV-2. Closed: R1b and R6k at `03` stage 1; R5c at `02` stage 6 (as A23b and A23c).
+- **`04`:** M4h how a restore carries out MSG-8 steps 2–5 (the evidence it produces stays with `06` O6g); M5e push
+  invalidation beyond RT-5; M6h renderer proof tests; M2g a client's handling of unknown event types (with `07`).
+  Closed: M2b, M2d, M2e, and M2h at `04` stages 3 and 4 (each stage's note records the choice).
 - **`05`:** S1b WebSocket version signalling; S4a a typed fetch helper over the types-only output; S4c schema hash
-  recorded in the output; S4d a separate schema for WebSocket frames; S5a frame names; S5b close codes after the
-  upgrade; S5c wire form of a handshake refusal; S6e proxy timeouts. (S6d and S6f are decided by ADR 0020 O3a and
-  O7b.) Closed: S2a, S2b, and S3b to S3d at `05` stage 1; S3a at `06` stage 2; S4b at `06` stage 1; D8 at `03` stage
-  1.
+  recorded in the output; S4d a separate schema for WebSocket frames; S6e proxy timeouts. (S6d and S6f are decided
+  by ADR 0020 O3a and O7b.) Closed: S2a, S2b, and S3b to S3d at `05` stage 1; S3a at `06` stage 2; S4b at `06` stage
+  1; D8 at `03` stage 1; S5a, S5b, and S5c at `04` stage 3 and `02` stage 6 (frame names, close codes 4001 to 4003,
+  and a pre-upgrade HTTP 403).
 - **`06`:** O2d operational error identifiers; O3c proxy timeouts; O4d non-transactional migrations; O4f extension
   migrations; O7a log format and sink; O7c metrics; O7h access-log configuration that keeps invitation codes out of
   logs (SRV-13); O8c shutdown drain bound. Closed: O2a and O2b at stage 2; O4a, O4b, and O9d at stage 3; O7g at `03`
