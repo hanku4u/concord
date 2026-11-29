@@ -68,7 +68,11 @@ def create_channel(server: str, body: ChannelCreate, current: SessionDep, reques
     state = request.app.state
     channel = new_id()
     with state.engine.connect() as connection:
-        member_of(connection, server, current, lock=True)  # a concurrent removal cannot race the creator key
+        # Server first (the global lock order), then the caller's membership, so a concurrent removal cannot race
+        # the creator key or deadlock against the removal's server lock.
+        connection.execute(text("SELECT 1 FROM servers WHERE id = :s AND instance = :i FOR SHARE"),
+                           {"s": server, "i": current.instance})
+        member_of(connection, server, current, lock=True)
         try:
             connection.execute(text(
                 "INSERT INTO channels (id, server_id, name, private, creator_account_id, created_at)"

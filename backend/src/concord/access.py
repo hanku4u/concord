@@ -11,8 +11,8 @@
   revoked (SRV-7); one who loses that status becomes revocable from that moment (Q10d).
 - A refused audited action writes one "denied" record after its rollback (`03` R6p), through ``audited``; a failure
   such as an unavailable ledger or audit store is not a refusal and writes none.
-- Lock order, everywhere: the server row, then the channel row, then memberships (share locks), so two actions on
-  one channel cannot deadlock.
+- Lock order, everywhere: server rows (an account's several servers in identifier order), then the channel row, then
+  memberships, then account rows, so no two actions can deadlock.
 """
 
 from __future__ import annotations
@@ -40,8 +40,9 @@ class Channel:
     creator_access_revoked: bool
 
 
-REFUSALS = frozenset({"Forbidden", "NotFound", "NotAMember", "LastChannelDeletionForbidden",
-                      "ServerNameConfirmationMismatch"})
+REFUSALS = frozenset({"Forbidden", "NotFound", "NotAMember", "MemberRemovalForbidden", "ServerRequiresAdministrator",
+                      "LastChannelDeletionForbidden", "RecoveryNotRequired", "RecoveryTargetUnusable",
+                      "ServerNameConfirmationMismatch"})  # `03` R6p
 
 
 def _is_refusal(exc: DomainError) -> bool:

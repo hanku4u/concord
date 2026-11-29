@@ -6,13 +6,18 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import text
 
 from concord import inputs
 from concord.api.registration import Account
 from concord.auth import CurrentSession, require_session
-from concord.errors import error_responses
+from concord.authlog import AuthEvent, auth_event
+from concord.client_source import from_request
+from concord.errors import DomainError, error_responses
+from concord.ledger.entry import LedgerAction
+from concord.memberships import depart, servers_left_without_administrator
+from concord.sessions import clearing_cookie_header
 
 router = APIRouter(tags=["account"])
 
@@ -31,3 +36,61 @@ def change_display_name(body: ProfileChange, request: Request,
         connection.execute(text("UPDATE accounts SET display_name = :d WHERE id = :a"),
                            {"d": value, "a": current.account_id})
     return Account(id=current.account_id, username=current.username, display_name=value or current.username)
+
+
+class AccountDeletion(inputs.RequestModel):
+    password: str
+
+
+def _deletion_gate(request: Request, current: Annotated[CurrentSession, Depends(require_session)]) -> CurrentSession:
+    request.app.state.rate_limits.password_reentry(current.username)  # ADR 0021, before the body and any hashing
+    return current
+
+
+@router.delete("/account", operation_id="deleteOwnAccount", status_code=204,
+               responses=error_responses("unauthenticated", "forbidden", "conflict", "rate_limited", "unavailable",
+                                         "internal"))
+def delete_account(body: AccountDeletion, request: Request,
+                   current: Annotated[CurrentSession, Depends(_deletion_gate)]) -> Response:
+    """The account deletes itself after re-entering its password (ADR 0020 Q15a to Q15c; MSG-13). Refused while it
+    holds instance-administrator authority (ADM-8) or is the sole member administrator of any server (ADM-9). Ends
+    every membership (invalidating its unaccepted invitations, SRV-14), removes sessions and credentials, clears the
+    display name, keeps the row so the username is never reused, and commits with a ledger entry. Messages kept as
+    "Deleted account", read-only DMs (Q15d), and agent acknowledgements (AGT-23) join with `04` and `09`."""
+    state = request.app.state
+    incorrect = DomainError.named("CurrentPasswordIncorrect")
+    _hash = text("SELECT hash FROM credentials WHERE account_id = :a AND kind = 'password'")
+    with state.engine.connect() as connection:
+        stored = connection.execute(_hash, {"a": current.account_id}).scalar_one_or_none()
+    if stored is None or not state.hashing.verify(stored, body.password):
+        auth_event(AuthEvent.ACCOUNT_DELETION_REFUSED, source=from_request(request), account_id=current.account_id)
+        raise incorrect
+    with state.engine.connect() as connection:
+        # The global lock order: the account's servers first (identifier order), then the account row.
+        left = servers_left_without_administrator(connection, current.account_id, departing=True)
+        account = connection.execute(text("SELECT instance_administrator FROM accounts WHERE id = :a FOR UPDATE"),
+                                     {"a": current.account_id}).one()
+        committed = connection.execute(_hash, {"a": current.account_id}).scalar_one_or_none()
+        if committed != stored and (committed is None or not state.hashing.verify(committed, body.password)):
+            connection.rollback()  # a password change committed meanwhile; the presented password is now stale
+            auth_event(AuthEvent.ACCOUNT_DELETION_REFUSED, source=from_request(request), account_id=current.account_id)
+            raise incorrect
+        if account.instance_administrator:
+            connection.rollback()
+            raise DomainError.named("InstanceAdministratorDeletionForbidden")
+        if left:
+            connection.rollback()
+            raise DomainError.named("ServerRequiresAdministrator")
+        now = state.clock.now()
+        for server in connection.execute(text("SELECT server_id FROM memberships WHERE account_id = :a"),
+                                         {"a": current.account_id}).scalars().all():
+            depart(connection, server, current.account_id, now)
+        connection.execute(text("DELETE FROM sessions WHERE account_id = :a"), {"a": current.account_id})
+        connection.execute(text("DELETE FROM credentials WHERE account_id = :a"), {"a": current.account_id})
+        connection.execute(text("UPDATE accounts SET state = 'deleted', display_name = NULL WHERE id = :a"),
+                           {"a": current.account_id})
+        state.ledger_writer.write(connection, LedgerAction.ACCOUNT_DELETE, {"account": current.account_id})
+    response = Response(status_code=204)
+    response.headers["Set-Cookie"] = clearing_cookie_header()
+    response.headers["Cache-Control"] = "no-store"
+    return response

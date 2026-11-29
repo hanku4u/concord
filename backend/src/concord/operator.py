@@ -37,10 +37,19 @@ class Outcome:
 
 
 def servers_left_without_administrator(connection: Connection, account_id: str) -> list[str]:
-    """ADM-9: the servers where this account is the only member administrator. `01` builds servers and
-    memberships; until then no server exists, so none can be left without one."""
-    del connection, account_id
-    return []
+    """ADM-9: the servers where removing this account's instance-administrator authority would leave no member
+    administrator (`01` stage 4). Locks the account's servers in identifier order."""
+    from concord.memberships import servers_left_without_administrator as left
+
+    return left(connection, account_id, dropping_authority=True)
+
+
+def _lock_servers_first(connection: Connection, username: str) -> None:
+    from concord.memberships import lock_servers_of
+
+    account = connection.execute(text("SELECT id FROM accounts WHERE username = :u"), {"u": fold(username)}).scalar()
+    if account is not None:
+        lock_servers_of(connection, account)
 
 
 def _account(connection: Connection, username: str):  # noqa: ANN202
@@ -56,6 +65,8 @@ def _account(connection: Connection, username: str):  # noqa: ANN202
 def set_instance_administrator(engine: Engine, writer: LedgerWriter, clock: Clock, username: str, *,
                                grant: bool) -> Outcome:
     with engine.connect() as connection:
+        if not grant:  # the global lock order: the account's servers first, then the account row
+            _lock_servers_first(connection, username)
         row = _account(connection, username)
         if row.instance_administrator == grant:
             connection.rollback()
@@ -102,3 +113,25 @@ def reset_password(engine: Engine, writer: LedgerWriter, hashing: PasswordHashin
         writer.write(connection, LedgerAction.PASSWORD_CHANGE, {"account": row.id})
     log.info("one-time password issued by the operator for account %s", row.id)
     return one_time
+
+
+def set_deactivated(engine: Engine, writer: LedgerWriter, clock: Clock, username: str, *, deactivate: bool) -> Outcome:
+    """``concord account deactivate`` and ``reactivate`` (ADR 0020 Q15a; MSG-13). Deactivation blocks sign-in and
+    ends every session; memberships and positions stay (ADM-9 still counts them; ADM-15). Audited with "operator" as
+    the actor and ledgered; a change to the state already in force changes nothing and writes neither."""
+    with engine.connect() as connection:
+        row = _account(connection, username)
+        state = connection.execute(text("SELECT state FROM accounts WHERE id = :a"), {"a": row.id}).scalar_one()
+        target = "deactivated" if deactivate else "active"
+        if state == target:
+            connection.rollback()
+            return Outcome(row.id, changed=False)
+        connection.execute(text("UPDATE accounts SET state = :s WHERE id = :a"), {"s": target, "a": row.id})
+        if deactivate:
+            connection.execute(text("DELETE FROM sessions WHERE account_id = :a"), {"a": row.id})
+        action = AuditAction.ACCOUNT_DEACTIVATE if deactivate else AuditAction.ACCOUNT_REACTIVATE
+        record(connection, AuditEvent(action, TargetType.ACCOUNT, row.id, actor_id=None), clock)
+        ledgered = LedgerAction.ACCOUNT_DEACTIVATE if deactivate else LedgerAction.ACCOUNT_REACTIVATE
+        writer.write(connection, ledgered, {"account": row.id})
+    log.info("account %s %s by the operator", row.id, "deactivated" if deactivate else "reactivated")
+    return Outcome(row.id, changed=True)

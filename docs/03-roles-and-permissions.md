@@ -991,8 +991,9 @@ through the documented process.
    `RecoveryTargetUnusable`, and member pick or self-join for an empty server or one with no usable member (ADM-11,
    ADM-14, ADM-15, ADM-15a; T73); server rename and deletion with the backend name check and check-before-ledger
    order (Q5c; ADR 0021); rejoin at Member. Server creation, rename, and deletion were built at `01` stage 3 (its
-   completion note records the choices); still to come here are appointment, demotion, removal, leaving, ADM-9, and
-   recovery (`01` stage 4), and server deletion's message removal (`04`).
+   completion note records the choices); appointment, demotion, removal, leaving, ADM-9 under concurrency, and
+   recovery were built at `01` stage 4, with their denied records; still to come here is server deletion's message
+   removal (`04`).
 3. Channel authorization: at least one channel and last-channel refusal under concurrency; creation by every member;
    non-private visibility and posting; channel rename and deletion with message deletion, grant and assignment
    removal, and one ledger entry (Q9c; ADR 0021 Q9c; MSG-13); private-channel visibility, management with

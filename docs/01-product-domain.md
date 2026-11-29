@@ -1092,7 +1092,26 @@ area 2's limiter, and T92 with area 9. The agent entities are built in `09` stag
    (ADM-8 to ADM-12, ADM-14, ADM-15; T13, T14, T19, T30–T41, T62, T63, T69, T80, T86, T91, T93, T98). This stage
    also replaces `servers_left_without_administrator` in `backend/src/concord/operator.py`, which `02` stage 7 left
    finding no servers, so `concord admin revoke` is refused under ADM-9 against real memberships, tested with a sole
-   member administrator and under concurrency (R6l).
+   member administrator and under concurrency (R6l), including a revoke racing the last member administrator's
+   departure. **Completed 2026-11-29.** `DELETE /api/v1/servers/{server}/membership` (leave), `DELETE
+   /api/v1/servers/{server}/members/{account}` (removal), `POST /api/v1/servers/{server}/administrators`
+   (appointment), `DELETE /api/v1/servers/{server}/administrators/{account}` (demotion), `GET
+   /api/v1/admin/servers-needing-recovery`, `GET /api/v1/servers/{server}/recovery/members`, `POST
+   /api/v1/servers/{server}/recovery`, `DELETE /api/v1/account` (account deletion), and `concord account
+   deactivate|reactivate`; `concord admin revoke`'s ADM-9 check now reads real memberships
+   (`backend/src/concord/memberships.py`). ADM-9 counts every member administrator, deactivated and restore-locked
+   included, and recovery's precondition and pick count only usable ones (ADM-15, ADM-15a). Leaving and account
+   deletion are not audited, because ADR 0020 A18a lists neither; removal, appointment, demotion, recovery,
+   deactivation, and reactivation are. Delegated choices (DOC-2): ADM-9's concurrency is a lock on the server row
+   taken before the count, with an account's servers locked in identifier order, under one lock order everywhere
+   (server rows, then channel, then memberships, then account rows); account deletion re-verifies the password under
+   the account lock if it changed meanwhile; a no-op appointment, demotion, deactivation, or reactivation changes
+   nothing and writes nothing; recovery takes the picked account in the body, and the actor's own identifier is the
+   self-join; account deletion keeps the row with its username, clears the display name, ends memberships, sessions,
+   and credentials, clears the cookie, and is refused for an instance administrator before ADM-9 is checked. Still
+   to come: T13's and T40's invitations are stage 5; T38, T39, and T41's messages and DMs, and T86's "Deleted
+   account" attribution and read-only DMs, are `04`'s; T91's conversation start is `04`'s; the agent
+   acknowledgements removed at deletion (AGT-23) are `09`'s.
 5. Enforce single-use, revocable invitations with an injected clock, issuance within its limit, CSPRNG codes stored
    only as digests, code secrecy, the already-member and unknown-code refusals, departure invalidation and the
    administrator listing, and the separate acceptance rate-limit domain (SRV-10 to SRV-14, AUTH-14; T7, T8, T15,

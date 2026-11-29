@@ -32,6 +32,7 @@ class AuthEvent(StrEnum):
     SESSION_REFUSED = "session_refused"
     PASSWORD_CHANGED = "password_changed"
     PASSWORD_CHANGE_REFUSED = "password_change_refused"
+    ACCOUNT_DELETION_REFUSED = "account_deletion_refused"
 
 
 class AuthCause(StrEnum):
