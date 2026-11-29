@@ -7,7 +7,7 @@
   AGT-7); 0020 (answers the remaining spec questions by question ID; adds ADM-14, MSG-12); 0021 (adds MSG-13,
   SRV-14, ADM-15 including ADM-15a, AGT-20; narrows AUTH-11 and MSG-1; revises ADR 0020 A1d, Q9c, M4b, M4c, M4i);
   0022 (adds AGT-21 to AGT-24); 0023 (supersedes OPS-1 with a revised OPS-1; revises ADR 0020 O1a, O1b, O1c / E1a);
-  0024 (adds UI-1 to UI-4); 0025 (adds UI-5)
+  0024 (adds UI-1 to UI-4); 0025 (adds UI-5); 0026 (adds UI-6)
 
 ## Context
 
@@ -16,7 +16,7 @@ changed a clause of an earlier one. To know what was decided, a reader had to ap
 user approved merging them into this one record.
 
 This record lists the end state of every decision in those fifteen records, grouped by topic. As first written it
-**changed no policy and resolved no open question**. Later records (0017–0025) amend it in place, and each amended
+**changed no policy and resolved no open question**. Later records (0017–0026) amend it in place, and each amended
 or added entry carries that record's number in its source tag. It holds the decisions only. The superseded records
 are kept unchanged apart from their status line; their context, options considered, and consequences remain the
 rationale for the decisions here, and the source tag after each decision names the record to read for it.
@@ -508,6 +508,9 @@ later decision that changes one of them supersedes this record or the affected I
 - **UI-4** No named accessibility conformance standard is adopted; the host meets `10`'s baseline. (0024)
 - **UI-5** The host supports current Chrome, Edge, Firefox, and Brave; Safari is not supported. `10`'s tests and
   manual checks target these browsers. (0025)
+- **UI-6** Every channel view carries an additive boolean for whether the caller may manage the channel (a server
+  administrator, or its creator while their access stands), read from current state; it never names the creator.
+  (0026)
 
 ### DOC — How decisions and documents are handled
 
@@ -549,5 +552,5 @@ ADR 0020 Q2a). Those answers are accepted decisions. They are not repeated here,
 - The superseded records remain as rationale. Read them for why a decision was made, never for what it is.
 - Every open item lives in `docs/open-decisions.md`, so the questions that need the user are no longer scattered
   across sixteen records and eight specifications.
-- A future decision is recorded as ADR 0026 or later. It names the decision IDs it adds or changes, and it updates
+- A future decision is recorded as ADR 0027 or later. It names the decision IDs it adds or changes, and it updates
   this record's IDs only by superseding them explicitly.

@@ -240,6 +240,40 @@ label.check {
   width: min(100%, 440px);
 }
 
+.channel-actions,
+.member-actions {
+  display: inline-flex;
+  gap: var(--space-3);
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+.member-actions {
+  margin-left: 0;
+  width: 100%;
+}
+
+.channel-actions a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.versions {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--surface-3);
+}
+
+select {
+  flex: 1;
+  padding: var(--space-3);
+  border: 1px solid var(--surface-3);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+
 .sessions button {
   white-space: nowrap;
 }

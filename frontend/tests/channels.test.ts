@@ -228,9 +228,16 @@ describe("T13 — the edit control follows the window", () => {
   });
 
   it("offers neither control on another account's message", async () => {
-    backend((r) => (r.url === "/api/v1/channels/c1/messages" ? { status: 200, body: { next_before: null,
-      messages: [message("m1", 1, { author: { kind: "account", account_id: "acct-2", username: "bob",
-        display_name: "Bob" } })] } } : null));
+    backend((r) => {
+      if (r.url === "/api/v1/servers/s1") { // alice is a plain member here: no administrator controls
+        return { status: 200, body: { id: "s1", name: "Ops Team", created_at: CREATED, roster: [
+          { account_id: "acct-1", username: "alice", display_name: "Alice", position: "member",
+            server_administrator: false }] } };
+      }
+      return r.url === "/api/v1/channels/c1/messages" ? { status: 200, body: { next_before: null,
+        messages: [message("m1", 1, { author: { kind: "account", account_id: "acct-2", username: "bob",
+          display_name: "Bob" } })] } } : null;
+    });
     const { wrapper } = await start("/servers/s1/channels/c1", at(1000));
     expect(wrapper.find('[data-id="m1"] .actions').text()).toBe("");
     expect(wrapper.find('[data-id="m1"] strong').attributes("title")).toBe("@bob"); // on hover (Q3c)

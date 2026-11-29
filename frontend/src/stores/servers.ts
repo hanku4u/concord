@@ -19,6 +19,14 @@ onSessionEnd(() => {
   servers.channels = {};
 });
 
+/** Whether the current account is a server administrator of `server`, from the roster (P11; ADM-3, ADM-6). */
+export function administers(server: string, me: string | undefined): boolean {
+  return !!me && !!servers.details[server]?.roster.some((m) => m.account_id === me && m.server_administrator);
+}
+
+/** Bumped by `channel_access.*` events, so an open access panel re-reads its list (P16, P26). */
+export const accessRevision = reactive({ count: 0 });
+
 export async function loadServers(): Promise<void> {
   servers.list = (await call("get", "/api/v1/servers")).servers;
   servers.loaded = true;
