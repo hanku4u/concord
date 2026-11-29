@@ -1,12 +1,13 @@
 """The ``concord`` operator command line (`06` P52).
 
-Later stages add ``admin``, ``account``, ``restore``, and ``agents``.
+Later stages add ``account``, ``restore``, and ``agents``.
 """
 
 import sys
 from pathlib import Path
 
 import click
+import sqlalchemy.exc
 
 from concord import __version__
 
@@ -162,6 +163,7 @@ def setup(config_path: Path | None, username: str, identity: str, password_stdin
     from concord.db.engine import make_engine
     from concord.errors import DomainError, OperatorRefusal
     from concord.ledger import make_writer
+    from concord.ledger.writer import LedgerWriterStopped
     from concord.passwords import PasswordHashing
     from concord.setup import precheck, run_setup
 
@@ -184,11 +186,76 @@ def setup(config_path: Path | None, username: str, identity: str, password_stdin
     except DomainError as exc:
         click.echo(f"{exc.domain_error}: setup failed; nothing was created", err=True)
         sys.exit(1)
+    except LedgerWriterStopped:
+        click.echo("DeletionLedgerUnavailable: the setup commit outcome is unknown; the next start resolves it",
+                   err=True)
+        sys.exit(1)
+    except sqlalchemy.exc.SQLAlchemyError:
+        click.echo("DatabaseUnavailable: setup failed; nothing was created", err=True)
+        sys.exit(1)
     finally:
         hashing.close()
         engine.dispose()
     note = " (cancelled the entry an interrupted setup left)" if result.cancelled_interrupted else ""
     click.echo(f"setup complete: instance {result.identity}, instance administrator {result.username}{note}")
+
+
+@main.group()
+def admin() -> None:
+    """Grant or revoke instance-administrator authority (ADM-8)."""
+
+
+def _set_authority(config_path: Path | None, username: str, *, grant: bool) -> None:
+    from concord.clock import SystemClock
+    from concord.db.engine import make_engine
+    from concord.errors import DomainError, OperatorRefusal
+    from concord.ledger import make_writer
+    from concord.ledger.writer import LedgerWriterStopped
+    from concord.operator import set_instance_administrator
+
+    loaded = _load_or_exit(config_path)
+    clock = SystemClock()
+    engine = make_engine(loaded.settings.database, "runtime")
+    verb = "grant" if grant else "revoke"
+    try:
+        outcome = set_instance_administrator(engine, make_writer(loaded.settings.ledger, clock), clock, username,
+                                             grant=grant)
+    except OperatorRefusal as exc:
+        click.echo(f"{exc.code}: {verb} refused; nothing changed", err=True)
+        sys.exit(1)
+    except DomainError as exc:
+        click.echo(f"{exc.domain_error}: {verb} failed; nothing changed", err=True)
+        sys.exit(1)
+    except LedgerWriterStopped:
+        click.echo(f"DeletionLedgerUnavailable: the {verb} commit outcome is unknown; the next start resolves it",
+                   err=True)
+        sys.exit(1)
+    except sqlalchemy.exc.SQLAlchemyError:
+        click.echo(f"DatabaseUnavailable: {verb} failed; nothing changed", err=True)
+        sys.exit(1)
+    finally:
+        engine.dispose()
+    if outcome.changed:
+        click.echo(f"instance administrator authority {verb}ed for {username}")
+    else:
+        state = "already holds" if grant else "does not hold"
+        click.echo(f"{username} {state} instance administrator authority; nothing changed")
+
+
+@admin.command("grant")
+@config_option
+@click.option("--username", required=True)
+def admin_grant(config_path: Path | None, username: str) -> None:
+    """Make an account an instance administrator."""
+    _set_authority(config_path, username, grant=True)
+
+
+@admin.command("revoke")
+@config_option
+@click.option("--username", required=True)
+def admin_revoke(config_path: Path | None, username: str) -> None:
+    """Remove an account's instance-administrator authority (refused under ADM-9)."""
+    _set_authority(config_path, username, grant=False)
 
 
 @main.group()

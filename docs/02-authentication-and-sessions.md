@@ -873,8 +873,7 @@ implementation's pinned dependencies.
   sweep; revoked rows are already gone (A21a).
 - **A15f — Known-password change operation shape.** The HTTP operation and request fields (with area 5), within
   AUTH-9, AUTH-11, and the error names above.
-- **A19d — Administrator session-ending refusal reporting.** The error identifier and representation for a refused
-  session-ending request.
+- **A19d — closed at stage 7:** `Forbidden`, with a "denied" audit record.
 - **A20a — closed at stage 3:** 32 CSPRNG bytes, base64url without padding (256 bits), no lookup prefix.
 - **A21a — closed at stage 3:** revocation deletes the session row, so a revoked session is simply absent and
   cleanup removes only expired rows.
@@ -980,7 +979,21 @@ documented process. No amendments to earlier specs are required.
 6. WebSocket authentication with area 4: WS-1 to WS-7 handshake and origin checks, WS-8 revalidation and immediate
    closure on revocation or expiry. No path may leave a receive-only connection honouring a dead session.
 7. Audit and the operator administrator commands: the AUD-2 to AUD-5 record rule, `concord admin grant` and `revoke`
-   with ledger entries and the P49 outcomes (needs `01`'s ADM-9 check) (P41, P42, P49; T30, T46, T53).
+   with ledger entries and the P49 outcomes (needs `01`'s ADM-9 check) (P41, P42, P49; T30, T46, T53). **Completed
+   2026-11-28.** `concord admin grant|revoke --username` run under the runtime credential; a change, its audit
+   record (actor "operator"), and its ledger entry (the account) commit together through the ledger writer, and a
+   no-op or refusal writes neither. `GET`, `DELETE /api/v1/accounts/{account}/sessions` and `DELETE
+   /api/v1/accounts/{account}/sessions/{session}` let an instance administrator list and end another account's
+   sessions, audited in the same transaction, which also reads the caller's authority under a share lock. Delegated
+   choices (DOC-2): A19d's refusal is `Forbidden`; a `Forbidden` or `NotFound` refusal writes one "denied" record
+   afterwards when the target is a well-formed identifier (R6p); ending all sessions of an account that holds none
+   deletes nothing and records nothing; listing another account's sessions is a read and is not audited; a deleted
+   account is `AccountNotFound` to the commands, and an unknown or deleted target account is `NotFound` to the
+   endpoints; a no-op exits `0` and reports that nothing changed, a refusal, an unknown commit outcome, or an
+   unreachable database exits `1`, and a configuration error exits `2`. Still to come: ADM-9's check finds no
+   servers until `01` stage 4 builds memberships and replaces it (named in that stage), so the
+   `ServerRequiresAdministrator` refusal is tested here by substituting the check; the ended sessions' WebSocket
+   closure is stage 6; the administration page's confirmation step is `07`'s.
 8. Known-password change: current-password re-entry under the sign-in limit, per-account serialization, row
    replacement, audit, and the ledger entry before commit; no reset or recovery path (P46, P48; T22, T56, T57, T59).
 9. Operator-assisted recovery: `concord account reset-password` with ADR 0021's one-time password, the

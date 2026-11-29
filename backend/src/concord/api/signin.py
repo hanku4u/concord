@@ -40,10 +40,6 @@ def _origin(request: Request) -> None:
     check_exact_origin(request, request.app.state.config.origins)
 
 
-def _folded(username: str) -> str:
-    return username.lower() if username.isascii() else username
-
-
 def _usable(row) -> bool:  # noqa: ANN001
     """An account that may sign in with its stored credential. One-time passwords are `02` stage 9's: until it
     builds the password-change-required session, any one-time credential is refused, as an expired one is."""
@@ -73,7 +69,7 @@ def sign_in(body: SignInRequest, request: Request, response: Response) -> SignIn
     # Read, then release the connection: no database connection is held while waiting for or running Argon2id.
     with state.engine.connect() as connection:
         row = connection.execute(text(_LOOKUP + " WHERE a.username = :u"),
-                                 {"u": _folded(body.username)}).one_or_none()
+                                 {"u": inputs.fold(body.username)}).one_or_none()
     if row is None or row.hash is None or not _usable(row):
         state.hashing.dummy_verify(body.password)
         auth_event(AuthEvent.SIGN_IN_FAILED, source=source, account_id=row.id if row else None)

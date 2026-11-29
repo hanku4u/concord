@@ -1032,10 +1032,13 @@ area 2's limiter, and T92 with area 9.
    naming, deletion with its grants and assignments, and the at-least-one-channel invariant; and private-channel
    visibility, posting, management, revocation, and grant clearing (ADM-6, ADM-7, SRV-1 to SRV-8; T4–T6, T16, T17,
    T20, T22–T29, T60, T61, T73, T84, T85, T90).
-4. Enforce memberships with at most one per server, appointment, demotion, removal, leaving, the member-administrator
-   invariant with its single refusal identifier, recovery under ADM-15 and ADM-15a, account deletion and deactivation
-   including the instance-administrator refusal, and multiple instance administrators (ADM-8 to ADM-12, ADM-14,
-   ADM-15; T13, T14, T19, T30–T41, T62, T63, T69, T80, T86, T91, T93, T98).
+4. Enforce memberships with at most one per server, appointment, demotion, removal, leaving, the
+   member-administrator invariant with its single refusal identifier, recovery under ADM-15 and ADM-15a, account
+   deletion and deactivation including the instance-administrator refusal, and multiple instance administrators
+   (ADM-8 to ADM-12, ADM-14, ADM-15; T13, T14, T19, T30–T41, T62, T63, T69, T80, T86, T91, T93, T98). This stage
+   also replaces `servers_left_without_administrator` in `backend/src/concord/operator.py`, which `02` stage 7 left
+   finding no servers, so `concord admin revoke` is refused under ADM-9 against real memberships, tested with a sole
+   member administrator and under concurrency (R6l).
 5. Enforce single-use, revocable invitations with an injected clock, issuance within its limit, CSPRNG codes stored
    only as digests, code secrecy, the already-member and unknown-code refusals, departure invalidation and the
    administrator listing, and the separate acceptance rate-limit domain (SRV-10 to SRV-14, AUTH-14; T7, T8, T15,
