@@ -115,10 +115,13 @@ describe("T26 — instance administration (UI-1)", () => {
       expect(wrapper.find('[role="alert"]').text()).toContain(text);
     });
 
-  it("without the flag, the lookup pages spend no resolution and show the refusal", async () => {
+  it.each([
+    ["/admin/sessions", { username: "bob" }],
+    ["/admin/direct-messages", { first: "bob", second: "carol" }],
+  ])("without the flag, %s spends no resolution and shows the refusal", async (path, inputs) => {
     const requests = backend(false);
-    const { wrapper } = await start("/admin/sessions");
-    await wrapper.find('input[name="username"]').setValue("bob");
+    const { wrapper } = await start(path);
+    for (const [name, value] of Object.entries(inputs)) await wrapper.find(`input[name="${name}"]`).setValue(value);
     await wrapper.find("form").trigger("submit");
     await flushPromises();
     expect(wrapper.find('[role="alert"]').text()).toBe("You can't do that.");
@@ -149,11 +152,13 @@ describe("T26 — instance administration (UI-1)", () => {
 describe("T27 — audited reads are explicit", () => {
   it("opening server messages, DMs, and the audit page makes no audited read", async () => {
     const requests = backend(true);
-    const { router } = await start("/servers/s1/channels/c1");
+    const { wrapper, router } = await start("/servers/s1/channels/c1");
+    expect(wrapper.find('[data-id="m1"]').text()).toContain("edited body"); // the edited server message is open
     // An edited server message and an edited DM are opened, as an instance administrator, with no version read.
     for (const path of ["/dms", "/dms/d1", "/admin", "/admin/audit", "/admin/direct-messages", "/admin/recovery"]) {
       await router.push(path);
       await flushPromises();
+      if (path === "/dms/d1") expect(wrapper.find('[data-id="m1"]').text()).toContain("edited body"); // the edited DM
     }
     expect(audited(requests)).toEqual([]);
   });

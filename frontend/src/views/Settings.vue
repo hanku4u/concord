@@ -123,15 +123,19 @@ onMounted(loadSessions);
       <label>
         Current password
         <input v-model="current" name="current_password" type="password" autocomplete="current-password" required
-               :aria-invalid="'current_password' in passwordFields" />
+               :aria-invalid="'current_password' in passwordFields"
+               :aria-describedby="passwordFields.current_password ? 'settings-current-error' : undefined" />
       </label>
-      <p v-if="passwordFields.current_password" class="error">{{ passwordFields.current_password }}</p>
+      <p v-if="passwordFields.current_password" id="settings-current-error" class="error">
+        {{ passwordFields.current_password }}
+      </p>
       <label>
         New password
         <input v-model="next" name="new_password" type="password" autocomplete="new-password" required
-               :aria-invalid="'new_password' in passwordFields" />
+               :aria-invalid="'new_password' in passwordFields"
+               :aria-describedby="passwordFields.new_password ? 'settings-new-error' : undefined" />
       </label>
-      <p v-if="passwordFields.new_password" class="error">{{ passwordFields.new_password }}</p>
+      <p v-if="passwordFields.new_password" id="settings-new-error" class="error">{{ passwordFields.new_password }}</p>
       <p v-if="passwordStatus" role="status">{{ passwordStatus }}</p>
       <button type="submit">Change password</button>
     </form>

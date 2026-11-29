@@ -5,7 +5,7 @@ import { ref } from "vue";
 
 import type { Schemas } from "../../api/client";
 import { call } from "../../api/typed";
-import { describe } from "../../errors";
+import { describe, FORBIDDEN } from "../../errors";
 import { session } from "../../session";
 
 const username = ref("");
@@ -17,7 +17,7 @@ async function find(): Promise<void> {
   error.value = null;
   account.value = null;
   if (!session.instanceAdministrator) { // UI-1 says no: spend no resolution (UI-7) on a request that would be refused
-    error.value = "You can't do that.";
+    error.value = FORBIDDEN;
     return;
   }
   try {

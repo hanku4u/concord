@@ -815,3 +815,17 @@ channel, send, and receive live in a second window.
    the storage, CSP, and asset-licence checks, the P2 fallback check, the P34 baseline (UI-4), and the acceptance
    pass. The `07` P50 agent surfaces and `07` stages 4 to 6 build on this host. Tests T28 to T32, T35, and the
    acceptance criteria.
+   Progress (2026-11-29): P32 and P33 hold. Every body renders through `MessageBody` over `04`'s `D2` renderer (T29:
+   `frontend/tests/render.test.ts`, which mounts each surface with a hostile body and scans the source for HTML
+   sinks), and the host writes no web storage, touches no IndexedDB or Cache Storage, and registers no service worker
+   (T30; only vue-router's scroll positions are stored). T35's check lists every bundled asset in
+   `frontend/README.md`, which has none today. Of P34: the DM notice is a modal dialog that moves focus in, traps
+   Tab, closes on Escape, and returns focus; every other confirmation is the browser's native modal confirm, whose
+   focus handling T31's browser run will check; the `@username` is text in the reading order, shown on hover and
+   keyboard focus; every field error and the composer's length counter are associated with their field; and the rail
+   is labelled for servers and direct messages (`frontend/tests/accessibility.test.ts`). A manual headless Brave run
+   of the production build behind `vite preview` under the exact O3e policy showed no CSP violation, no request for
+   image syntax, and the fallback answering `/join`, `/settings`, and a channel path while `/api/v1/unknown` got a
+   JSON 404. Still open: the `07` P30 scan for T28 (`07` stage 5), T31's automated checker and the browser automation
+   of T28, T31, T32, and T34 (H6's headless browser and checker), T32 against the proxy's P2 fallback (`06` stage 6's
+   P20 contract and nginx sample), and the acceptance pass, which follows those.

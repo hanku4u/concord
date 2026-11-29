@@ -94,7 +94,7 @@ describe("T10 — history paging and placeholders", () => {
     const { wrapper } = await start("/servers/s1/channels/c1");
     const deleted = wrapper.find('[data-id="m4"]');
     expect(deleted.find(".placeholder").text()).toBe("Message deleted");
-    expect(deleted.find("strong").text()).toBe("Alice");
+    expect(deleted.find("strong").text()).toBe("Alice @alice"); // the name, then the @username (Q3c; P34)
     expect(deleted.find("time").exists()).toBe(true);
     expect(deleted.find(".body").exists()).toBe(false);
     await wrapper.find("button.older").trigger("click");
@@ -240,7 +240,7 @@ describe("T13 — the edit control follows the window", () => {
     });
     const { wrapper } = await start("/servers/s1/channels/c1", at(1000));
     expect(wrapper.find('[data-id="m1"] .actions').text()).toBe("");
-    expect(wrapper.find('[data-id="m1"] strong').attributes("title")).toBe("@bob"); // on hover (Q3c)
+    expect(wrapper.find('[data-id="m1"] .author .handle').text()).toBe("@bob"); // on hover and focus (Q3c; P34)
   });
 });
 
