@@ -62,9 +62,10 @@ class Membership:
 
 
 def membership(connection: Connection, server_id: str, account_id: str, *, lock: bool = False) -> Membership | None:
+    """``lock`` takes a share lock: the membership cannot end or change position until the transaction finishes."""
     row = connection.execute(text(
         "SELECT m.position, a.instance_administrator FROM memberships m JOIN accounts a ON a.id = m.account_id"
-        " WHERE m.server_id = :s AND m.account_id = :a" + (" FOR UPDATE OF m" if lock else "")),
+        " WHERE m.server_id = :s AND m.account_id = :a" + (" FOR SHARE OF m" if lock else "")),
         {"s": server_id, "a": account_id}).one_or_none()
     if row is None:
         return None
