@@ -18,6 +18,7 @@ from concord.errors import DomainError, error_responses, forbidden, not_found
 from concord.events import emit
 from concord.ledger.entry import LedgerAction
 from concord.messages import DELETED_AUTHOR, EDIT_WINDOW, edit, history, write
+from concord.retention import version_cutoff
 
 router = APIRouter(tags=["messages"])
 SessionDep = Annotated[CurrentSession, Depends(require_session)]
@@ -227,8 +228,9 @@ def delete_message(message: str, current: SessionDep, request: Request) -> Respo
 def read_versions(message: str, current: SessionDep, request: Request) -> VersionList:
     """A server administrator of the message's server, a member instance administrator included (MSG-2; R6m),
     audited (A18a); a member who is not one gets ``Forbidden`` with a denied record, a non-member ``NotFound``.
-    The message row is share-locked, so a deletion cannot commit between the check and the read. Direct-message
-    versions are an instance administrator's separate read (`04` stage 9)."""
+    The message row is share-locked, so a deletion cannot commit between the check and the read. A version past
+    edit-history retention is never returned, purged or not (MSG-3; Q16b). Direct-message versions are an instance
+    administrator's separate read (`04` stage 9)."""
     state = request.app.state
     with state.engine.connect() as connection:
         channel, server = _channel_of(connection, message)
@@ -244,7 +246,9 @@ def read_versions(message: str, current: SessionDep, request: Request) -> Versio
         if deleted is not None:
             raise not_found()
         rows = connection.execute(text("SELECT version, body, replaced_at FROM message_versions WHERE message_id = :m"
-                                       " ORDER BY version"), {"m": message}).all()
+                                       " AND replaced_at > :expired ORDER BY version"),
+                                  {"m": message, "expired": version_cutoff(state.config.settings.retention,
+                                                                           state.clock.now())}).all()
         record(connection, AuditEvent(AuditAction.PREVIOUS_VERSION_VIEW, TargetType.MESSAGE, message,
                                       current.account_id, server_id=server), state.clock)
         connection.commit()

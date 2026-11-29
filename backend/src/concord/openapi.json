@@ -3955,7 +3955,7 @@
     },
     "/api/v1/messages/{message}/versions": {
       "get": {
-        "description": "A server administrator of the message's server, a member instance administrator included (MSG-2; R6m),\naudited (A18a); a member who is not one gets ``Forbidden`` with a denied record, a non-member ``NotFound``.\nThe message row is share-locked, so a deletion cannot commit between the check and the read. Direct-message\nversions are an instance administrator's separate read (`04` stage 9).",
+        "description": "A server administrator of the message's server, a member instance administrator included (MSG-2; R6m),\naudited (A18a); a member who is not one gets ``Forbidden`` with a denied record, a non-member ``NotFound``.\nThe message row is share-locked, so a deletion cannot commit between the check and the read. A version past\nedit-history retention is never returned, purged or not (MSG-3; Q16b). Direct-message versions are an instance\nadministrator's separate read (`04` stage 9).",
         "operationId": "readMessageVersions",
         "parameters": [
           {

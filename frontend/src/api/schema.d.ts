@@ -421,8 +421,9 @@ export interface paths {
          * Read Versions
          * @description A server administrator of the message's server, a member instance administrator included (MSG-2; R6m),
          *     audited (A18a); a member who is not one gets ``Forbidden`` with a denied record, a non-member ``NotFound``.
-         *     The message row is share-locked, so a deletion cannot commit between the check and the read. Direct-message
-         *     versions are an instance administrator's separate read (`04` stage 9).
+         *     The message row is share-locked, so a deletion cannot commit between the check and the read. A version past
+         *     edit-history retention is never returned, purged or not (MSG-3; Q16b). Direct-message versions are an instance
+         *     administrator's separate read (`04` stage 9).
          */
         get: operations["readMessageVersions"];
         put?: never;

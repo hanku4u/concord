@@ -1096,7 +1096,19 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
    look alike. Still to come: T32's client resync, with the frontend (`07`); the
    restore-epoch part of P19 (`D4`), with stage 6.
 5. **Retention and the active-store boundary.** MSG-3 version retention (Q16b), the 7-day event-log purge (M3a to
-   M3d), and the rule that a purge deletes no message.
+   M3d), and the rule that a purge deletes no message. **Completed 2026-11-29.** `backend/src/concord/retention.py`
+   deletes event-log rows `retention.event_log_days` after they occurred, the same for every type, and previous
+   versions `retention.edit_history_days` after a newer version replaced them, each at exactly the end of the
+   period; the version read applies the same boundary, so an expired version is never served while it waits for a
+   purge. A purge deletes no message, is logged operationally, and writes no audit record (M3d); a cursor before the
+   oldest retained row gets `ReplayUnavailable` (stage 4). Because `occurred_at` is not monotonic in the counter and
+   a purge may commit between a subscription's cursor check and the dispatcher's read, a connection whose next
+   queued row is not its position plus one closes with "resync required" (4003) instead of skipping the purged rows
+   (P10b). Delegated choices (DOC-2): the server runs the purge itself, once at startup before it serves and then
+   every hour, not at all when it starts refusing service (restore-required or a schema mismatch), and skips a run
+   while `deployment_state.restore_in_progress` is set; a failed run is logged by its type only and retried at the
+   next interval; a period too long to subtract from the current time purges no event. T10 and T20 are tested, with
+   the P10b gaps, the restore skip, and the failure logging.
 6. **Deletion and restore.** MSG-4 deletion with the M4a tombstone, the RT-4 content-free event, the M4e row lock,
    the P15a ledgered write order with sequence-based reconciliation and per-transaction anchoring (`D3`), P21
    channel deletion, restore-required mode at every start, and the F9 restore with its six ordered steps, ADR 0021
@@ -1110,7 +1122,9 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
    Q15d stops posting and MSG-1 and MSG-4 keep deletion; the previous-version read share-locks the message row so a
    concurrent deletion cannot slip between its check and its read. The audited previous-version read for server
    messages, `GET /api/v1/messages/{message}/versions`, is built with it. Still to come: restore (F9, with `06`
-   stage 8), the agent-reply deleter kind (`09`), and the instance administrator's DM reads (stage 9).
+   stage 8), which must also make sure no retention purge is still in flight when it sets
+   `deployment_state.restore_in_progress` (stage 5 reads the flag without a lock), the agent-reply deleter kind
+   (`09`), and the instance administrator's DM reads (stage 9).
 7. **Live authorization enforcement with area 3.** Subject-scoped control and personal events (P16), dequeue-time
    RT-5 checks (P17), RT-6 resource filtering with `stream_ended` triggered by control-event processing (P18) that
    never closes the socket (M5c), transient agent frames (P20); WS-8 immediate closure on revocation, A23a expiry

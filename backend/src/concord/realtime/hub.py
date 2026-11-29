@@ -35,7 +35,7 @@ SAFETY_NET_SECONDS = 0.5  # M2h (delegated)
 REVALIDATE_SECONDS = 30.0  # WS-8
 CLOSE_SESSION_ENDED = 4001  # revoked, signed out, or expired (A23a; code delegated, A23c)
 CLOSE_SESSION_RENEWED = 4002  # replaced by a password change (P48; A23c)
-CLOSE_RESYNC = 4003  # queue overflow, "resync required" (M2c; S5b)
+CLOSE_RESYNC = 4003  # queue overflow or a purged gap, "resync required" (M2c, P10b; S5b)
 
 
 @dataclass(eq=False)
@@ -93,14 +93,16 @@ class Connection:
                 return True
             if self.close_code is not None:
                 return False
-            if len(self.pending) >= QUEUE_SIZE:
+            # Reads run contiguously up to a committed head (D1), so a gap means a retention purge removed rows this
+            # connection still needed: resync rather than skip them silently (RT-1, RT-3; P10b).
+            if len(self.pending) >= QUEUE_SIZE or row.stream_sequence != self.positions[stream] + 1:
                 overflow = True
             else:
                 overflow = False
                 self.pending.append(row)
                 self.positions[stream] = row.stream_sequence
         if overflow:
-            self.close(CLOSE_RESYNC)  # never silently drop an authorized event (M2c)
+            self.close(CLOSE_RESYNC)  # never silently drop an authorized event (M2c, P10b)
             return False
         self.loop.call_soon_threadsafe(self.ready.set)
         return True
