@@ -45,13 +45,15 @@ async function leave(): Promise<void> {
       <label>
         One-time password
         <input v-model="current" name="current" type="password" autocomplete="current-password" required
-               :aria-invalid="'current_password' in fields" aria-describedby="current-error" />
+               :aria-invalid="'current_password' in fields"
+               :aria-describedby="fields.current_password ? 'current-error' : undefined" />
       </label>
       <p v-if="fields.current_password" id="current-error" class="error">{{ fields.current_password }}</p>
       <label>
         New password
         <input v-model="next" name="new" type="password" autocomplete="new-password" required
-               :aria-invalid="'new_password' in fields" aria-describedby="new-error" />
+               :aria-invalid="'new_password' in fields"
+               :aria-describedby="fields.new_password ? 'new-error' : undefined" />
       </label>
       <p v-if="fields.new_password" id="new-error" class="error">{{ fields.new_password }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>

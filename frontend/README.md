@@ -43,8 +43,9 @@ is the authority; this is the short form):
 The project supports Chrome, Edge, Firefox, and Brave; Safari is not supported (UI-5, ADR 0025). The session
 cookie carries `Secure` and the `__Host-` prefix, and all four accept it from plain `http://localhost` in local
 development (deployments are HTTPS). Brave is Chromium-based and behaves as Chrome does here. Safari does not
-accept `Secure` cookies over plain `http://localhost`. This follows each vendor's documentation and has not yet been
-confirmed by hand in each browser; the first manual run in each confirms it.
+accept `Secure` cookies over plain `http://localhost`. Brave is confirmed by a headless run against a real backend
+(sign-in, a channel, a send); Chrome, Edge, and Firefox follow each vendor's documentation until a first run in each
+confirms them.
 
 ## Dependencies (`docs/10-host-frontend.md` H5, H6)
 

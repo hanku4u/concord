@@ -1,42 +1,17 @@
 // `10` T1 to T5: bootstrap routing, tokens on writes, the single retry, the session-end handler, sign-in refusals.
-import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { install, refusal, session, settle, StubSocket, type Recorded } from "./stub";
 
-type Modules = {
-  session: typeof import("../src/session");
-  client: typeof import("../src/api/client");
-  wrapper: VueWrapper;
-};
-
-let mounted: VueWrapper | null = null;
-
-/** Fresh modules for every test, then bootstrap and mount the host as `main.ts` does. */
-async function start(): Promise<Modules> {
-  vi.resetModules();
-  const sessionModule = await import("../src/session");
-  const client = await import("../src/api/client");
-  const { makeRouter } = await import("../src/router");
-  const App = (await import("../src/App.vue")).default;
-  await sessionModule.bootstrap().catch(() => undefined);
-  const router = makeRouter();
-  mounted = mount(App, { global: { plugins: [router] }, attachTo: document.body });
-  await router.push("/");
-  await router.isReady();
-  await flushPromises();
-  return { session: sessionModule, client, wrapper: mounted };
-}
+import { start, unmount } from "./app";
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   window.localStorage.clear();
 });
 
-afterEach(() => {
-  mounted?.unmount();
-  mounted = null;
-});
+afterEach(unmount);
 
 const isSession = (r: Recorded) => r.method === "GET" && r.url === "/api/v1/session";
 
@@ -49,7 +24,7 @@ describe("T1 — bootstrap routes by session state", () => {
   });
 
   it("shows the shell and opens the WebSocket for a full session", async () => {
-    install(() => ({ status: 200, body: session() }));
+    install((r) => (isSession(r) ? { status: 200, body: session() } : { status: 200, body: { servers: [] } }));
     const { wrapper } = await start();
     expect(wrapper.find(".shell").exists()).toBe(true);
     expect(StubSocket.instances.map((s) => new URL(s.url).pathname)).toEqual(["/api/v1/events"]);
@@ -111,6 +86,7 @@ describe("T3 — retry only after CsrfTokenInvalid", () => {
     let refused = false;
     const requests = install((r) => {
       if (isSession(r)) return { status: 200, body: session() };
+      if (r.method === "GET") return { status: 200, body: { servers: [] } }; // the shell's own reads
       if (!refused) {
         refused = true;
         return refusal(403, "forbidden", "CsrfTokenInvalid");
@@ -120,7 +96,8 @@ describe("T3 — retry only after CsrfTokenInvalid", () => {
     const { client } = await start();
     const before = requests.length;
     await client.request("POST", "/channels/c1/messages", { body: "hello there" });
-    expect(requests.slice(before).map((r) => `${r.method} ${r.url}`)).toEqual([
+    expect(requests.slice(before).filter((r) => r.url !== "/api/v1/servers").map((r) => `${r.method} ${r.url}`))
+      .toEqual([
       "POST /api/v1/channels/c1/messages",
       "GET /api/v1/session",
       "POST /api/v1/channels/c1/messages",

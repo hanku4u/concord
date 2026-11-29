@@ -37,13 +37,15 @@ async function submit(): Promise<void> {
       <label>
         Username
         <input v-model="username" name="username" autocomplete="username" required
-               :aria-invalid="'username' in fields" aria-describedby="username-error" />
+               :aria-invalid="'username' in fields"
+               :aria-describedby="fields.username ? 'username-error' : undefined" />
       </label>
       <p v-if="fields.username" id="username-error" class="error">{{ fields.username }}</p>
       <label>
         Password
         <input v-model="password" name="password" type="password" autocomplete="current-password" required
-               :aria-invalid="'password' in fields" aria-describedby="password-error" />
+               :aria-invalid="'password' in fields"
+               :aria-describedby="fields.password ? 'password-error' : undefined" />
       </label>
       <p v-if="fields.password" id="password-error" class="error">{{ fields.password }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>

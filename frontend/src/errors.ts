@@ -7,6 +7,8 @@ const BY_IDENTIFIER: Record<string, string> = {
   PasswordTooShort: "That password is too short.",
   PasswordTooCommon: "That password is too common. Choose another.",
   OriginNotApproved: "This page's address isn't approved for this deployment.",
+  MessageTooLong: "That message is too long.",
+  EditWindowExpired: "The edit window for that message has closed.",
 };
 
 const BY_CATEGORY: Record<string, string> = {
