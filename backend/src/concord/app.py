@@ -108,7 +108,23 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
             app.state.hashing = PasswordHashing(config.settings.passwords)
             app.state.hub = Hub(app.state.engine, lambda: app.state.clock)
             await app.state.hub.start()
+            if app.state.unavailable is None:  # never while refusing service (restore-required, schema mismatch)
+                import asyncio
+
+                from concord import retention
+
+                retention.run_logged(app.state.engine, config.settings.retention, app.state.clock)
+                app.state.purger = asyncio.create_task(retention.scheduled(
+                    app.state.engine, config.settings.retention, lambda: app.state.clock))
         yield
+        purger = getattr(app.state, "purger", None)
+        if purger is not None:  # wait for a run in flight before the engine goes
+            import asyncio
+            import contextlib
+
+            purger.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await purger
         hub = getattr(app.state, "hub", None)
         if hub is not None:
             await hub.stop()
