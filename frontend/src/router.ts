@@ -17,6 +17,8 @@ export function makeRouter() {
     routes: [
       { path: "/", name: "home", component: Shell },
       { path: "/servers/new", name: "new-server", component: Shell },
+      { path: "/dms", name: "dms", component: Shell },
+      { path: "/dms/:conversation", name: "dm", component: Shell },
       { path: "/servers/:server", name: "server", component: Shell },
       { path: "/servers/:server/invite", name: "invite", component: Shell },
       { path: "/servers/:server/new-channel", name: "new-channel", component: Shell },

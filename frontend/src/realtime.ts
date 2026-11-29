@@ -3,6 +3,7 @@
 import { live, type EventFrame, type Stream } from "./live";
 import { refreshSession, session } from "./session";
 import { drop, fetchOne, find, has, reloadNewest, tombstone } from "./stores/messages";
+import { loadConversations } from "./stores/conversations";
 import { accessRevision, loadServer, loadServers, servers } from "./stores/servers";
 
 async function applyMessage(event: EventFrame): Promise<void> {
@@ -92,7 +93,7 @@ live.handle("server", {
 live.handle("account", {
   async apply(event) {
     if (event.event_type === "notice.acknowledged") await refreshSession();
-    // `conversation.created` re-reads the conversation list once the DM views exist (stage 6).
+    if (event.event_type === "conversation.created") await loadConversations(); // P26
   },
   async resync() {
     await refreshSession();
