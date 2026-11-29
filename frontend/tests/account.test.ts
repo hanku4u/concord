@@ -221,7 +221,7 @@ describe("P14 — display name", () => {
     const requests = account((r) => {
       if (r.method === "PATCH" && r.url === "/api/v1/account") {
         display = (r.body as { display_name: string }).display_name || "alice";
-        return { status: 204 };
+        return { status: 200, body: { id: "acct-1", username: "alice", display_name: display } }; // as the backend
       }
       if (r.url === "/api/v1/session") {
         return { status: 200, body: session({ account: { id: "acct-1", username: "alice", display_name: display } }) };

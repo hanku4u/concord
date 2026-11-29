@@ -3,7 +3,8 @@
 // merge into one (P26).
 import { reactive } from "vue";
 
-import { request, type Schemas } from "../api/client";
+import type { Schemas } from "../api/client";
+import { call, type QueryFor } from "../api/typed";
 import { now } from "../clock";
 import { onSessionEnd } from "../session";
 
@@ -76,10 +77,13 @@ export function upsert(channel: string, message: Message): void {
 export type Container = "channel" | "conversation";
 const kinds: Record<string, Container> = {};
 
+type Page = QueryFor<"/api/v1/channels/{channel}/messages", "get">;
+
 /** A channel's or a conversation's history read (P17). Containers are channels unless registered otherwise. */
-function path(id: string): string {
-  const base = kinds[id] === "conversation" ? "/conversations" : "/channels";
-  return `${base}/${encodeURIComponent(id)}/messages`;
+function read(id: string, query: Page = {}): Promise<Schemas["MessagePage"]> {
+  return kinds[id] === "conversation"
+    ? call("get", "/api/v1/conversations/{conversation}/messages", { params: { conversation: id }, query })
+    : call("get", "/api/v1/channels/{channel}/messages", { params: { channel: id }, query });
 }
 
 export function registerContainer(id: string, kind: Container): void {
@@ -88,7 +92,7 @@ export function registerContainer(id: string, kind: Container): void {
 
 /** P28: replace the container's state with the newest page, keeping anything newer that arrived live meanwhile. */
 export async function reloadNewest(container: string): Promise<void> {
-  const page = await current(container, request<Schemas["MessagePage"]>("GET", path(container)));
+  const page = await current(container, read(container));
   if (!page) return;
   const target = history(container);
   const newest = page.messages.reduce((top, m) => Math.max(top, m.stream_sequence), 0);
@@ -103,8 +107,7 @@ export async function reloadNewest(container: string): Promise<void> {
 
 /** P26: one message by its creation counter, `before` = sequence + 1 and `limit` = 1. */
 export async function fetchOne(container: string, sequence: number): Promise<void> {
-  const one = `${path(container)}?before=${sequence + 1}&limit=1`;
-  const page = await current(container, request<Schemas["MessagePage"]>("GET", one));
+  const page = await current(container, read(container, { before: sequence + 1, limit: 1 }));
   if (!page) return;
   for (const message of page.messages) upsert(container, message);
 }
@@ -133,7 +136,7 @@ export function drop(container: string): void {
 
 /** The newest page (API-3). */
 export async function loadNewest(channel: string): Promise<void> {
-  const page = await current(channel, request<Schemas["MessagePage"]>("GET", path(channel)));
+  const page = await current(channel, read(channel));
   if (!page) return;
   const target = history(channel);
   for (const message of page.messages) upsert(channel, message);
@@ -145,8 +148,7 @@ export async function loadNewest(channel: string): Promise<void> {
 export async function loadOlder(channel: string): Promise<void> {
   const target = history(channel);
   if (target.nextBefore === null) return;
-  const older = `${path(channel)}?before=${target.nextBefore}`;
-  const page = await current(channel, request<Schemas["MessagePage"]>("GET", older));
+  const page = await current(channel, read(channel, { before: target.nextBefore }));
   if (!page) return;
   for (const message of page.messages) upsert(channel, message);
   target.nextBefore = page.next_before;
@@ -158,7 +160,11 @@ export function codePoints(body: string): number {
 
 export async function send(channel: string, body: string): Promise<Message> {
   const started = epoch;
-  const sent = await request<Message>("POST", path(channel), { body });
+  const sent = kinds[channel] === "conversation"
+    ? await call("post", "/api/v1/conversations/{conversation}/messages", {
+      params: { conversation: channel }, body: { body },
+    })
+    : await call("post", "/api/v1/channels/{channel}/messages", { params: { channel }, body: { body } });
   if (started === epoch) upsert(channel, sent); // shown at once (P17)
   return sent;
 }
@@ -174,13 +180,14 @@ export function deletable(message: Message, me: string | undefined): boolean {
 }
 
 export async function edit(channel: string, id: string, body: string): Promise<void> {
-  const edited = await current(channel, request<Message>("PATCH", `/messages/${encodeURIComponent(id)}`, { body }));
+  const edited = await current(channel, call("patch", "/api/v1/messages/{message}", { params: { message: id },
+    body: { body } }));
   if (edited) upsert(channel, edited);
 }
 
 /** The tombstone keeps author and time and shows no content (Q13e, M4a). */
 export async function remove(channel: string, id: string): Promise<void> {
   const started = epoch;
-  await request("DELETE", `/messages/${encodeURIComponent(id)}`);
+  await call("delete", "/api/v1/messages/{message}", { params: { message: id } });
   if (started === epoch) tombstone(channel, id);
 }

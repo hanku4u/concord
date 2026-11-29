@@ -752,9 +752,10 @@ channel, send, and receive live in a second window.
    session (ending the current one is sign-out, P9), and delete the account with the password re-entered (a success
    runs P9), with the A9b text. T6 to T8 pass in `npm test`, with the display-name cases, and a headless Brave run
    against a real backend registered an account, showed a field-level refusal, signed in, and opened settings. Stage
-   3's carry-over is closed: a read in flight when access to its container is lost writes nothing (P29). Still to
-   come: request bodies are not yet typed against the generated schema (P5 types the responses only so far), which
-   is how this stage's review found a display-name body the backend refused; typing them is the first follow-up.
+   3's carry-over is closed: a read in flight when access to its container is lost writes nothing (P29). After the
+   stage, every host request goes through `frontend/src/api/typed.ts`, which types each call's path parameters,
+   query, body, and success response from the generated schema (P5), with compile-time checks in
+   `typed.typecheck.ts` that a malformed body, a missing parameter, or an unknown path fails the build.
 5. **Membership and server administration.** Invitations and `/join` (P13), channel creation, leave, outstanding
    invitations, appoint and demote with confirmation, member removal, server and channel rename and delete,
    administrator message deletion and previous versions (P15, P17), and private-channel access with UI-2's read once
