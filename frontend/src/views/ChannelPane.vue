@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // A channel's history, composer, and the author's own edit and delete (`10` P17). Bodies are escaped text until
 // `04` stage 8's renderer lands (P32): Vue's text interpolation never parses markup.
-import { computed, onMounted, ref, watchEffect } from "vue";
+import { computed, onMounted, onUnmounted, ref, watchEffect } from "vue";
 
 import type { Schemas } from "../api/client";
 import { at, now } from "../clock";
 import { describe } from "../errors";
+import { isLost, live } from "../live";
 import { session } from "../session";
 import {
   codePoints, deletable, edit, editable, EDIT_WINDOW_MS, hasOlder, isLoaded, loadNewest, loadOlder, MAX_CODE_POINTS,
@@ -37,9 +38,14 @@ async function attempt(work: () => Promise<unknown>): Promise<boolean> {
 }
 
 // History already in memory is kept when the channel is reopened; only a first visit loads the newest page.
+const stream = { kind: "channel" as const, id: props.channel.id };
+const lost = computed(() => isLost(stream));
+
 onMounted(() => {
+  live.subscribe(stream); // the open channel, with `after` when it has a position (P24)
   if (!isLoaded(props.channel.id)) void attempt(() => loadNewest(props.channel.id));
 });
+onUnmounted(() => live.unsubscribe(stream));
 
 // P17: the Edit control is hidden from created_at + 24 hours. Re-render at the earliest open window's end.
 watchEffect((onCleanup) => {
@@ -96,7 +102,8 @@ function handle(message: Message): string | undefined {
       <span v-if="channel.private" class="tag">private</span>
     </header>
 
-    <div class="history" role="log" aria-live="polite">
+    <p v-if="lost" class="empty" role="status">This channel is no longer available.</p>
+    <div v-else class="history" role="log" aria-live="polite">
       <button v-if="hasOlder(channel.id)" type="button" class="secondary older"
               @click="attempt(() => loadOlder(channel.id))">
         Load older messages
@@ -125,7 +132,7 @@ function handle(message: Message): string | undefined {
     </div>
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <form class="composer" @submit.prevent="submit">
+    <form v-if="!lost" class="composer" @submit.prevent="submit">
       <textarea
         v-model="draft"
         :aria-label="`Message #${channel.name}`"

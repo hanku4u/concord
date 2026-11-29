@@ -76,7 +76,7 @@ desktop applications; push notifications, presence, typing indicators, search, a
 | Instance-administrator affordances | ADM-7, ADR 0020 R6b, UI-1 | Uses UI-1's session field (P4, P20) | — | — |
 | Private-channel access screens | SRV-5 to SRV-7, UI-2 | Uses UI-2's access read (P16) | — | — |
 | Live client | RT-2 to RT-4; ADR 0020 M2a, M2c, M5c | P23 to P31 | Subscription set and body-fetch batching (H8); reconnect backoff (H9) | — |
-| Unknown events | API-2; `04` P3 | P30 | M2g (`04`), closed by P30 when built | — |
+| Unknown events | API-2; `04` P3 | P30 | M2g (`04`), closed at stage 3 by P30 | — |
 | Wording | ADR 0020 A9b, R6e, Q13e | Error and confirmation wording (P10) | H7 | — |
 | Accessibility | `07` P22, UI-4 | Baseline P34, the whole target (UI-4) | — | — |
 | Tests | `docs/README.md` | Stub backend plus a real-backend smoke (Testing) | Test tooling (H6) | — |
@@ -314,7 +314,7 @@ load on demand as usual.
 the stream's subscription, position, and bodies, re-reads the affected lists, and, if the stream was open, replaces the
 view with a notice that it is no longer available. The connection stays open and other streams continue (WS-9).
 
-**P30 — Unknown event types and versions (proposes `04` M2g).** An unknown `event_type` is not applied, but its
+**P30 — Unknown event types and versions (closes `04` M2g).** An unknown `event_type` is not applied, but its
 position is advanced so the stream continues; a higher `event_version` of a known type is not applied either, and the
 host refetches the affected resource over HTTP as it would for a control event, or resyncs a message stream (P28).
 Neither closes the connection or reports an error to the user; each new type is logged once to the console. An unknown
@@ -662,15 +662,21 @@ Each is recorded with the implementation's pinned dependencies, in the stage tha
   no secret, code, or body in any message; refusals never more specific than the identifier (ADR 0020 A5, A11).
 - **H8 — Client cache shape, the subscription set beyond P24, and body-fetch batching.** Constraint: bodies in memory
   only (Q16f), at most the `04` stage 3 queue bound's worth of replay at once, and P25's ordering and deduplication.
-- **H9 — Reconnect backoff.** Constraint: bounded and jittered, never a tight loop, a session re-read before each
-  attempt, and no reconnect after 4001.
+  Chosen at stage 3: messages are kept per container by identifier; the host follows exactly P24's streams, keeps a
+  channel's position when it is closed so reopening replays from it, and fetches each created message on its own
+  (no batching yet). Frames are handled one at a time, so a slow HTTP read delays the other streams' frames until it
+  completes; requests have no timeout yet.
+- **H9 — closed at stage 3.** After a transport loss or a refused handshake the host re-reads the session (a 4003
+  needs none), then reconnects after 1, 2, 4, 8, 16, and then 30 seconds, each jittered to between half and all of
+  that value. The step count resets once an event is applied, or when a connection that stayed up for a minute
+  after `hello` closes, so a quiet but working connection that a proxy keeps idling out returns to the first step;
+  nothing reconnects after 4001.
 - **H10 — Concrete style tokens (tracked under UI-3).** Colours, type scale, spacing, radii, and density, chosen
   from reference screens found through the Mobbin MCP once it is connected. Constraint: UI-3's direction and its
   rule against copying other products' assets, P3's token layout so that only styles change, and P34's contrast and
   focus visibility. Until then the P3 default stands.
 
-`04` M2g (client handling of unknown event types) stays `04`'s delegated item; P30 proposes its rule, and it closes
-when stage 3 builds it.
+`04` M2g (client handling of unknown event types) closed at stage 3: the host follows P30.
 
 ## Dev plan
 
@@ -718,6 +724,23 @@ channel, send, and receive live in a second window.
 3. **Live delivery.** The WebSocket client (P23 to P31): subscriptions, event application and deduplication, body
    fetch, close codes, reconnect with H9's backoff, resync, lost access, and the M2g rule. Messages now arrive live in
    a second window. Tests T14 to T20, T34.
+   **Completed 2026-11-29.** `frontend/src/live.ts` and `frontend/src/realtime.ts` build the client: one socket per
+   signed-in tab whose frames are handled one at a time in arrival order; subscriptions to the account stream, every
+   listed server's control stream, and the open channel, each with `after` from its in-memory position (P24);
+   deduplication by `event_id` and position, with a gap or a `replay_unavailable` answered by P28's resync
+   (subscribe without `after`, then read the newest page while the stream's later events wait, keeping what arrived
+   live); bodies fetched over HTTP with `before` = sequence + 1 and `limit` = 1, refetched on an edit, and dropped
+   at once on a deletion, which is final whatever order reads and events arrive in (P26; Q16f), with events applied
+   even while a channel's first page loads; control and personal events re-reading the lists they affect; P27's
+   close codes, with H9's backoff for a transport loss, a refused handshake, or a 4003, the close handled in the
+   same queue as the frames so a resync in flight finishes first; P29's notice on lost access, kept when the channel
+   also leaves the list, other streams continuing; P30's rule for unknown types and versions, which closes `04` M2g;
+   and a failed apply resyncing its stream. T14 to T20 pass in `npm test`, the conversation cases through the
+   store's conversation paths, and T20's roster after an appointment; its "administrator controls appear" clause
+   waits for stage 5's controls. T34 was run with a script, not yet as an automated test: two headless Brave
+   contexts against a real backend each signed in, opened the seeded channel, and saw the other's message without a
+   reload. Still to come: T34 as an automated test, which waits for H6's headless-browser choice; conversation views
+   open their streams at stage 6; body-fetch batching (H8).
 4. **Registration and account settings.** Registration with the setup-state read when it lands (P12), display name,
    password change with 4002 renewal, session list, account deletion, and the A9b text (P14). Tests T6 to T8.
 5. **Membership and server administration.** Invitations and `/join` (P13), channel creation, leave, outstanding

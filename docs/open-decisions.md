@@ -83,9 +83,8 @@ apply.
 - **`03`:** R5e refusal message shape; R6i the remaining denial identifiers (`AuditWriteFailed` is chosen); R6l
   concurrency for ADM-9 and SRV-2. Closed: R1b and R6k at `03` stage 1; R5c at `02` stage 6 (as A23b and A23c).
 - **`04`:** M4h how a restore carries out MSG-8 steps 2–5 (the evidence it produces stays with `06` O6g); M5e push
-  invalidation beyond RT-5; M6h renderer proof tests; M2g a client's handling of unknown event types (with `07`;
-  `10` P30 proposes the rule). Closed: M2b, M2d, M2e, and M2h at `04` stages 3 and 4 (each stage's note records the
-  choice).
+  invalidation beyond RT-5; M6h renderer proof tests. Closed: M2b, M2d, M2e, and M2h at `04` stages 3 and 4 (each
+  stage's note records the choice); M2g at `10` stage 3, by `10` P30's rule.
 - **`05`:** S1b WebSocket version signalling; S4a a typed fetch helper over the types-only output; S4c schema hash
   recorded in the output; S4d a separate schema for WebSocket frames; S6e proxy timeouts. (S6d and S6f are decided
   by ADR 0020 O3a and O7b.) Closed: S2a, S2b, and S3b to S3d at `05` stage 1; S3a at `06` stage 2; S4b at `06` stage
