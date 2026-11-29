@@ -36,8 +36,9 @@ Authentication, session validity, handshake origin, and session-revocation mecha
 - DM-1, DM-2 direct messages and administrator access disclosure.
 - RT-5 per-event delivery authorization; RT-6 lost access filters one resource; RT-7 sender must see target.
 - AUD-1 to AUD-4 audited actions, fields, durability, write-with-action.
-- AGT-3, AGT-9, AGT-12, AGT-17 agent assignment by server administrators; agents hold no position; reply
-  deletion; run-record readers (`09-backend-agents.md` owns agents).
+- AGT-3, AGT-9, AGT-12, AGT-17, AGT-21, AGT-22, AGT-24 agent assignment by server administrators; agents hold no
+  position; reply deletion; run-record readers and their page; registered-agent list readers; acknowledgement
+  fingerprints (`09-backend-agents.md` owns agents).
 - EXT-3, EXT-5 extensions cannot bypass authorization; no backend permissions or roles from extensions.
 - DOC-2 delegated engineering choices.
 - ADR 0020 answers R1–R6 (see "Open questions"); ADR 0021 Q9c (revised) channel deletion and the ledger write
@@ -345,6 +346,8 @@ every check here before its ledger entry is appended, so a refused one writes no
 | Added member adds or removes others | No one (ADR 0020 R4b) | Channel | `Forbidden` | Decided |
 | Non-member instance administrator sees a private channel | No one (ADM-6) | Channel | `NotFound` (non-member; R6h) | Decided |
 | Keep a grant across departure and rejoin | No one; cleared at the moment of leaving or removal; a returning creator regains no creator entitlement (SRV-8; ADR 0020 R4e) | Channel | `NotFound` | Decided |
+| List the registered agents | Any server administrator of any server; any instance administrator, member or not (AGT-21) | Instance; the agent details of `09` P16, in the `05` agent-list row's form; never a credential | `Forbidden` for any other account | Decided |
+| List a channel's agents | Whoever can see the channel (AGT-13; `09` P16) | Channel; the assigned agents with their `09` P16 details | `NotFound` if the channel is not visible (R6h) | Decided |
 | Add or remove an agent in a channel | Any server administrator; not in DMs (AGT-3; ADR 0020 R1a) | Channel, private included; removal is ledgered (one content-free entry appended after every check), so a restore cannot bring the agent back (MSG-13; ADR 0021 AG15) | `AgentAssignmentForbidden` (`09-backend-agents.md`) | Decided |
 
 ### Invitations and membership actions
@@ -365,7 +368,7 @@ and the code is not consumed (ADR 0020 Q7j).
 
 | Action | Authority | Scope and check | Refusal | Status |
 | --- | --- | --- | --- | --- |
-| Send a channel message | Whoever can see the channel (RT-7) | Channel; visibility | See channel rows | Decided |
+| Send a channel message | Whoever can see the channel (RT-7); a message tagging an assigned external agent also needs the author's current acknowledgement of its notice (`09` P16) | Channel; visibility; the `09` P16 gate inside the write transaction | See channel rows; `AgentDisclosureNotAcknowledged` when the gate fails, with nothing written | Decided |
 | Edit one's own message before 24 hours | The author (MSG-1) | Message; authorship; age against the injected clock | `EditWindowExpired` at or after 24 hours | Decided |
 | Delete one's own message | The author (MSG-1) | Message; authorship; no time limit (MSG-1 bounds only edits); not audited | `NotFound` if the message is not visible | Decided; an author who can no longer see the message gets `NotFound` (ADR 0021 R7a) |
 | Edit another account's message | No one, administrators included (ADR 0020 Q13c) | Message | `Forbidden` | Decided |
@@ -381,6 +384,7 @@ and the code is not consumed (ADR 0020 Q7j).
 | Read a deleted message or its versions from the active store | No one (MSG-4) | Message; backups are the only exception (MSG-5); a content-free placeholder shows author and time (ADR 0020 Q13e) | `NotFound` | Decided; no cache, replica, or event-log guarantee is approved |
 | Start or take part in a 1:1 conversation | Any registered account (DM-1) | Conversation; one per pair, reused; self-messaging allowed (ADR 0020 Q12a, Q12b) | `NotFound` | Decided |
 | List one's own conversations | The account itself (ADR 0020 Q12a) | Instance; only conversations it participates in, with the other participant and last activity; no administrator listing (R6b) | None; another account's list is not addressable | Decided |
+| Acknowledge an external agent's first-use notice | The account itself (AGT-13, AGT-24) | Instance; records the acknowledgement only when its fingerprint matches the agent's current external set (`09` P16) | `AgentNotFound`; `AgentDisclosureChanged` on a stale fingerprint, with nothing recorded | Decided |
 | Acknowledge the DM-access notice | The account itself (ADR 0020 R6e) | Instance; records the acknowledgement once; repeating it changes nothing | None | Decided |
 | Send a direct message | A participant who has acknowledged the notice (DM-1; ADR 0020 R6e) | Conversation; participation and acknowledgement | `NotFound` (non-participant); `DirectMessageNoticeNotAcknowledged` before acknowledgement (name delegated, DOC-2) | Decided |
 | View current direct-message contents | A participant; an instance administrator naming both accounts, audited, over HTTP only (DM-2; ADR 0020 R6b, M5d) | Conversation | `NotFound` | Decided |
@@ -392,6 +396,9 @@ and the code is not consumed (ADR 0020 Q7j).
 | --- | --- | --- | --- | --- |
 | Read every agent run record | Any instance administrator, member or not (AGT-17) | Instance; content-free AGT-17 fields only; the narrow metadata exception for a non-member instance administrator, granting no content, roster, or grant access | None for an instance administrator | Decided |
 | Read a server's agent run records | Any server administrator of that server (AGT-17) | Server; records for that server's channels, private ones included | `Forbidden` (member); `NotFound` (non-member; R6h) | Decided |
+
+Both reads back the read-only run-record page (AGT-22): an instance administrator sees every server's records and a
+server administrator sees those of the servers they administer; the page grants nothing beyond AGT-17.
 
 ## Interactions with other documents
 
@@ -407,7 +414,7 @@ and the code is not consumed (ADR 0020 Q7j).
 | `06-packaging-deployment-and-operations.md` | Nothing directly | Configuration surface, audit storage operations, topology |
 | `07-frontend-extensibility.md` | EXT-3 | Extension points; extensions add no backend permissions or roles (EXT-5) |
 | `08-federation-boundaries-and-coherence.md` | Instance-qualified authority | Cross-instance identity, trust, and authority |
-| `09-backend-agents.md` | AGT-3, AGT-12, AGT-17 assignment, reply-deletion, and run-record read authority | Agent definition, runs, visibility, record contents and retention |
+| `09-backend-agents.md` | AGT-3, AGT-12, AGT-17, AGT-21, AGT-22, AGT-24 assignment, reply-deletion, run-record read and page, registered-agent list, and acknowledgement authority; the P16 send gate | Agent definition, runs, visibility, record contents and retention |
 
 ## Errors
 
@@ -431,6 +438,8 @@ Domain-level identifiers; transport, status codes, and payloads are area 5's.
 | `NotFound` | The caller cannot see the resource: a private channel it lacks access to, a deleted message, a conversation it is not party to | Decided (ADR 0020 R6h) |
 | `Forbidden` | The caller can see the resource but lacks the permission: appointment, demotion, history access, message modification, channel rename or delete, private-channel management, revoking an administrator-creator's access, server rename or delete, listing invitations, reading a server's run records, the audit page, recovery by a member without instance authority | Decided (ADR 0020 R6h) |
 | `AgentAssignmentForbidden` | A non-administrator adds or removes an agent | Owned by `09-backend-agents.md` (AGT-3) |
+| `AgentDisclosureNotAcknowledged` | A channel send tags an assigned external agent whose current notice its author has not acknowledged; nothing is written | Owned by `09-backend-agents.md` (P16); transport area 5's |
+| `AgentDisclosureChanged` | An acknowledgement's fingerprint is not the agent's current external set; nothing is recorded | Owned by `09-backend-agents.md` (AGT-24; P16); transport area 5's |
 | `AuditWriteFailed` | An audited action's record cannot be written; the action fails and changes no state (AUD-4) | Name delegated (DOC-2, R6i); transport area 5's |
 
 ## Configuration
@@ -774,6 +783,11 @@ Each case is **determinable**.
     content-free ledger entry is appended before commit; when an ordinary member's removal is refused with
     `AgentAssignmentForbidden`, no entry is appended and the assignment remains (MSG-13; ADR 0021 AG15; reapply is
     tested in `04` and `06`). *Determinable.*
+75. **T75 — Only administrators list the registered agents.** Given a member holding Administrator on one server,
+    an instance administrator who is a member of no server, and an account that administers no server, when each
+    lists the registered agents, then the first two receive the list with no credential and the third is refused
+    with `Forbidden`. A member who can see a private channel lists its agents, and a member without access gets
+    `NotFound`. The send gate and acknowledgement rows are tested in `09` T19. *Determinable* (AGT-21; `09` P16).
 
 ## Acceptance criteria
 
@@ -977,13 +991,13 @@ through the documented process.
    `RecoveryTargetUnusable`, and member pick or self-join for an empty server or one with no usable member (ADM-11,
    ADM-14, ADM-15, ADM-15a; T73); server rename and deletion with the backend name check and check-before-ledger order
    (Q5c; ADR 0021); rejoin at Member.
-3. Channel authorization: at least one channel and last-channel refusal under concurrency; creation by every
-   member; non-private visibility and posting; channel rename and deletion with message deletion, grant and
-   assignment removal, and one ledger entry (Q9c; ADR 0021 Q9c; MSG-13); private-channel visibility, management
-   with `NotAMember` for non-member targets, revoke and restore, administrator-creator non-revocability refused
-   with `Forbidden` (SRV-7) and the status-loss transition (R4d), collective control after creator departure,
-   grant clearing at departure (SRV-8, R4e); agent assignment and ledgered agent removal (AGT-3; MSG-13; T74);
-   denial without state change.
+3. Channel authorization: at least one channel and last-channel refusal under concurrency; creation by every member;
+   non-private visibility and posting; channel rename and deletion with message deletion, grant and assignment removal,
+   and one ledger entry (Q9c; ADR 0021 Q9c; MSG-13); private-channel visibility, management with `NotAMember` for
+   non-member targets, revoke and restore, administrator-creator non-revocability refused with `Forbidden` (SRV-7) and
+   the status-loss transition (R4d), collective control after creator departure, grant clearing at departure (SRV-8,
+   R4e); agent assignment and ledgered agent removal (AGT-3; MSG-13; T74); the registered-agent list readers (AGT-21;
+   T75); denial without state change.
 4. Invitation authority and membership entry: any member issues; issuer or administrator revokes; administrators
    list outstanding invitations; a departing issuer's unaccepted invitations are invalidated with the departure
    (SRV-14); non-members are refused; `AlreadyMember`; acceptance mechanics are area 2's and

@@ -1,6 +1,6 @@
 ---
 status: proposed
-description: Defines the first-release frontend extension boundary — the trusted build-time model, the v1 extension API (a five-field versioned manifest and one navigation contribution point) and source-level-only backend boundary, API and permission limits, and the versioning, security, CSP, distribution, Markdown, and federation interactions, with the ADR 0020 and ADR 0021 answers applied, build-time-only compatibility checks, and extension storage cleared at every session end.
+description: Defines the first-release frontend extension boundary — the trusted build-time model, the v1 extension API (a five-field versioned manifest and one navigation contribution point) and source-level-only backend boundary, API and permission limits, and the versioning, security, CSP, distribution, Markdown, and federation interactions, with the ADR 0020 and ADR 0021 answers applied, build-time-only compatibility checks, extension storage cleared at every session end, and the host's agent surfaces.
 ---
 
 # 07 Frontend extensibility
@@ -59,7 +59,7 @@ permission, migration, or server-side hook (EXT-5).
 In scope: the extension trust boundary; build-time composition, distribution, and lifecycle (install, build,
 verify, deploy, upgrade, remove, roll back); the public extension API and permission boundary; interface
 versioning within v1; interactions with authentication, CSRF, CSP, generated API types, Markdown, deletion and
-privacy, and federation; build and runtime failures an operator must see.
+privacy, and federation; build and runtime failures an operator must see; and the host's agent surfaces (P50, P51).
 
 Out of scope: implementing anything; a backend plugin system or backend extension points, extension-supplied
 routes, events, roles, permissions, or migrations (`03`; ADR 0020 R1a, R1d, R3a); client-side permission
@@ -103,6 +103,7 @@ process, marketplace, or discovery (none exists, ADR 0020 E5a).
 | Security headers | — | Artifact runs under the specified CSP (P30) | — | E5b / O3e |
 | Origin | OPS-2 | Host client and one origin only | — | A22a–c |
 | Federation | ID-1, ARCH-7 | Opaque identifiers; no cross-instance calls | — | E8b deferred |
+| Host agent surfaces | AGT-9, AGT-12 to AGT-14, AGT-17, AGT-18, AGT-20 to AGT-22, AGT-24 | Badges, lists, details, suggestions, notice, indicator, failure notice (P50); run-record page (P51) | Notice and failure wording; suggestion matching (P50); page filters and layout (P51) | — |
 
 ## Trust boundary
 
@@ -353,6 +354,48 @@ EXT-5 governs. This document defines no backend hook, contributed route, permiss
 extension migration, plugin registry, or backend-read manifest. Source-level backend changes are neither
 specified nor authorized here; any such interface needs its own specification and decision.
 
+## Host agent surfaces
+
+**P50 — The host shows agents as `09` specifies (AGT-9, AGT-12 to AGT-14, AGT-18, AGT-20, AGT-24; `09` P3, P14, P16,
+P19, P21).** These are host components, built from the `05` operations and frames; none is an extension point (P23), and
+an extension cannot add, hide, or restyle them. Every control here is an affordance: the backend decides each outcome
+(P5).
+
+- **Message list.** An agent reply shows the agent's display name with an "Agent" badge, and a "removed" marker
+  when the agent is no longer in the build, from the `05` P32 author. It shows its reply link to the tagging
+  message, which leads to the "Message deleted" placeholder once that message is deleted. It renders through the
+  host renderer like any body (MSG-10; P34) and offers no edit control (AGT-12); its delete control is offered to
+  server administrators and to the tagging user.
+- **Channel agent list.** Every member who can see the channel can open the list of agents assigned to it. Each
+  entry shows the display name, the "Agent" badge, and an "External" badge for an external agent. A server
+  administrator's view also offers adding an agent, chosen from the registered-agent list with the same badges,
+  and removing one.
+- **Agent details.** Opened from either list, it names the agent's model provider and every service destination,
+  each marked inside or external (AGT-13, AGT-20).
+- **Tag suggestions.** Typing `@` in a channel composer suggests the agents assigned to that channel, each with the
+  "External" badge where it applies (delegated, DOC-2: which agents are suggested and how matching works). No
+  suggestion is shown in a direct-message composer (AGT-3).
+- **First-use notice.** Sending a message that tags an assigned external agent whose current notice the account
+  has not acknowledged (per the current-account read) first shows that notice, naming the external provider and
+  external service destinations and saying that copies sent there are not deleted when messages are deleted in
+  Concord (MSG-11, AGT-20). The acknowledgement sends the fingerprint of the notice shown (AGT-24), and the message
+  is sent only after the acknowledgement succeeds; cancelling keeps the draft unsent. When the acknowledgement is
+  refused with `AgentDisclosureChanged`, or a send with `AgentDisclosureNotAcknowledged`, the host re-reads the
+  agent's details and shows the updated notice; the backend gate is the authority (`09` P16). Wording beyond those
+  required points is delegated (DOC-2).
+- **Working indicator.** On `agent.working` the channel shows "Agent X is working" for that tagging message, with
+  no content, and clears it as `09` P14 states.
+- **Failure notice.** On `agent.failed` the tagging user sees a transient notice that the agent could not answer,
+  with a short description of the reason category; nothing is added to the channel, and the notice is not stored
+  (AGT-14). Its wording is delegated (DOC-2).
+
+**P51 — The run-record page (AGT-22, AGT-17; `05` run-record reads).** A read-only administration page beside the
+audit page lists agent run records, newest first, each with its tool-call records, paging by cursor. An instance
+administrator's page reads every server's records; a server administrator's reads those of each server they
+administer; any other account is offered no link to it, and a direct visit shows the backend's refusal. It shows only
+the `09` P17 fields, offers no edit, export, or deletion, and adds no operation (`05`). Like P50, it is a host
+surface, not an extension point. Filters and layout are delegated (DOC-2).
+
 ## Versioning and compatibility
 
 **P39 — Four versions meet at an extension.**
@@ -417,6 +460,7 @@ versions; operators rebuild rather than copy old bundles forward.
 | Roles and permissions | No client-side permission or role contribution; no capability declarations (P25, P26) | ADR 0020 R1a, R1d, R3a, E2c |
 | Packaging and operations | Build input; build manifest recorded; no secrets in build (P6 to P13) | ADR 0020 E1a, O1a, O2c |
 | Federation | Identifiers are opaque; no local-instance assumption, discovery, or cross-instance calls (`05` P3; `08` FDN-13; T21) | E8b deferred; Q4a chosen at `03` stage 1 |
+| Backend agents | The host shows agent replies, badges, agent lists and details, tag suggestions, the first-use notice, the working indicator, and failure notices (P50), and the run-record page (P51); none is an extension point, and extensions cannot define agents (EXT-5) | `09` P3, P14, P16, P17, P19, P21; AGT-22; wording, suggestion matching, and page layout delegated |
 
 ## Risks and requirements
 
@@ -633,6 +677,43 @@ fixed by the stage that chooses them.
     view), and nothing else; the host renderer given raw HTML returns escaped rendered output, not an HTML string.
     *Determinable* (P20, P22, P34).
 
+The agent cases run against the stub backend, which serves the `05` agent operations and sends scripted agent
+frames; no agent runs and no model is called.
+
+37. **T37 — Agent replies are badged and limited.** A page with a reply from agent `x` and one from a removed agent
+    `z`: both show the display name and "Agent" badge, `z` also shows "removed", and each reply link leads to its
+    tagging message; after the stub reports the tagging message deleted, the link leads to the "Message deleted"
+    placeholder. No edit control is offered; the delete control appears for a server administrator and for the
+    tagging user and for no other member. A reply holding raw HTML renders it as escaped text. *Determinable*
+    (AGT-9, AGT-12; P50; `09` P21).
+38. **T38 — External agents are badged everywhere they are listed or suggested.** With internal agent `x` and
+    external agent `y` assigned: the channel's agent list, the administrator's registered-agent list, and the `@`
+    suggestions show "External" for `y` only; `y`'s details name its provider and each destination with its mark; a
+    member who is not an administrator is offered no add or remove control; a DM composer offers no suggestions.
+    *Determinable* (AGT-3, AGT-13, AGT-20; P50).
+39. **T39 — The first-use notice gates the send.** A user who has not acknowledged `y` sends `@y hello`: the notice
+    appears, naming `y`'s external provider and destinations and the deletion caveat, and no send request is made;
+    cancelling keeps the draft and sends nothing; acknowledging records it and then sends. When the stub then
+    refuses a send with `AgentDisclosureNotAcknowledged`, the notice is shown again. A tag of internal agent `x`
+    shows no notice. *Determinable* (AGT-13, MSG-11; P50; `09` P16).
+40. **T40 — The working indicator clears on the first signal.** Three cases under an injected clock, each starting
+    with `agent.working`: (a) `agent.idle` arrives; (b) the reply's `message.created` arrives; (c) nothing arrives
+    before the expiry. The indicator shows without content and clears at (a), at (b), and exactly at the expiry in
+    (c). After a reconnect with no new frame, no indicator is shown. *Determinable* (AGT-18; P50; `09` P14).
+41. **T41 — Failure notices are transient and private.** On `agent.failed` with reason `usage_limit`, the tagging
+    user sees the failure notice and nothing is added to the channel; after a reload it is gone, and no browser
+    storage holds it. *Determinable* (AGT-14; P50; `09` P19).
+42. **T42 — The run-record page follows its readers.** The stub backend holds run records for servers S and T. An
+    instance administrator who is a member of neither sees both servers' records; an administrator of S only sees
+    S's; a member who administers no server is offered no link, and visiting the page shows the `Forbidden`
+    refusal. Each row shows only the `09` P17 fields with its tool calls, and no edit, export, or delete control
+    exists. *Determinable* (AGT-17, AGT-22; P51).
+43. **T43 — A changed external set re-shows the notice.** The stub serves `y`'s details with fingerprint F1, and
+    the user opens `y`'s notice; the stub then changes `y`'s external set to fingerprint F2 and refuses the
+    acknowledgement carrying F1 with `AgentDisclosureChanged`. The host sends no message, re-reads `y`'s details,
+    and shows the notice naming the new provider or destination; acknowledging it sends F2, which succeeds, and the
+    message is then sent. *Determinable* (AGT-24; P50; `09` P16).
+
 ## Acceptance criteria
 
 - [ ] Extension code is described as trusted, build-time, and unsandboxed; no isolation or capability enforcement
@@ -657,6 +738,9 @@ fixed by the stage that chooses them.
   are outside Concord's deletion guarantee; the "About" page lists installed extensions (T30); the extension
   storage namespace is cleared at every session end and before the next sign-in (T31, T32).
 - [ ] Identifiers are opaque; no federation, discovery, or cross-instance call is added (T21).
+- [ ] The host's agent surfaces follow P50: badges and the removed marker, agent lists and details, tag suggestions,
+  the first-use notice with its fingerprint check, the working indicator, and failure notices (T37 to T41, T43); the
+  run-record page follows P51 (T42).
 - [ ] Audit records are written by the backend with the action (AUD-3, AUD-4), never by an extension.
 - [ ] Delegated choices (E2d, E4b, E8c, generator, renderer) are pinned and recorded where implemented.
 - [ ] Every test above passes hermetically.
@@ -681,8 +765,9 @@ Answered by ADR 0016 (sub-items dropped): E3's starting version (EXT-2), E2's ex
 - Markdown renderer or sanitizer and version used by the host renderer extensions share — must enforce MSG-10 and
   the M6 rules and take on its security updates.
 - Choices made here under DOC-2 and recorded with the implementation: the `interfaceVersion` integer form (P40),
-  the predicate's `false` outside a server and the contribution context (P22), the CSP detection rules (P30), and
-  the `concord.ext.<id>.` storage prefix (P49).
+  the predicate's `false` outside a server and the contribution context (P22), the CSP detection rules (P30),
+  the `concord.ext.<id>.` storage prefix (P49), the agent notice and failure wording and tag-suggestion
+  matching (P50), and the run-record page's filters and layout (P51).
 
 ### Delegated by ADR 0017
 
@@ -721,3 +806,5 @@ documented process.
 6. **Operations, removal, and acceptance.** "About" page, console failure reporting, operator warning, upgrade
    guide listing interface changes, removal documentation, and the acceptance pass. Tests T7, T16, T22, T30 and
    the acceptance criteria.
+7. **Host agent surfaces.** The P50 components and the P51 run-record page against the `05` agent operations and
+   frames, built as `09` stage 8. Tests T37 to T43.

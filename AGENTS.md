@@ -12,7 +12,7 @@ written. Write specifications; wait for the user to ask for implementation after
 
 | File | Holds |
 | --- | --- |
-| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADRs 0017 to 0021 amend it (0018 and 0019 add backend agents; 0020 answers every remaining spec question by question ID; 0021 records the review's decisions and corrections). These are the user's requirements; do not contradict them. |
+| `docs/adr/0016-consolidated-first-release-decisions.md` | **Every accepted decision**, with stable IDs (`AUTH-6`, `ADM-9`, …); ADRs 0017 to 0022 amend it (0018 and 0019 add backend agents; 0020 answers every remaining spec question by question ID; 0021 records the review's decisions and corrections; 0022 settles the agent-list readers, the run-record page, and the acknowledgement lifecycle). These are the user's requirements; do not contradict them. |
 | `docs/open-decisions.md` | Every open item: decisions that need the user, and choices delegated to the implementer. |
 | `docs/01`–`09-*.md` | The proposed specifications. They cite decision IDs instead of restating decisions. |
 | `docs/adr/0001`–`0015-*.md` | Superseded by 0016. Kept unchanged as the rationale for each decision; read them for *why*, never for *what*. |
@@ -23,13 +23,13 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 
 ## Rules for agents
 
-- **Decisions.** ADR 0016, as amended by ADRs 0017–0021, is authoritative. If a task needs something it rules out,
+- **Decisions.** ADR 0016, as amended by ADRs 0017–0022, is authoritative. If a task needs something it rules out,
   or contradicts it, say so and ask; never choose a design silently. Where 0016 omits or misstates something a
   superseded record decided, the superseded record applies and 0016 is corrected (DOC-3).
 - **Open items.** Anything under "Needs the user" in `docs/open-decisions.md` is the user's to decide: ask before
   settling it in a specification. Items under "Delegated to the implementer" are the implementer's choice within
   the stated constraint (DOC-2), recorded with the implementation's pinned dependencies.
-- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0022
+- **New decisions.** When the user approves a design, record it as the next `docs/adr/NNNN-short-title.md` (0023
   is next). Name the ADR 0016 IDs it adds or changes, and update ADR 0016 (superseding the affected IDs
   explicitly), `docs/open-decisions.md`, and the affected specifications in the same change.
 - **No duplication.** Specifications and this file cite decision IDs; they do not copy decision text. Keep each
@@ -39,7 +39,7 @@ brief doesn't cover a point, or when you are proposing to change a decision.
 
 ## Current state: implementation started
 
-The documentation is `docs/README.md`, the decision record ADR 0016 (amended by ADRs 0017–0021; ADRs 0001–0015 are
+The documentation is `docs/README.md`, the decision record ADR 0016 (amended by ADRs 0017–0022; ADRs 0001–0015 are
 superseded and kept for rationale), `docs/open-decisions.md`, and nine `proposed` specifications:
 
 1. `01-product-domain.md` — product and domain model

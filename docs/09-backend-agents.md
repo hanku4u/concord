@@ -10,7 +10,7 @@ description: Specifies backend agents defined with PydanticAI and plugged in thr
 Developers define AI agents in the FastAPI backend with PydanticAI. Each agent has its own purpose and toolset,
 and its main job is to fetch data and work with other services. A server administrator adds an agent to a
 channel, and the agent answers only when a message tags it. This document specifies the design. It builds on
-ADR 0016 as amended by ADRs 0018, 0019, and 0021, and it authorizes no implementation (DOC-1).
+ADR 0016 as amended by ADRs 0018, 0019, 0021, and 0022, and it authorizes no implementation (DOC-1).
 
 Statements are **decided** (an ADR 0016 ID), **proposed** (`P<n>`; the user may accept, replace, or reject each), or
 **open** (`AG<n>`; ADR 0019 answered AG1 to AG14 (AGT-7 to AGT-19), and ADR 0021 answered AG15). A choice marked
@@ -19,7 +19,7 @@ and records the change.
 
 ## Governing decisions
 
-- **The feature:** AGT-1 to AGT-4, AGT-6 to AGT-20 (AGT-5 is superseded by AGT-7); EXT-1 and EXT-5 (the agent
+- **The feature:** AGT-1 to AGT-4, AGT-6 to AGT-24 (AGT-5 is superseded by AGT-7); EXT-1 and EXT-5 (the agent
   interface is the one backend exception); MSG-11 and AGT-20 (provider and external-service copies are outside the
   deletion guarantee).
 - **Context:** ARCH-2 (single process), ARCH-3 (PostgreSQL), RT-1 to RT-8 (events, ordering, delivery-time
@@ -238,7 +238,7 @@ the secret channel. Each provider and each service destination is marked as insi
 (AGT-6, AGT-20). No credential appears in a log, an error, an event, a run record, an audit record, a metric, or a
 prompt.
 
-**P16 — The external badge, names, and first-use notice (AGT-13, AGT-20).**
+**P16 — The external badge, names, and first-use notice (AGT-13, AGT-20, AGT-24).**
 - Agent lists, the channel's agent list, and tag suggestions carry the "External" badge for an external agent, so
   every member of a channel can see which assigned agents send content outside the deployment.
 - The agent's details name the provider and every service destination, each with its inside/external mark.
@@ -247,7 +247,10 @@ prompt.
   Concord (AGT-13; MSG-11). The user must acknowledge it before the message can be sent.
 - The acknowledgement is stored per user per agent together with the set of external destinations it covered. The
   notice is shown again when that set changes (a new provider or a new or reclassified external service
-  destination).
+  destination). Deleting the account deletes its acknowledgements (AGT-23).
+- The acknowledgement request carries the fingerprint of the external set the notice showed. An acknowledgement
+  whose fingerprint is not the agent's current one is refused with `AgentDisclosureChanged` and records nothing,
+  and the client shows the updated notice (AGT-24; `05` carries the fingerprint, `07` P50 re-shows the notice).
 - The backend checks the gate inside the message write transaction, for every tag that would start a run (P6). If
   any tagged external agent lacks a current acknowledgement from the author, the whole message is refused with
   `AgentDisclosureNotAcknowledged` and nothing is written. That way no client can skip the notice. A tag of an
@@ -345,9 +348,10 @@ lost with the restore, which errs on the side of less disclosure.
 | `AgentNotFound` | An assignment or acknowledgement names an agent that is not registered | This area; proposed (P4) |
 | `AgentAssignmentForbidden` | Someone who is not a server administrator tries to add or remove an agent | This area; proposed (AGT-3) |
 | `AgentDirectMessageUnsupported` | Someone tries to add an agent to a direct-message conversation | This area; proposed (AGT-3) |
+| `AgentDisclosureChanged` | An acknowledgement's fingerprint does not match the agent's current external set | This area; proposed (AGT-24; P16) |
 | `AgentDisclosureNotAcknowledged` | A message tags an assigned external agent whose current notice its author has not acknowledged | This area; proposed (P16) |
 | `AgentReplyNotEditable` | Anyone tries to edit an agent reply | This area; proposed (AGT-12; P13) |
-| `Forbidden` | A non-permitted user deletes an agent reply or reads run records | `03` (AGT-12, AGT-17) |
+| `Forbidden` | A non-permitted user deletes an agent reply, reads run records, or lists the registered agents | `03` (AGT-12, AGT-17, AGT-21) |
 | `UsernameReserved` | A registration requests a username equal to an agent identifier | `01` (ADR 0020 Q2b; AGT-9) |
 | `AgentRunFailed` | A run fails (P19 reason categories). Delivered only as the `agent.failed` frame, never as an HTTP response to the tagging message | This area; proposed (P19) |
 
@@ -447,8 +451,11 @@ Every test is hermetic:
     has not acknowledged its notice fails with `AgentDisclosureNotAcknowledged` and writes nothing, even when it
     also tags an acknowledged agent; after acknowledgement the tag succeeds. A change of provider, and an added
     external service destination, each require a new acknowledgement. Internal agents, and tags of unassigned
-    agents, need none. An agent with only an external service destination is external. *Determinable* (AGT-13,
-    AGT-20; P16).
+    agents, need none. An agent with only an external service destination is external. After the user deletes their
+    account, none of its acknowledgements remains. An acknowledgement carrying the fingerprint of an earlier
+    external set, after an external destination is added, is refused with `AgentDisclosureChanged`, records
+    nothing, and the tag still fails; one carrying the current fingerprint succeeds. *Determinable* (AGT-13, AGT-20,
+    AGT-23, AGT-24; P16).
 20. **T20 — Run records are content-free and scoped.** After runs with tool calls, the records hold only the
     AGT-17 fields. An instance administrator, including a non-member, can read all of them. A server administrator
     can read only their own server's records. A member gets `Forbidden`. Records older than the retention period are
@@ -514,50 +521,49 @@ None. ADR 0019 answered AG1–AG14 (AGT-7 to AGT-19). ADR 0021 answered AG15 (as
 
 ## Amendments to previous spec docs
 
-Until dev-plan stage 1, the amended documents keep their current text and status.
+Dev-plan stage 1 applied every amendment below; the amended documents keep their own status.
 
 ### Already applied
 
 - **`01`:** agent tags (AGT-10) are the only tags and are separate from user mentions (ADR 0020 Q14g); agent
   identifiers are reserved usernames and `UsernameReserved` is `01`'s error (Q2b; AGT-9); Administrator includes
-  managing agents (AGT-3).
+  managing agents (AGT-3); the agent, agent-identifier (P21), channel-assignment, disclosure-acknowledgement (P16),
+  and run-record entities ("Agents" in the domain model); an agent reply as a message an agent writes; account
+  deletion removes acknowledgements (AGT-23).
 - **`02`:** nothing needed; registration refusals for reserved names are `01`'s.
 - **`03`:** matrix rows for adding and removing an agent (server administrators) and deleting an agent reply
   (server administrators and the tagging user); agents are not actors; the run-record read rows (instance
   administrators for every server, member or not; a server administrator for their server; P17) recorded as the
   AGT-17 exception to the non-member instance-administrator rule; an administrator's deletion of an agent reply is
-  audited under MSG-6 and the tagging user's is not (P13); an agent acts with the tagging user's authority (P8).
+  audited under MSG-6 and the tagging user's is not (P13); an agent acts with the tagging user's authority (P8);
+  rows for listing the registered agents (AGT-21) and a channel's agents, acknowledging a notice, and the send gate
+  (P16); the run-record page (AGT-22).
 - **`04`:** agent tags are the only tags; agent runs and tools are owned here; the transient, counter-free
-  `agent.working`, `agent.idle`, and `agent.failed` frames outside the event log (`04` P20; P14, P19).
+  `agent.working`, `agent.idle`, and `agent.failed` frames outside the event log (`04` P20; P14, P19);
+  `agent.assigned` and `agent.unassigned` as control events on the server's control stream (P4; `04` P3, P16);
+  agent replies on the write path (P11; `04` P22); agent authors on tombstones (P13; `04` P11a); and the run request
+  and the disclosure check in the atomic write rule (P7, P16; `04` P4).
+- **`05`:** operations to list registered agents (AGT-21) and a channel's agents (each entry carrying the agent
+  details of P16), add and remove an assignment, acknowledge an external agent's notice with its fingerprint
+  (AGT-24; reported in the current-account read), and read run records; the agent author and reply link (`05`
+  P32); the AGT-12 authority on the message-delete row and `AgentReplyNotEditable` on the edit row; the
+  `agent.working`, `agent.idle`, and `agent.failed` frames (`05` P33); the agent error identifiers; and `concord
+  agents list` in the out-of-band list.
 - **`06`:** model-provider and agent service credentials are secrets delivered through the secret channel; the
   agent configuration rows (providers, service destinations, context size, run-record retention, concurrency cap,
-  run and service-call timeouts) and `concord agents list` (`06` P57).
-- **`07`:** frontend extensions cannot define agents (EXT-5).
+  run and service-call timeouts) and `concord agents list` (`06` P57); `AgentRegistrationInvalid` among startup
+  failures; agent egress to providers and services (`06` P59); the run log rule with library-logger and tracing
+  configuration (P18; `06` P60); and backups and restore of agent state (P23; `06` P61).
+- **`07`:** frontend extensions cannot define agents (EXT-5); the host agent surfaces (`07` P50): agent replies with
+  the "Agent" badge and "removed" marker, the "External" badge in agent lists, the channel's agent list, and tag
+  suggestions, the provider and destination names in agent details, the first-use notice and its re-display
+  (AGT-24), the working indicator, and failure notices; and the run-record page (`07` P51; AGT-22).
 - **`08`:** agents are instance-local and their identifiers instance-qualified (FDN-20).
-
-### Remaining (dev-plan stage 1)
-
-- **`01`:** add the agent, agent-identifier (P21), channel-assignment, disclosure-acknowledgement (P16), and
-  run-record entities.
-- **`04`:** add `agent.assigned` and `agent.unassigned` as control events on the server's control stream (P4);
-  agent-authored messages with the reply link field (P11); agent authors on tombstones (P13); and the run request in
-  the atomic write rule and the disclosure check in the write transaction (P7, P16).
-- **`05`:** add operations to list registered agents, list a channel's agents, add and remove an assignment,
-  acknowledge an external agent's notice (and report acknowledgements in the current-account read), and read run
-  records; agent details naming the provider and service destinations with their marks (P16); the author
-  representation for agent messages and the reply link; the AGT-12 authority on the message-delete row and
-  `AgentReplyNotEditable` on the edit row; the `agent.working`, `agent.idle`, and `agent.failed` frames; the agent
-  error identifiers in the errors table; and `concord agents list` in the out-of-band list.
-- **`06`:** add `AgentRegistrationInvalid` among startup failures; network egress to external providers and
-  services; the run log rule and library-logger and tracing configuration (P18); and backups and restore of run
-  requests, run records, and acknowledgements (P23).
-- **`07`:** show agent replies with the "Agent" badge (and a "removed" marker), the "External" badge in agent lists,
-  the channel's agent list, and tag suggestions, the provider and destination names in agent details, the
-  first-use notice, the working indicator with its expiry, and failure notices.
 
 ## Dev plan
 
-1. **Amendments.** Apply the remaining amendments above to `01` and `04` to `07`.
+1. **Amendments.** Apply the amendments above to `01` and `03` to `07`. **Completed 2026-11-28.** ADR 0022's AGT-21
+   to AGT-24 were applied in the same change to `01`, `03`, `05`, `06`, `07`, and this document.
 2. **Contract and registry.** Build interface v1, startup validation, identifier persistence, username reservation,
    `concord agents list`, and provider, destination, and credential configuration (P1, P2, P15, P20, P21; T1, T2,
    T23).
@@ -571,5 +577,5 @@ Until dev-plan stage 1, the amended documents keep their current text and status
 7. **Disclosure, records, and logging.** Add the disclosure gate, run records, and the log and tracing rules (P16
    to P18; T19 to T21).
 8. **Frontend.** Implement the `07` amendments: badges, the channel's agent list, tag suggestions, agent details,
-   the first-use notice and acknowledgement, the working indicator with expiry, and failure notices, against the
-   `05` operations and frames.
+   the first-use notice and acknowledgement, the working indicator with expiry, failure notices, and the run-record
+   page (AGT-22), against the `05` operations and frames.
