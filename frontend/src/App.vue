@@ -5,6 +5,7 @@ import { watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { notices } from "./notices";
+import "./realtime"; // the per-stream event handlers (P26)
 import { session } from "./session";
 
 const router = useRouter();

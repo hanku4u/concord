@@ -28,6 +28,11 @@ export function refresh(): void {
   tick.value++;
 }
 
+/** Run `callback` after `delayMs` on the injectable timer; returns a cancel function. */
+export function delay(callback: () => void, delayMs: number): () => void {
+  return schedule(callback, delayMs);
+}
+
 /** Re-render time-bound views at `instantMs`; returns a cancel function. */
 export function at(instantMs: number): () => void {
   return schedule(refresh, Math.max(0, instantMs - source()));

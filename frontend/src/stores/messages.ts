@@ -13,18 +13,31 @@ export const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000; // MSG-1
 
 interface History {
   byId: Record<string, Message>;
+  deleted: Set<string>; // deletions seen, even before the message itself arrived (P26)
   nextBefore: number | null;
   loaded: boolean;
 }
 
 const histories = reactive({} as Record<string, History>);
 
+// Bumped at every session end: a read that started before it must not write its result afterwards (P9).
+let epoch = 0;
+
+/** Await `read`, then return its result only if the session that started it is still the current one. */
+async function current<T>(read: Promise<T>): Promise<T | undefined> {
+  const started = epoch;
+  const result = await read;
+  return started === epoch ? result : undefined;
+}
+
 onSessionEnd(() => {
+  epoch += 1;
   for (const key of Object.keys(histories)) delete histories[key];
+  for (const key of Object.keys(kinds)) delete kinds[key];
 });
 
 function history(channel: string): History {
-  return (histories[channel] ??= { byId: {}, nextBefore: null, loaded: false });
+  return (histories[channel] ??= { byId: {}, deleted: new Set(), nextBefore: null, loaded: false });
 }
 
 /** Oldest first, by the stream's creation counter. */
@@ -40,20 +53,87 @@ export function isLoaded(channel: string): boolean {
   return history(channel).loaded;
 }
 
-/** Merge one message by identifier (P26): a later copy replaces an earlier one. */
-export function upsert(channel: string, message: Message): void {
-  history(channel).byId[message.id] = message;
+/** The copy to keep when two copies of one message meet. A deletion is final, so a body never returns once its
+ * deletion is known, whatever order HTTP reads and events arrive in (Q16f); otherwise the later edit wins. */
+function newer(existing: Message | undefined, incoming: Message, deleted: boolean): Message {
+  if (deleted || existing?.deleted) {
+    const base = existing ?? incoming;
+    return { ...base, body: null, deleted: true };
+  }
+  if (incoming.deleted) return incoming;
+  if (existing?.edited_at && (!incoming.edited_at || incoming.edited_at < existing.edited_at)) return existing;
+  return incoming;
 }
 
-function path(channel: string): string {
-  return `/channels/${encodeURIComponent(channel)}/messages`;
+/** Merge one message by identifier (P26). Every write to a history goes through here. */
+export function upsert(channel: string, message: Message): void {
+  const target = history(channel);
+  target.byId[message.id] = newer(target.byId[message.id], message, target.deleted.has(message.id));
+}
+
+export type Container = "channel" | "conversation";
+const kinds: Record<string, Container> = {};
+
+/** A channel's or a conversation's history read (P17). Containers are channels unless registered otherwise. */
+function path(id: string): string {
+  const base = kinds[id] === "conversation" ? "/conversations" : "/channels";
+  return `${base}/${encodeURIComponent(id)}/messages`;
+}
+
+export function registerContainer(id: string, kind: Container): void {
+  kinds[id] = kind;
+}
+
+/** P28: replace the container's state with the newest page, keeping anything newer that arrived live meanwhile. */
+export async function reloadNewest(container: string): Promise<void> {
+  const page = await current(request<Schemas["MessagePage"]>("GET", path(container)));
+  if (!page) return;
+  const target = history(container);
+  const newest = page.messages.reduce((top, m) => Math.max(top, m.stream_sequence), 0);
+  const inPage = new Set(page.messages.map((m) => m.id));
+  const kept = Object.values(target.byId).filter((m) => m.stream_sequence > newest || inPage.has(m.id));
+  // Replace the state with the page, merging what arrived live meanwhile through the same rules as every write.
+  target.byId = Object.fromEntries(kept.map((m) => [m.id, m]));
+  for (const message of page.messages) upsert(container, message);
+  target.nextBefore = page.next_before;
+  target.loaded = true;
+}
+
+/** P26: one message by its creation counter, `before` = sequence + 1 and `limit` = 1. */
+export async function fetchOne(container: string, sequence: number): Promise<void> {
+  const one = `${path(container)}?before=${sequence + 1}&limit=1`;
+  const page = await current(request<Schemas["MessagePage"]>("GET", one));
+  if (!page) return;
+  for (const message of page.messages) upsert(container, message);
+}
+
+export function has(container: string, id: string): boolean {
+  return id in history(container).byId;
+}
+
+export function find(container: string, id: string): Message | undefined {
+  return history(container).byId[id];
+}
+
+/** P26 `message.deleted`: drop the body at once and show the placeholder (Q16f, Q13e). */
+export function tombstone(container: string, id: string): void {
+  const target = history(container);
+  target.deleted.add(id);
+  const existing = target.byId[id];
+  if (existing) target.byId[id] = { ...existing, body: null, deleted: true };
+}
+
+/** P29: lost access drops the container's bodies from memory. */
+export function drop(container: string): void {
+  delete histories[container];
 }
 
 /** The newest page (API-3). */
 export async function loadNewest(channel: string): Promise<void> {
-  const page = await request<Schemas["MessagePage"]>("GET", path(channel));
+  const page = await current(request<Schemas["MessagePage"]>("GET", path(channel)));
+  if (!page) return;
   const target = history(channel);
-  for (const message of page.messages) target.byId[message.id] = message;
+  for (const message of page.messages) upsert(channel, message);
   target.nextBefore = page.next_before;
   target.loaded = true;
 }
@@ -62,8 +142,9 @@ export async function loadNewest(channel: string): Promise<void> {
 export async function loadOlder(channel: string): Promise<void> {
   const target = history(channel);
   if (target.nextBefore === null) return;
-  const page = await request<Schemas["MessagePage"]>("GET", `${path(channel)}?before=${target.nextBefore}`);
-  for (const message of page.messages) target.byId[message.id] = message;
+  const page = await current(request<Schemas["MessagePage"]>("GET", `${path(channel)}?before=${target.nextBefore}`));
+  if (!page) return;
+  for (const message of page.messages) upsert(channel, message);
   target.nextBefore = page.next_before;
 }
 
@@ -72,8 +153,9 @@ export function codePoints(body: string): number {
 }
 
 export async function send(channel: string, body: string): Promise<Message> {
+  const started = epoch;
   const sent = await request<Message>("POST", path(channel), { body });
-  upsert(channel, sent); // shown at once (P17)
+  if (started === epoch) upsert(channel, sent); // shown at once (P17)
   return sent;
 }
 
@@ -88,12 +170,13 @@ export function deletable(message: Message, me: string | undefined): boolean {
 }
 
 export async function edit(channel: string, id: string, body: string): Promise<void> {
-  upsert(channel, await request<Message>("PATCH", `/messages/${encodeURIComponent(id)}`, { body }));
+  const edited = await current(request<Message>("PATCH", `/messages/${encodeURIComponent(id)}`, { body }));
+  if (edited) upsert(channel, edited);
 }
 
 /** The tombstone keeps author and time and shows no content (Q13e, M4a). */
 export async function remove(channel: string, id: string): Promise<void> {
+  const started = epoch;
   await request("DELETE", `/messages/${encodeURIComponent(id)}`);
-  const existing = history(channel).byId[id];
-  if (existing) upsert(channel, { ...existing, body: null, deleted: true });
+  if (started === epoch) tombstone(channel, id);
 }

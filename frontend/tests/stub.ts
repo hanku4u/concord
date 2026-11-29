@@ -10,7 +10,7 @@ export interface Recorded {
 }
 
 type Answer = { status: number; body?: unknown; headers?: Record<string, string> } | "drop";
-type Handler = (request: Recorded) => Answer;
+type Handler = (request: Recorded) => Answer | Promise<Answer>;
 
 export function session(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -31,26 +31,47 @@ export function refusal(status: number, category: string, domain_error?: string)
 export class StubSocket {
   static instances: StubSocket[] = [];
   readonly url: string;
+  readyState = 1;
   closed = false;
-  private listeners: Record<string, ((event: { code: number }) => void)[]> = {};
+  readonly sent: Record<string, unknown>[] = [];
+  private listeners: Record<string, ((event: { code?: number; data?: string }) => void)[]> = {};
 
   constructor(url: string) {
     this.url = url;
     StubSocket.instances.push(this);
   }
 
-  addEventListener(type: string, listener: (event: { code: number }) => void): void {
+  static get latest(): StubSocket {
+    return StubSocket.instances[StubSocket.instances.length - 1];
+  }
+
+  addEventListener(type: string, listener: (event: { code?: number; data?: string }) => void): void {
     (this.listeners[type] ??= []).push(listener);
+  }
+
+  send(data: string): void {
+    this.sent.push(JSON.parse(data));
   }
 
   close(): void {
     this.closed = true;
+    this.readyState = 3;
+  }
+
+  /** The server sends one frame. */
+  push(frame: Record<string, unknown>): void {
+    for (const listener of this.listeners.message ?? []) listener({ data: JSON.stringify(frame) });
   }
 
   /** The server closes the socket with `code`. */
   serverClose(code: number): void {
     this.closed = true;
+    this.readyState = 3;
     for (const listener of this.listeners.close ?? []) listener({ code });
+  }
+
+  subscriptions(): Record<string, unknown>[] {
+    return this.sent.filter((f) => f.type === "subscribe");
   }
 }
 
@@ -66,7 +87,7 @@ export function install(handler: Handler): Recorded[] {
       body: init.body ? JSON.parse(init.body as string) : undefined,
     };
     requests.push(recorded);
-    const answer = handler(recorded);
+    const answer = await handler(recorded);
     if (answer === "drop") throw new TypeError("network failure");
     return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), {
       status: answer.status,

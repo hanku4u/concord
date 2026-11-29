@@ -55,7 +55,15 @@ export async function bootstrap(): Promise<void> {
     }
     throw error;
   }
-  if (session.phase === "ready") live.connect();
+  if (session.phase === "ready") {
+    live.connect();
+    if (session.account) live.subscribe({ kind: "account", id: session.account.id }); // P24
+  }
+}
+
+/** Re-read the session in place, keeping the connection (a renewed token, a changed flag). */
+export async function refreshSession(): Promise<void> {
+  apply(await request<Schemas["SessionRead"]>("GET", "/session"));
 }
 
 /** P9: one handler for `SessionRequired`, a 4001 close, and sign-out. It never says why the session ended. */
@@ -105,3 +113,17 @@ install({
 });
 
 live.onSessionEnded(endSession);
+
+// P27: after a transport loss or a renewal, the session read decides between reconnecting and P9.
+live.onSessionCheck(async () => {
+  try {
+    await refreshSession();
+    return session.phase === "ready";
+  } catch (error) {
+    if (error instanceof ApiError && error.category === "unauthenticated") {
+      endSession();
+      return false;
+    }
+    return true; // unreachable or unavailable: keep trying on the backoff
+  }
+});

@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { describe } from "../errors";
+import { isLost, live } from "../live";
 import { session, signOut } from "../session";
 import { loadServer, loadServers, servers } from "../stores/servers";
 import ChannelPane from "./ChannelPane.vue";
@@ -34,6 +35,20 @@ async function show<T>(work: () => Promise<T>): Promise<T | undefined> {
 }
 
 void show(loadServers);
+
+// P24: follow the control stream of every listed server; a server that leaves the list is let go, and the view
+// leaves it too.
+const followed = new Set<string>();
+watch(
+  () => servers.list.map((s) => s.id),
+  (ids) => {
+    for (const id of ids) if (!followed.has(id)) live.subscribe({ kind: "server", id });
+    for (const id of followed) if (!ids.includes(id)) live.unsubscribe({ kind: "server", id });
+    followed.clear();
+    ids.forEach((id) => followed.add(id));
+    if (servers.loaded && serverId.value && !ids.includes(serverId.value)) void router.replace({ name: "home" });
+  },
+);
 
 watch(
   serverId,
@@ -102,6 +117,10 @@ async function leave(): Promise<void> {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <CreateServer v-if="route.name === 'new-server'" />
       <ChannelPane v-else-if="channel" :key="channel.id" :channel="channel" />
+      <!-- P29: a channel lost while open may also have left the list; the notice stays either way. -->
+      <p v-else-if="channelId && isLost({ kind: 'channel', id: channelId })" class="empty" role="status">
+        This channel is no longer available.
+      </p>
       <p v-else class="empty">Signed in as {{ session.account?.display_name }}. Pick a server.</p>
     </main>
 
