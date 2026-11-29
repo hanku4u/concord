@@ -869,8 +869,8 @@ implementation's pinned dependencies.
   and the refusal's error identifier and retry hint, within AUTH-14 and area 6's naming rules. Keys and ranges
   are closed at `06` stage 2; the refusal is `RateLimited` (`rate_limited`, 429) with a `Retry-After` header,
   chosen at `05` stage 1.
-- **A14 — Session cleanup.** How expired or revoked rows are removed; every request reads PostgreSQL (P18; ADR 0020
-  A21b).
+- **A14 — closed at stage 5:** expired rows are deleted when presented, before the cap counts, and in a startup
+  sweep; revoked rows are already gone (A21a).
 - **A15f — Known-password change operation shape.** The HTTP operation and request fields (with area 5), within
   AUTH-9, AUTH-11, and the error names above.
 - **A19d — Administrator session-ending refusal reporting.** The error identifier and representation for a refused
@@ -960,7 +960,23 @@ documented process. No amendments to earlier specs are required.
    busy-pool test shortens the real semaphore wait to 50 ms.
 5. Session lifetime, sign-out, session list, CSRF, and revocation over HTTP: injected-clock AUTH-6 limits with the
    ADR 0020 A25 and A26 rules, the HMAC-derived token and its secret, cookie clearing, `no-store`, and per-request
-   revocation (P13–P15, P18–P22, P44, P48; T10–T12, T17, T32, T36).
+   revocation (P13–P15, P18–P22, P44, P48; T10–T12, T17, T32, T36). **Completed 2026-11-28.** `GET /api/v1/session`,
+   `DELETE /api/v1/session`, `GET /api/v1/account/sessions`, and `DELETE /api/v1/account/sessions/{session}` read
+   the session from PostgreSQL on every request, refuse it at exactly either deadline (A25), and record each
+   authenticated HTTP request as use (A26). Delegated choices (DOC-2): A14's cleanup deletes an expired row when it
+   is presented, removes an account's expired rows before the cap counts, and sweeps all expired rows at startup; a
+   session of an account that is not active, or is restore-locked, is refused; the CSRF secret is read once at
+   startup and must hold at least 32 bytes, so rotation is a restart; the session read returns the account, the
+   token, `dm_notice_acknowledged`, `password_change_required`, and the release version, and both flags are false
+   until the stages that set them (`03`'s DM-access notice, stage 9); sign-out answers `204` and always clears the
+   cookie; the session list shows a coarse client such as "Firefox on Linux" (migration 0005), never the raw
+   `User-Agent`; ending another account's session, or one that does not exist, is `NotFound` (R6h); a session past
+   either deadline is neither listed nor endable, even before cleanup removes it; a request refused for its CSRF
+   token does not count as use; each refusal of a session is logged server-side as `session_refused` with cause
+   `session_missing`, `session_expired`, or `account_unusable` (A11), never with the credential; a failed startup
+   sweep is logged and serving continues. T4's, T6's, T58's, and T63's later requests are tested here. Still to
+   come: T11's handshake reset and the WebSocket closures of P13 and P44 are stage 6; T32's and T36's
+   password-change replacement is stage 8.
 6. WebSocket authentication with area 4: WS-1 to WS-7 handshake and origin checks, WS-8 revalidation and immediate
    closure on revocation or expiry. No path may leave a receive-only connection honouring a dead session.
 7. Audit and the operator administrator commands: the AUD-2 to AUD-5 record rule, `concord admin grant` and `revoke`

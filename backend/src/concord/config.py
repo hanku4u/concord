@@ -319,6 +319,13 @@ def _startup_checks(settings: Settings, path: Path, explicit: frozenset[str]) ->
             problems.append(f"{name}: secret file not found: {ref.file}")
         if ref.env is not None and ref.env not in os.environ:
             problems.append(f"{name}: secret environment variable is not set: {ref.env}")
+    csrf = settings.secrets.csrf_secret
+    if (csrf.file is not None and csrf.file.is_file()) or (csrf.env is not None and csrf.env in os.environ):
+        try:
+            if len(csrf.read().encode("utf-8")) < 32:
+                problems.append("secrets.csrf_secret: the secret must hold at least 32 bytes (`02` P48)")
+        except (OSError, UnicodeDecodeError):
+            problems.append("secrets.csrf_secret: the secret cannot be read")
     if settings.ledger.variant == "object":
         problems.append(
             "ledger.variant: the object-storage ledger has no client binding yet (`06` stage 6); use `file`")

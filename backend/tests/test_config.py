@@ -313,3 +313,15 @@ def test_object_ledger_variant_is_refused_until_it_has_a_binding(tmp_path: Path)
     path.write_text(path.read_text().replace('variant = "file"', 'variant = "object"'))
     code, found = problems(path)
     assert code == "ConfigurationInvalid" and any("ledger.variant" in p for p in found)
+
+
+@pytest.mark.parametrize(("length", "refused"), [(31, True), (32, False)])
+def test_t36_a_csrf_secret_under_32_bytes_stops_startup(tmp_path: Path, length: int, refused: bool) -> None:
+    path = write_config(tmp_path)
+    (tmp_path / "csrf").write_text("s" * length)
+    if refused:
+        code, found = problems(path)
+        assert code == "ConfigurationInvalid" and any("csrf_secret" in p and "32 bytes" in p for p in found)
+        assert not any("s" * length in p for p in found)
+    else:
+        load(path)
