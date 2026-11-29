@@ -35,14 +35,16 @@ async function submit(): Promise<void> {
     <h1 id="create-server-title">Create a server</h1>
     <label>
       Server name
-      <input v-model="name" name="name" required :aria-invalid="'name' in fields" />
+      <input v-model="name" name="name" required :aria-invalid="'name' in fields"
+             :aria-describedby="fields.name ? 'new-server-name-error' : undefined" />
     </label>
-    <p v-if="fields.name" class="error">{{ fields.name }}</p>
+    <p v-if="fields.name" id="new-server-name-error" class="error">{{ fields.name }}</p>
     <label>
       First channel
-      <input v-model="first" name="first_channel" required :aria-invalid="'first_channel' in fields" />
+      <input v-model="first" name="first_channel" required :aria-invalid="'first_channel' in fields"
+             :aria-describedby="fields.first_channel ? 'first-channel-error' : undefined" />
     </label>
-    <p v-if="fields.first_channel" class="error">{{ fields.first_channel }}</p>
+    <p v-if="fields.first_channel" id="first-channel-error" class="error">{{ fields.first_channel }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <button type="submit" :disabled="busy">Create</button>
   </form>

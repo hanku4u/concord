@@ -146,7 +146,7 @@ async function leave(): Promise<void> {
 
 <template>
   <div class="shell">
-    <nav class="rail" aria-label="Servers">
+    <nav class="rail" aria-label="Servers and direct messages">
       <RouterLink class="rail-item dm-entry" :class="{ active: inDms }" :to="{ name: 'dms' }"
                   title="Direct messages" aria-label="Direct messages">DM</RouterLink>
       <RouterLink

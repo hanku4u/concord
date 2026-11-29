@@ -35,9 +35,12 @@ const BY_IDENTIFIER: Record<string, string> = {
   EditWindowExpired: "The edit window for that message has closed.",
 };
 
+/** The refusal shown when the host already knows the answer is no, without asking (P20, UI-1). */
+export const FORBIDDEN = "You can't do that.";
+
 const BY_CATEGORY: Record<string, string> = {
   unauthenticated: "Please sign in.",
-  forbidden: "You can't do that.",
+  forbidden: FORBIDDEN,
   not_found: "That isn't available.",
   conflict: "That conflicts with the current state. Refresh and try again.",
   validation_failed: "Check the highlighted fields.",

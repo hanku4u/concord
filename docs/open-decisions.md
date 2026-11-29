@@ -59,7 +59,7 @@ repeated here.
 - The migration tool, and whether migrations run automatically or as an operator step (OPS-3; `06` D2).
 - The cursor encoding (API-3).
 - The per-stream counter's serialization (RT-2; `04` D1).
-- The Markdown renderer and its pinned version (MSG-10).
+- The Markdown renderer and its pinned version (MSG-10; `04` D2). Closed at `04` stage 8: `markdown-it` 15.0.3.
 - The invitation code encoding (SRV-12).
 - Safe default rate-limit thresholds, which the operator can override (AUTH-14; `02` A8a).
 - Agent run concurrency cap and timeout defaults, and in-process run queueing (AGT-19; `09`); the pinned

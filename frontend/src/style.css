@@ -518,6 +518,31 @@ select {
   background: var(--surface-1);
 }
 
+/* The @username is in the reading order always, and visible on hover or keyboard focus (Q3c; P34). */
+.message .author .handle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  font-weight: normal;
+}
+
+.message .author:hover .handle,
+.message .author:focus .handle {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+
+.message .author:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .message header {
   display: flex;
   align-items: baseline;
@@ -528,6 +553,48 @@ select {
   margin: var(--space-1) 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote,
+.markdown pre {
+  margin: var(--space-1) 0;
+}
+
+.markdown blockquote {
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--surface-3);
+  color: var(--text-muted);
+}
+
+.markdown code {
+  padding: 0 var(--space-1);
+  border-radius: 4px;
+  background: var(--surface-3);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.markdown pre {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--surface-0);
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
 }
 
 .placeholder {

@@ -84,9 +84,10 @@ onMounted(loadInvitations);
       <h2 id="server-name-title">Name</h2>
       <label>
         Server name
-        <input v-model="name" name="server_name" required :aria-invalid="'name' in nameFields" />
+        <input v-model="name" name="server_name" required :aria-invalid="'name' in nameFields"
+               :aria-describedby="nameFields.name ? 'server-name-error' : undefined" />
       </label>
-      <p v-if="nameFields.name" class="error">{{ nameFields.name }}</p>
+      <p v-if="nameFields.name" id="server-name-error" class="error">{{ nameFields.name }}</p>
       <p v-if="nameStatus" role="status">{{ nameStatus }}</p>
       <button type="submit">Rename</button>
     </form>

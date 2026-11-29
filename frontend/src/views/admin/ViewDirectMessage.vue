@@ -7,8 +7,9 @@ import { ref } from "vue";
 import type { Schemas } from "../../api/client";
 import { call } from "../../api/typed";
 import { ApiError } from "../../api/client";
-import { describe } from "../../errors";
+import { describe, FORBIDDEN } from "../../errors";
 import { session } from "../../session";
+import MessageBody from "../MessageBody.vue";
 
 const first = ref("");
 const second = ref("");
@@ -21,7 +22,7 @@ async function open(): Promise<void> {
   view.value = null;
   versions.value = null;
   if (!session.instanceAdministrator) { // UI-1 says no: spend no resolution (UI-7) on a request that would be refused
-    error.value = "You can't do that.";
+    error.value = FORBIDDEN;
     return;
   }
   try {
@@ -80,13 +81,13 @@ function when(iso: string): string {
           <span v-if="message.edited_at && !message.deleted" class="muted">(edited)</span>
         </header>
         <p v-if="message.deleted" class="placeholder">Message deleted</p>
-        <p v-else class="body">{{ message.body }}</p>
+        <MessageBody v-else :source="message.body ?? ''" />
         <button v-if="message.edited_at && !message.deleted" type="button" class="link"
                 @click="showVersions(message.id)">Previous versions</button>
         <ol v-if="versions?.id === message.id" class="versions" aria-label="Previous versions">
           <li v-for="item in versions.items" :key="item.version">
             <span class="muted">Replaced {{ when(item.replaced_at) }}</span>
-            <p class="body">{{ item.body }}</p>
+            <MessageBody :source="item.body" />
           </li>
           <li v-if="!versions.items.length" class="muted">No earlier versions are kept.</li>
         </ol>

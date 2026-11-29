@@ -137,7 +137,7 @@ implementation's pinned dependencies. No M question below may be reclassified as
 | # | Choice | Constraint it must satisfy | Record |
 | --- | --- | --- | --- |
 | D1 | How the per-stream counter is serialized against concurrent appends — a lock on the stream's control row, a counter row, a single global append lock, or another scheme — and how a rolled-back counter is treated | A lower counter value always committed before a higher one in the same stream; no order claimed across streams | RT-2; DOC-2. Chosen at stage 2: a counter row per stream (`streams`), locked `FOR UPDATE` and incremented in the writing transaction, so a rollback restores it and leaves no hole. |
-| D2 | The maintained sanitizer or allowlist renderer and its exact version | Every MSG-10 property, including receiving security updates | MSG-10; DOC-2 |
+| D2 | The maintained sanitizer or allowlist renderer and its exact version | Every MSG-10 property, including receiving security updates | MSG-10; DOC-2. Chosen at stage 8: `markdown-it` 15.0.3, pinned exactly in `frontend/package.json`, as a parser only: its CommonMark preset with HTML, headings, reference definitions, and indented code disabled, thematic breaks shown as their source line, and a link check that admits only MSG-10's schemes, and its tokens turned into Vue nodes, never an HTML string (`frontend/src/render.ts`). Security updates arrive as a version bump with this row updated. |
 | D3 | How this area's ledgered transactions call the shared ledger writer. Sequence serialization (one exclusive OS lock file for every writer), commit markers, and unknown-commit-outcome handling are no longer this area's choice: they follow ADR 0021 as `06` P53 and P56 specify (P15a) | ADR 0021 write order and commit markers; no cancellation unless rollback is certain; no "target still exists" check | MSG-13; ADR 0021; `06` P53, P56; DOC-2 |
 | D4 | How a cursor names the restore epoch it belongs to (proposed: an epoch identifier inside the opaque cursor, API-3) | A cursor from before a restore, or ahead of its stream's head, is never used for replay (P19) | RT-3; API-3; DOC-2 |
 
@@ -672,9 +672,8 @@ poll interval (M2h). An implementation must not use an "unlimited" event log or 
 
 ## Additional dependencies
 
-None. The repository has no dependency manifest, and this document selects no WebSocket framework, dispatcher,
-Markdown parser, or sanitizer. `D1` and `D2` are recorded here with an exact version when a library is chosen,
-and pinned once manifests exist; the property each must satisfy is not delegated with the tool.
+`D2` is `markdown-it` 15.0.3 (the D2 row), pinned exactly in `frontend/package.json`, the only runtime dependency
+this area adds; `D1` needed no library. The property each must satisfy is not delegated with the tool.
 
 ## Dependencies on other documents
 
@@ -1150,6 +1149,19 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
    `06` stage 7.
 8. **Markdown and rendering.** MSG-10 with M6a to M6g on the frontend from stored source text, for every rendered
    body including DMs and previous versions, with bodies held only in memory (Q16f); `D2` chosen and recorded.
+   **Completed 2026-11-29.** `D2` is recorded. The host renders every body through one component over
+   `frontend/src/render.ts`: channel and DM messages, previous versions, and the administrator's DM view. The
+   supported subset renders; headings, tables, raw HTML, reference-style links, indented code, and thematic breaks
+   stay literal text; a link or image with any scheme but `http`, `https`, or `mailto` stays its source text; image
+   syntax becomes a link labelled with its alt text (its alt text alone inside a link) and nothing is fetched; there
+   is no highlighting. No markup string is ever built, so the CSP needs no `v-html`, and the backend renders nothing
+   (M6e). T23's rendering half, T30, and `01` T43, T70, T71, and T74 are `frontend/tests/render.test.ts`, which
+   mounts a DM, the administrator's DM view, and a previous version with a hostile body, and scans the source for
+   HTML sinks; T31 is that mounted case. T45 is its storage test, which loads, sends, edits, and deletes with
+   IndexedDB, Cache Storage, and service workers instrumented and finds no body in web storage, with the live tests
+   that drop a deleted body, including after a stale resync read. M6g's length limit and the stored source text are
+   stage 1's. A headless Brave run of the production build under the exact O3e policy rendered a mixed body with no
+   image request and no CSP violation.
 9. **Administrator audit records and the direct-message access notice.** Durable, content-free A18e records written
    with each AUD-1 action this area owns (DM view, previous-version view, administrator deletion), including denied
    attempts, the action failing if the record cannot be written, and the R6e notice. R6k is one PostgreSQL transaction.

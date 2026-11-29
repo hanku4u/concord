@@ -47,11 +47,17 @@ accept `Secure` cookies over plain `http://localhost`. Brave is confirmed by a h
 (sign-in, a channel, a send); Chrome, Edge, and Firefox follow each vendor's documentation until a first run in each
 confirms them.
 
+## Bundled assets (`docs/10-host-frontend.md` T35; UI-3)
+
+Every font, icon, or image the build ships is listed here, as Concord's own or with its source and open licence.
+Today there are none: the host uses system fonts and draws no icons from files. Add each new asset to this list.
+
 ## Dependencies (`docs/10-host-frontend.md` H5, H6)
 
 | Package | Version | Role |
 | --- | --- | --- |
 | `vue-router` | 5.5.3 | History-mode routing (H5). State is held in small reactive modules; no store library and no component library. |
+| `markdown-it` | 15.0.3 | `04`'s `D2` renderer: parses MSG-10's subset only; its tokens become Vue nodes, never HTML |
 | `vitest` | 5.1.2 | Test runner (H6) |
 | `@vue/test-utils` | 2.6.0 | Component mounting in tests (H6) |
 | `happy-dom` | 21.0.4 | DOM for tests (H6) |

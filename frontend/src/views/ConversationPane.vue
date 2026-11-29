@@ -7,6 +7,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 
 import type { Schemas } from "../api/client";
 import { call } from "../api/typed";
+import { useDialog } from "../dialog";
 import { describe } from "../errors";
 import { live } from "../live";
 import { refreshSession, session } from "../session";
@@ -21,6 +22,8 @@ const view = ref<Schemas["ConversationView"] | null>(null);
 const error = ref<string | null>(null);
 const asking = ref(false);
 const list = ref<InstanceType<typeof MessageList> | null>(null);
+const dialog = ref<HTMLElement | null>(null);
+useDialog(dialog, asking, () => { asking.value = false; }); // P34: focus in, trapped, returned to the composer
 
 const peer = computed(() => view.value?.peer);
 const label = computed(() => (peer.value?.username ? `@${peer.value.username}` : peer.value?.display_name ?? ""));
@@ -70,9 +73,10 @@ onUnmounted(() => live.unsubscribe(stream));
       <p class="notice dm-notice">{{ NOTICE }}</p>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <div v-if="asking" class="panel dm-gate" role="dialog" aria-labelledby="dm-gate-title">
+    <div v-if="asking" ref="dialog" class="panel dm-gate" role="dialog" aria-modal="true"
+         aria-labelledby="dm-gate-title" aria-describedby="dm-gate-notice">
       <h2 id="dm-gate-title">Before your first direct message</h2>
-      <p>{{ NOTICE }}</p>
+      <p id="dm-gate-notice">{{ NOTICE }}</p>
       <span class="copy-row">
         <button type="button" @click="acknowledge">I understand, send it</button>
         <button type="button" class="secondary" @click="asking = false">Cancel</button>

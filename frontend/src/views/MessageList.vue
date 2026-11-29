@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A channel's or a conversation's history and composer (`10` P17, P19): paging, the "Message deleted" placeholder,
 // the author's own edit (hidden at created_at + 24 hours) and delete, a server administrator's deletion and previous
-// versions on server messages, and sending. Bodies are escaped text until `04` stage 8's renderer lands (P32).
+// versions on server messages, and sending. Bodies render through the host renderer (P32; MessageBody).
 import { computed, onMounted, ref, watchEffect } from "vue";
 
 import type { Schemas } from "../api/client";
@@ -10,6 +10,7 @@ import { call } from "../api/typed";
 import { at, now } from "../clock";
 import { describe } from "../errors";
 import { session } from "../session";
+import MessageBody from "./MessageBody.vue";
 import {
   codePoints, deletable, edit, editable, EDIT_WINDOW_MS, hasOlder, isLoaded, loadNewest, loadOlder, MAX_CODE_POINTS,
   messagesOf, remove, send, type Message,
@@ -114,7 +115,7 @@ function time(iso: string): string {
 }
 
 function handle(message: Message): string | undefined {
-  return message.author.username ? `@${message.author.username}` : undefined; // on hover (Q3c)
+  return message.author.username ? `@${message.author.username}` : undefined; // on hover and focus (Q3c; P34)
 }
 </script>
 
@@ -127,7 +128,10 @@ function handle(message: Message): string | undefined {
     <p v-if="isLoaded(container) && messages.length === 0" class="empty">No messages yet. Say hello.</p>
     <article v-for="message in messages" :key="message.id" class="message" :data-id="message.id">
       <header>
-        <strong :title="handle(message)">{{ message.author.display_name }}</strong>
+        <!-- The @username shows on hover and on keyboard focus (Q3c; P34), and is always read by a screen reader. -->
+        <strong class="author" :tabindex="handle(message) ? 0 : undefined">{{ message.author.display_name }}{{
+          handle(message) ? " " : "" }}<span v-if="handle(message)" class="handle muted">{{
+            handle(message) }}</span></strong>
         <time class="muted" :datetime="message.created_at">{{ time(message.created_at) }}</time>
         <span v-if="message.edited_at && !message.deleted" class="muted">(edited)</span>
       </header>
@@ -137,11 +141,11 @@ function handle(message: Message): string | undefined {
         <button type="submit">Save</button>
         <button type="button" class="secondary" @click="editing = null">Cancel</button>
       </form>
-      <p v-else class="body">{{ message.body }}</p>
+      <MessageBody v-else :source="message.body ?? ''" />
       <ol v-if="versions?.id === message.id" class="versions" aria-label="Previous versions">
         <li v-for="item in versions.items" :key="item.version">
           <span class="muted">Replaced {{ time(item.replaced_at) }}</span>
-          <p class="body">{{ item.body }}</p>
+          <MessageBody :source="item.body" />
         </li>
         <li v-if="!versions.items.length" class="muted">No earlier versions are kept.</li>
       </ol>
@@ -168,9 +172,11 @@ function handle(message: Message): string | undefined {
       :placeholder="`Message ${label}`"
       rows="2"
       :aria-invalid="tooLong"
+      :aria-describedby="length > MAX_CODE_POINTS - 200 ? `counter-${container}` : undefined"
       @keydown="onKey"
     />
-    <span v-if="length > MAX_CODE_POINTS - 200" class="counter" :class="{ error: tooLong }">
+    <span v-if="length > MAX_CODE_POINTS - 200" :id="`counter-${container}`" class="counter"
+          :class="{ error: tooLong }">
       {{ length }} / {{ MAX_CODE_POINTS }}
     </span>
     <button type="submit" :disabled="busy || tooLong || !draft.trim()">Send</button>
