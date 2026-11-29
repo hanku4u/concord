@@ -34,6 +34,19 @@ class IssuedSession:
     revoked_for_cap: tuple[str, ...]
 
 
+_BROWSERS = (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+_SYSTEMS = (("Windows", "Windows"), ("iPhone", "iOS"), ("iPad", "iOS"), ("Android", "Android"),
+            ("Mac OS X", "macOS"), ("Linux", "Linux"))
+
+
+def describe_client(user_agent: str | None) -> str:
+    """A coarse description for the session list (P44): a browser family and a system, never the raw header."""
+    ua = user_agent or ""
+    browser = next((name for marker, name in _BROWSERS if marker in ua), "Unknown browser")
+    system = next((name for marker, name in _SYSTEMS if marker in ua), None)
+    return f"{browser} on {system}" if system else browser
+
+
 def new_credential() -> str:
     return base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
 
@@ -43,11 +56,15 @@ def digest(credential: str) -> bytes:
 
 
 def issue(connection: Connection, account_id: str, instance: str, clock: Clock, *,
-          now: datetime | None = None) -> IssuedSession:
+          now: datetime | None = None, client: str | None = None) -> IssuedSession:
     """Create a session row in the caller's transaction; the caller commits. A revoked session's row is deleted
     (A21a, delegated, DOC-2), so revocation needs no state beyond the row's absence."""
     # Lock the account row: concurrent issues for one account queue here, so the cap holds (A6a).
     connection.execute(text("SELECT id FROM accounts WHERE id = :a FOR UPDATE"), {"a": account_id})
+    now = now or clock.now()
+    # Expired sessions do not count toward the cap; they are removed first (A14).
+    connection.execute(text("DELETE FROM sessions WHERE account_id = :a AND (absolute_deadline <= :now"
+                            " OR last_used_at + :idle <= :now)"), {"a": account_id, "now": now, "idle": IDLE_TIMEOUT})
     held = connection.execute(text(
         # Ties go to the lower identifier by byte order (P11), whatever the database's locale collation.
         'SELECT id FROM sessions WHERE account_id = :a AND instance = :i ORDER BY created_at, id COLLATE "C"'),
@@ -55,16 +72,22 @@ def issue(connection: Connection, account_id: str, instance: str, clock: Clock, 
     revoked = tuple(held[: max(0, len(held) - (SESSION_CAP - 1))])
     if revoked:
         connection.execute(text("DELETE FROM sessions WHERE id = ANY(:ids)"), {"ids": list(revoked)})
-    now = now or clock.now()
     credential = new_credential()
     session_id = new_id()
     deadline = now + ABSOLUTE_LIFETIME
     connection.execute(text(
         "INSERT INTO sessions (id, instance, account_id, credential_digest, created_at, absolute_deadline,"
-        " last_used_at) VALUES (:id, :i, :a, :d, :now, :deadline, :now)"),
+        " last_used_at, client) VALUES (:id, :i, :a, :d, :now, :deadline, :now, :client)"),
         {"id": session_id, "i": instance, "a": account_id, "d": digest(credential), "now": now,
-         "deadline": deadline})
+         "deadline": deadline, "client": client})
     return IssuedSession(session_id, credential, deadline, revoked)
+
+
+def sweep_expired(connection: Connection, now: datetime) -> int:
+    """Delete every session past either lifetime limit (A14). Run at startup; presentation and issuance also
+    remove expired rows they meet."""
+    return connection.execute(text("DELETE FROM sessions WHERE absolute_deadline <= :now OR last_used_at + :idle"
+                                   " <= :now"), {"now": now, "idle": IDLE_TIMEOUT}).rowcount
 
 
 def end_presented(connection: Connection, cookie: str | None, instance: str) -> str | None:
@@ -74,6 +97,12 @@ def end_presented(connection: Connection, cookie: str | None, instance: str) -> 
         return None
     return connection.execute(text("DELETE FROM sessions WHERE credential_digest = :d AND instance = :i RETURNING id"),
                               {"d": digest(cookie), "i": instance}).scalar_one_or_none()
+
+
+def clearing_cookie_header() -> str:
+    """Sign-out's cookie: the AUTH-7 name and attributes with an expiry in the past (P14)."""
+    return (f"{COOKIE_NAME}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; Secure; HttpOnly;"
+            " SameSite=Lax")
 
 
 def cookie_header(issued: IssuedSession, now: datetime) -> str:

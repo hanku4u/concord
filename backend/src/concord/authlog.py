@@ -29,12 +29,16 @@ class AuthEvent(StrEnum):
     OPERATOR_RESET = "operator_reset"
     HANDSHAKE_REFUSED = "handshake_refused"
     SOURCE_FALLBACK = "source_fallback"
+    SESSION_REFUSED = "session_refused"
 
 
 class AuthCause(StrEnum):
     FORWARDED_MISSING = "forwarded_missing"
     FORWARDED_MALFORMED = "forwarded_malformed"
     FORWARDED_ALL_TRUSTED = "forwarded_all_trusted"
+    SESSION_MISSING = "session_missing"  # no cookie, or one that names no session (unknown or revoked)
+    SESSION_EXPIRED = "session_expired"
+    ACCOUNT_UNUSABLE = "account_unusable"
 
 
 def auth_event(event: AuthEvent, *, source: str, account_id: str | None = None,

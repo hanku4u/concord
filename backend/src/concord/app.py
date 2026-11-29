@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, Request, Response
 
-from concord.api import health, registration, signin
+from concord.api import health, registration, session, signin
 from concord.contract import API_PREFIX, CONTRACT_VERSION
 from concord import errors
 from concord.errors import error_response
@@ -73,6 +73,17 @@ def _check_ledger(app: FastAPI, config: LoadedConfig) -> None:
         app.state.engine.dispose()
         raise DeletionLedgerUnavailable("the deletion ledger is unavailable at startup") from None
     app.state.ledger_mode = result.mode
+    if result.mode != Mode.RESTORE_REQUIRED:
+        from concord.sessions import sweep_expired
+
+        try:
+            with app.state.engine.begin() as connection:
+                swept = sweep_expired(connection, app.state.clock.now())
+        except Exception as exc:  # noqa: BLE001 - housekeeping: presentation and issuance still remove expired rows
+            log.warning("startup session sweep failed (%s); continuing", type(exc).__name__)
+            swept = 0
+        if swept:
+            log.info("removed %d expired session(s) at startup", swept)
     if result.mode == Mode.RESTORE_REQUIRED:
         log.error("RestoreRequired: %s", result.reason)
         app.state.unavailable = "RestoreRequired"
@@ -119,6 +130,8 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
 
     if config is not None:  # the schema export builds the app without a configuration
         app.state.clock = SystemClock()
+        # Read once per process: rotating the secret takes a restart and invalidates every token (ADR 0020 O9b).
+        app.state.csrf_secret = config.settings.secrets.csrf_secret.read().encode("utf-8")
         app.state.trusted_proxies = networks(config.settings.http.trusted_proxies)
         app.state.rate_limits = RateLimits(config.settings.rate_limits, app.state.clock)
 
@@ -134,4 +147,5 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(registration.router, prefix=API_PREFIX)
     app.include_router(signin.router, prefix=API_PREFIX)
+    app.include_router(session.router, prefix=API_PREFIX)
     return app

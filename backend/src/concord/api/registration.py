@@ -22,7 +22,7 @@ from concord.client_source import from_request
 from concord.errors import DomainError, error_responses
 from concord.ids import new_id
 from concord.security import check_exact_origin
-from concord.sessions import COOKIE_NAME, cookie_header, end_presented, issue
+from concord.sessions import COOKIE_NAME, cookie_header, describe_client, end_presented, issue
 
 router = APIRouter(tags=["session"])
 
@@ -87,7 +87,8 @@ def register(body: RegistrationRequest, request: Request, response: Response) ->
             "INSERT INTO credentials (account_id, kind, hash, created_at) VALUES (:a, 'password', :h, :at)"),
             {"a": account_id, "h": stored, "at": now})
         end_presented(connection, request.cookies.get(COOKIE_NAME), instance)  # replaced, as at sign-in (P4, P47)
-        issued = issue(connection, account_id, instance, state.clock, now=now)
+        issued = issue(connection, account_id, instance, state.clock, now=now,
+                       client=describe_client(request.headers.get("user-agent")))
         connection.commit()
     response.headers.append("Set-Cookie", cookie_header(issued, now))
     response.headers["Cache-Control"] = "no-store"

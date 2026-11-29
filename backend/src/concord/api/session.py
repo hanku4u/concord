@@ -1,0 +1,116 @@
+"""The current session: read, sign-out, and the account's own session list (`02` P13 to P15, P21, P22, P44; ADR
+0020 A6b, A6c; ADR 0021 A1d).
+
+Every response that clears the cookie or returns the CSRF token carries ``Cache-Control: no-store`` (P22).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import text
+
+from concord import __version__
+from concord.api.registration import Account
+from concord.auth import CurrentSession, authenticate, require_session
+from concord.authlog import AuthEvent, auth_event
+from concord.client_source import from_request
+from concord.errors import error_responses, not_found
+from concord.security import check_csrf, csrf_token
+from concord.sessions import IDLE_TIMEOUT, clearing_cookie_header
+
+router = APIRouter(tags=["session"])
+SessionDep = Annotated[CurrentSession, Depends(require_session)]
+_LIVE = " AND absolute_deadline > :now AND last_used_at + :idle > :now"  # past either deadline is no session
+
+
+class SessionRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account: Account
+    csrf_token: str
+    # Whether the account acknowledged the DM-access notice (ADR 0020 R6e). No operation records it until `03`'s
+    # stage for the notice, so it is false until then.
+    dm_notice_acknowledged: bool
+    # A session opened with an operator one-time password (P31); `02` stage 9 creates those.
+    password_change_required: bool
+    release_version: str
+
+
+class SessionSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    created_at: datetime
+    last_used_at: datetime
+    client: str
+    current: bool
+
+
+class SessionList(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sessions: list[SessionSummary]
+
+
+@router.get("/session", operation_id="readSession", response_model=SessionRead,
+            responses=error_responses("unauthenticated", "unavailable", "internal"))
+def read_session(current: SessionDep, request: Request, response: Response) -> SessionRead:
+    response.headers["Cache-Control"] = "no-store"
+    return SessionRead(
+        account=Account(id=current.account_id, username=current.username, display_name=current.display_name),
+        csrf_token=csrf_token(request.app.state.csrf_secret, current.session_id),
+        dm_notice_acknowledged=False,
+        password_change_required=False,
+        release_version=__version__,
+    )
+
+
+@router.delete("/session", operation_id="signOut", status_code=204,
+               responses=error_responses("forbidden", "unavailable", "internal"))
+def sign_out(request: Request) -> Response:
+    """Ends the current session; idempotent (P14). A live session needs its CSRF token; a dead one changes nothing
+    and needs none."""
+    current = authenticate(request, record_use=False)
+    if current is not None:
+        check_csrf(request, request.app.state.csrf_secret, current.session_id)
+        with request.app.state.engine.begin() as connection:
+            connection.execute(text("DELETE FROM sessions WHERE id = :id"), {"id": current.session_id})
+        auth_event(AuthEvent.SIGN_OUT, source=from_request(request), account_id=current.account_id)
+    response = Response(status_code=204)
+    response.headers["Set-Cookie"] = clearing_cookie_header()
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/account/sessions", operation_id="listOwnSessions", response_model=SessionList,
+            responses=error_responses("unauthenticated", "unavailable", "internal"))
+def list_sessions(current: SessionDep, request: Request) -> SessionList:
+    with request.app.state.engine.connect() as connection:
+        rows = connection.execute(text(
+            "SELECT id, created_at, last_used_at, client FROM sessions WHERE account_id = :a AND instance = :i" + _LIVE
+            + ' ORDER BY created_at, id COLLATE "C"'),
+            {"a": current.account_id, "i": current.instance, "now": request.app.state.clock.now(),
+             "idle": IDLE_TIMEOUT}).all()
+    return SessionList(sessions=[
+        SessionSummary(id=r.id, created_at=r.created_at, last_used_at=r.last_used_at,
+                       client=r.client or "Unknown browser", current=r.id == current.session_id) for r in rows])
+
+
+@router.delete("/account/sessions/{session}", operation_id="endOwnSession", status_code=204,
+               responses=error_responses("unauthenticated", "forbidden", "not_found", "unavailable", "internal"))
+def end_session(session: str, current: SessionDep, request: Request) -> Response:
+    """Ends one of the account's own sessions ("sign out everywhere else", A6c). Another account's session, or one
+    that does not exist, is ``NotFound`` (R6h)."""
+    with request.app.state.engine.begin() as connection:
+        ended = connection.execute(text(
+            "DELETE FROM sessions WHERE id = :id AND account_id = :a AND instance = :i" + _LIVE + " RETURNING id"),
+            {"id": session, "a": current.account_id, "i": current.instance, "now": request.app.state.clock.now(),
+             "idle": IDLE_TIMEOUT}).scalar_one_or_none()
+    if ended is None:
+        raise not_found()
+    auth_event(AuthEvent.SESSION_REVOKED, source=from_request(request), account_id=current.account_id)
+    return Response(status_code=204)

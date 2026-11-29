@@ -20,7 +20,7 @@ from concord.authlog import AuthEvent, auth_event
 from concord.client_source import from_request
 from concord.errors import DomainError, error_responses
 from concord.security import check_exact_origin
-from concord.sessions import COOKIE_NAME, cookie_header, end_presented, issue
+from concord.sessions import COOKIE_NAME, cookie_header, describe_client, end_presented, issue
 
 router = APIRouter(tags=["session"])
 
@@ -97,7 +97,8 @@ def sign_in(body: SignInRequest, request: Request, response: Response) -> SignIn
             connection.execute(text("UPDATE credentials SET hash = :h WHERE account_id = :a AND kind = 'password'"),
                                {"h": rehashed, "a": row.id})
         end_presented(connection, request.cookies.get(COOKIE_NAME), row.instance)  # P47
-        issued = issue(connection, row.id, row.instance, state.clock, now=now)
+        issued = issue(connection, row.id, row.instance, state.clock, now=now,
+                       client=describe_client(request.headers.get("user-agent")))
         connection.commit()
     response.headers.append("Set-Cookie", cookie_header(issued, now))
     response.headers["Cache-Control"] = "no-store"
