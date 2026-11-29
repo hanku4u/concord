@@ -7,6 +7,9 @@ import type { Schemas } from "../api/client";
 import { at, now } from "../clock";
 import { describe } from "../errors";
 import { isLost, live } from "../live";
+import { call } from "../api/typed";
+import { useRouter } from "vue-router";
+import { administers, loadServer } from "../stores/servers";
 import { session } from "../session";
 import {
   codePoints, deletable, edit, editable, EDIT_WINDOW_MS, hasOlder, isLoaded, loadNewest, loadOlder, MAX_CODE_POINTS,
@@ -23,6 +26,40 @@ const editDraft = ref("");
 
 const messages = computed(() => messagesOf(props.channel.id));
 const me = computed(() => session.account?.id);
+const router = useRouter();
+const iAdminister = computed(() => administers(props.channel.server_id, me.value));
+
+// Channel management (Q9c; UI-6): offered exactly when the channel's can-manage flag is set.
+async function renameChannel(): Promise<void> {
+  const name = window.prompt("New channel name", props.channel.name);
+  if (!name || name === props.channel.name) return;
+  if (await attempt(() => call("patch", "/api/v1/channels/{channel}", { params: { channel: props.channel.id },
+    body: { name } }))) await loadServer(props.channel.server_id);
+}
+
+async function deleteChannel(): Promise<void> {
+  if (!window.confirm(`Delete #${props.channel.name} and every message in it? This can't be undone.`)) return;
+  const server = props.channel.server_id;
+  if (await attempt(() => call("delete", "/api/v1/channels/{channel}", { params: { channel: props.channel.id } }))) {
+    await loadServer(server);
+    await router.replace({ name: "server", params: { server } });
+  }
+}
+
+// Previous versions (MSG-2): server administrators, fetched only on the user's action, since each read is audited.
+const versions = ref<{ id: string; items: Schemas["VersionView"][] } | null>(null);
+
+async function showVersions(message: Message): Promise<void> {
+  await attempt(async () => {
+    const list = await call("get", "/api/v1/messages/{message}/versions", { params: { message: message.id } });
+    versions.value = { id: message.id, items: list.versions };
+  });
+}
+
+/** The author deletes their own; a server administrator deletes another member's server message (MSG-6). */
+function canDelete(message: Message): boolean {
+  return deletable(message, me.value) || (!message.deleted && iAdminister.value);
+}
 const length = computed(() => codePoints(draft.value));
 const tooLong = computed(() => length.value > MAX_CODE_POINTS);
 
@@ -100,6 +137,14 @@ function handle(message: Message): string | undefined {
     <header class="channel-header">
       <h1><span aria-hidden="true">#</span> {{ channel.name }}</h1>
       <span v-if="channel.private" class="tag">private</span>
+      <span v-if="channel.can_manage" class="channel-actions">
+        <RouterLink v-if="channel.private"
+                    :to="{ name: 'channel-access', params: { server: channel.server_id, channel: channel.id } }">
+          Access
+        </RouterLink>
+        <button type="button" class="link" @click="renameChannel">Rename</button>
+        <button type="button" class="link" @click="deleteChannel">Delete</button>
+      </span>
     </header>
 
     <p v-if="lost" class="empty" role="status">This channel is no longer available.</p>
@@ -122,9 +167,18 @@ function handle(message: Message): string | undefined {
           <button type="button" class="secondary" @click="editing = null">Cancel</button>
         </form>
         <p v-else class="body">{{ message.body }}</p>
+        <ol v-if="versions?.id === message.id" class="versions" aria-label="Previous versions">
+          <li v-for="item in versions.items" :key="item.version">
+            <span class="muted">Replaced {{ time(item.replaced_at) }}</span>
+            <p class="body">{{ item.body }}</p>
+          </li>
+          <li v-if="!versions.items.length" class="muted">No earlier versions are kept.</li>
+        </ol>
         <div v-if="!message.deleted && editing !== message.id" class="actions">
           <button v-if="editable(message, me)" type="button" class="link" @click="startEdit(message)">Edit</button>
-          <button v-if="deletable(message, me)" type="button" class="link" @click="deleteMessage(message)">
+          <button v-if="iAdminister && message.edited_at" type="button"
+                  class="link" @click="showVersions(message)">Previous versions</button>
+          <button v-if="canDelete(message)" type="button" class="link" @click="deleteMessage(message)">
             Delete
           </button>
         </div>

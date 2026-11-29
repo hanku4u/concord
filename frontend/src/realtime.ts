@@ -3,7 +3,7 @@
 import { live, type EventFrame, type Stream } from "./live";
 import { refreshSession, session } from "./session";
 import { drop, fetchOne, find, has, reloadNewest, tombstone } from "./stores/messages";
-import { loadServer, loadServers, servers } from "./stores/servers";
+import { accessRevision, loadServer, loadServers, servers } from "./stores/servers";
 
 async function applyMessage(event: EventFrame): Promise<void> {
   const container = event.stream_id;
@@ -74,6 +74,7 @@ live.handle("server", {
         if (mine) await refreshSession();
         break;
     }
+    if (event.event_type.startsWith("channel_access.")) accessRevision.count += 1; // an open access list re-reads
     // Channels, access, memberships, and roles: re-read the server's channels and roster (P26).
     if (servers.details[server]) await loadServer(server);
   },

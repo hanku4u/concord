@@ -2,7 +2,7 @@
 // credential or invitation code. Navigation follows the session phase (P4, P6).
 import { createRouter, createWebHistory, type RouteLocationRaw } from "vue-router";
 
-import { captureInvitation } from "./invite";
+import { captureInvitation, dropInvitation } from "./invite";
 import { session } from "./session";
 import Restricted from "./views/Restricted.vue";
 import Shell from "./views/Shell.vue";
@@ -20,6 +20,8 @@ export function makeRouter() {
       { path: "/servers/:server", name: "server", component: Shell },
       { path: "/servers/:server/invite", name: "invite", component: Shell },
       { path: "/servers/:server/new-channel", name: "new-channel", component: Shell },
+      { path: "/servers/:server/settings", name: "server-settings", component: Shell },
+      { path: "/servers/:server/channels/:channel/access", name: "channel-access", component: Shell },
       { path: "/servers/:server/channels/:channel", name: "channel", component: Shell },
       { path: "/sign-in", name: "sign-in", component: SignIn },
       { path: "/register", name: "register", component: Register },
@@ -32,7 +34,10 @@ export function makeRouter() {
   const signedOutPages = new Set(["sign-in", "register", "join"]);
   router.beforeEach((to): RouteLocationRaw | true => {
     if (session.phase === "signed-out" && !signedOutPages.has(String(to.name))) return { name: "sign-in" };
-    if (session.phase === "restricted" && to.name !== "restricted") return { name: "restricted" };
+    if (session.phase === "restricted" && to.name !== "restricted") {
+      dropInvitation(); // a restricted session can only change its password: the code is not used (P6, P13)
+      return { name: "restricted" };
+    }
     if (session.phase === "ready" && to.name !== "join"
         && (signedOutPages.has(String(to.name)) || to.name === "restricted")) {
       return { name: "home" };

@@ -7,11 +7,13 @@ import { describe } from "../errors";
 import { isLost, live } from "../live";
 import { session, signOut } from "../session";
 import { call } from "../api/typed";
-import { loadServer, loadServers, servers } from "../stores/servers";
+import { administers, loadServer, loadServers, servers } from "../stores/servers";
 import ChannelPane from "./ChannelPane.vue";
+import ChannelAccess from "./ChannelAccess.vue";
 import CreateChannel from "./CreateChannel.vue";
 import CreateServer from "./CreateServer.vue";
 import InvitePanel from "./InvitePanel.vue";
+import ServerSettings from "./ServerSettings.vue";
 import Settings from "./Settings.vue";
 
 const route = useRoute();
@@ -68,6 +70,34 @@ watch(
   { immediate: true },
 );
 
+const iAdminister = computed(() => !!serverId.value && administers(serverId.value, session.account?.id));
+
+/** A roster action after a confirmation step (R2a, R2b, ADM-12); refusals are shown (ADM-9, R6f). */
+async function rosterAction(question: string, work: () => Promise<unknown>): Promise<void> {
+  if (!window.confirm(question)) return;
+  await show(work);
+  if (serverId.value) await show(() => loadServer(serverId.value!));
+}
+
+function appoint(account: string, name: string): Promise<void> {
+  const server = serverId.value!;
+  return rosterAction(`Make ${name} an administrator of this server?`, () =>
+    call("post", "/api/v1/servers/{server}/administrators", { params: { server }, body: { account } }));
+}
+
+function demote(account: string, name: string): Promise<void> {
+  const server = serverId.value!;
+  const self = account === session.account?.id; // self-demotion is allowed (R6g)
+  return rosterAction(self ? "Step down as an administrator of this server?" : `Remove ${name} as an administrator?`,
+    () => call("delete", "/api/v1/servers/{server}/administrators/{account}", { params: { server, account } }));
+}
+
+function removeMember(account: string, name: string): Promise<void> {
+  const server = serverId.value!;
+  return rosterAction(`Remove ${name} from this server?`, () =>
+    call("delete", "/api/v1/servers/{server}/members/{account}", { params: { server, account } }));
+}
+
 /** Leave the server (ADM-9: `ServerRequiresAdministrator` when the last administrator would go). */
 async function leaveServer(): Promise<void> {
   const id = serverId.value;
@@ -114,6 +144,9 @@ async function leave(): Promise<void> {
         <nav class="server-actions" aria-label="Server actions">
           <RouterLink :to="{ name: 'invite', params: { server: detail.id } }">Invite people</RouterLink>
           <RouterLink :to="{ name: 'new-channel', params: { server: detail.id } }">Create channel</RouterLink>
+          <RouterLink v-if="iAdminister" :to="{ name: 'server-settings', params: { server: detail.id } }">
+            Server settings
+          </RouterLink>
           <button type="button" class="link" @click="leaveServer">Leave server</button>
         </nav>
         <ul class="channels">
@@ -140,6 +173,10 @@ async function leave(): Promise<void> {
       <InvitePanel v-else-if="route.name === 'invite' && detail" :key="detail.id" :server="detail.id"
                    :name="detail.name" />
       <CreateChannel v-else-if="route.name === 'new-channel' && detail" :server="detail.id" />
+      <ServerSettings v-else-if="route.name === 'server-settings' && detail && iAdminister" :key="detail.id"
+                      :server="detail.id" />
+      <ChannelAccess v-else-if="route.name === 'channel-access' && channel?.private && channel.can_manage"
+                     :key="channel.id" :channel="channel" />
       <ChannelPane v-else-if="channel" :key="channel.id" :channel="channel" />
       <!-- P29: a channel lost while open may also have left the list; the notice stays either way. -->
       <p v-else-if="channelId && isLost({ kind: 'channel', id: channelId })" class="empty" role="status">
@@ -157,6 +194,15 @@ async function leave(): Promise<void> {
           <span v-if="member.position === 'administrator'" class="tag">Administrator</span>
           <!-- A member instance administrator is a server administrator without the position (ADM-3, ADM-6). -->
           <span v-else-if="member.server_administrator" class="tag">admin</span>
+          <span v-if="iAdminister" class="member-actions">
+            <button v-if="member.position !== 'administrator'" type="button" class="link"
+                    @click="appoint(member.account_id, member.display_name)">Make admin</button>
+            <button v-else type="button" class="link" @click="demote(member.account_id, member.display_name)">
+              {{ member.account_id === session.account?.id ? "Step down" : "Remove admin" }}
+            </button>
+            <button v-if="member.account_id !== session.account?.id" type="button" class="link"
+                    @click="removeMember(member.account_id, member.display_name)">Remove</button>
+          </span>
         </li>
       </ul>
     </aside>

@@ -18,8 +18,8 @@ ID. Operations are named by their `operationId` in `backend/src/concord/openapi.
 Rules are cited, never restated: where this document says "per Q5c", the rule is ADR 0020 Q5c's.
 
 This document adds no event type, role, permission, or configuration key. It implements UI-1's session-read field in
-stage 1 and UI-2's read in stage 5, both decided by ADR 0024 and listed as pending `05` changes, and adds no
-operation beyond ADR 0024's.
+stage 1 and UI-2's read in stage 5, both decided by ADR 0024, and UI-6's channel flag (ADR 0026), and adds no
+operation beyond theirs.
 
 ## Confirmed requirements
 
@@ -38,7 +38,7 @@ operation beyond ADR 0024's.
 | Audit surfaces | AUD-1; ADR 0020 A18d, A18e, A19a–c |
 | CSP and content | ADR 0020 O3e; `06` P20a; `07` P30, P32 to P35, P49 |
 | Extensions and agents | EXT-2, EXT-3; ADR 0020 E5c, E6a, S1c; `07` P20, P22, P27, P46, P50, P51 |
-| Host frontend | UI-1 (instance-administrator flag), UI-2 (private-channel access read), UI-3 (visual direction), UI-4 (accessibility); ADR 0024 |
+| Host frontend | UI-1 (instance-administrator flag), UI-2 (private-channel access read), UI-3 (visual direction), UI-4 (accessibility); ADR 0024. UI-5 (supported browsers); ADR 0025. UI-6 (channel can-manage flag); ADR 0026 |
 
 ## Scope
 
@@ -149,7 +149,8 @@ ADR 0020 A9b, R6e, and Q13e. All other wording is delegated (H7).
 
 **P11 — Controls are affordances (`03`, "Current state and denial"; `07` P5).** The host hides a control the current
 account cannot use, from the data it already holds: UI-1's instance-administrator flag, the roster's
-`server_administrator` flag for the current account, UI-2's access list, the channel's `private` flag, the message's
+`server_administrator` flag for the current account, UI-6's per-channel can-manage flag, UI-2's access list, the
+channel's `private` flag, the message's
 author and `created_at`, and the conversation's `read_only` flag. A refusal from the backend is always shown, even for
 a control the host showed in error.
 
@@ -202,14 +203,14 @@ refusal is shown by identifier (`InvitationExpired`, `InvitationAlreadyUsed`, `I
 | Outstanding invitations | `listInvitations`, `revokeInvitation` | Administrators list (SRV-14); issuer or administrator revokes (Q7e); never shows a code |
 | Appoint, demote | `appointAdministrator`, `demoteAdministrator` | A confirmation step first (ADR 0020 R2a, R2b); self-demotion allowed (R6g); ADM-9 refusal shown |
 | Remove member | `removeMember` | Server administrators, no reason (ADM-12); never oneself (R6f) |
-| Rename, delete channel | `renameChannel`, `deleteChannel` | Q9c. `ChannelView` names no creator, so for a non-private channel both are offered to every member and the server's `Forbidden` is shown (P11); for a private channel, to server administrators and, from UI-2's read (P16), to the creator while their access stands. `LastChannelDeletionForbidden` shown (SRV-2) |
+| Rename, delete channel | `renameChannel`, `deleteChannel` | Q9c. Offered exactly when the channel's can-manage flag is set (UI-6: a server administrator, or the creator while their access stands), for private and non-private channels alike; any refusal is still shown (P11). `LastChannelDeletionForbidden` shown (SRV-2) |
 
 **P16 — Private-channel access (SRV-5 to SRV-7; ADR 0020 R4b–j).** Adding a member picks from the roster and calls
 `grantChannelAccess`; removal calls `removeChannelAccess`; creator access uses `revokeCreatorAccess` and
 `restoreCreatorAccess`, offered only to server administrators and not while the creator counts as one (SRV-7). The
-access list (grantees, creator, creator-access state) comes from UI-2's read (pending, `10` stage 5). The host
-requests it only for a private channel and only where it would offer management: for the creator while their access
-stands and for the server's administrators. It never requests it otherwise, and shows any R6h refusal it receives.
+access list (grantees, creator, creator-access state) comes from UI-2's read (`readChannelAccess`). The host requests
+it only for a private channel whose can-manage flag is set (UI-6), which is exactly the creator while their access
+stands and the server's administrators. It never requests it otherwise, and shows any R6h refusal it receives.
 The list is re-read after each access change and on the `channel_access.*` control events (P26).
 
 ### Messages
@@ -463,8 +464,9 @@ none changes a decision.
   ADR 0024:* the action matrix row for reading a private channel's access list (UI-2), with its R6h refusals.
 - **`04`:** stage 4's "T32's client resync, with the frontend (`07`)" and stage 7's "T22 (client deduplication,
   `07`)" name `10` (P25, P28; T14, T16); M2g's entry notes P30's proposed rule.
-- **`05`:** *Already applied with ADR 0024:* the current-account read row gains UI-1's field (pending, `10` stage
-  1), and a new row reads a private channel's access list under UI-2 (pending, `10` stage 5); both are additive
+- **`05`:** *Already applied with ADR 0024:* the current-account read row gains UI-1's field (built at `10` stage
+  1), and a new row reads a private channel's access list under UI-2 (built at `10` stage 5); *applied with ADR
+  0026:* the rename-and-delete channel row records UI-6's can-manage flag (built at `10` stage 5); all are additive
   (API-2).
 - **`06`:** P20 item 1 adds that the proxy serves `index.html` for any GET path outside `/api/` that names no file in
   the build, so `/join` and the host's routes load (P2), and the nginx sample does so.
@@ -553,13 +555,14 @@ Docker or the image. Tooling is H6.
     sends the typed name and shows `ServerNameConfirmationMismatch`; leaving shows `ServerRequiresAdministrator`; the
     outstanding-invitation list shows no code; a member is offered none of the administrator controls. *Determinable*
     (P15; R2a, R2b, Q5c, SRV-14).
-23. **T23 — Channel management.** Creating a private and a non-private channel sends the flag. On a non-private
-    channel every member is offered rename and delete, and a member the stub refuses with `Forbidden` sees the
-    refusal with nothing changed. On a private channel they are offered to a server administrator and, from the UI-2
-    read, to the creator while their access stands, and not to a grantee. `LastChannelDeletionForbidden` is shown.
-    No request reads a creator for a non-private channel. *Determinable* (P11, P15, P16; Q9c, SRV-2, SRV-3, UI-2).
+23. **T23 — Channel management.** Creating a private and a non-private channel sends the flag. Rename and delete
+    are offered exactly when the channel's can-manage flag is set, on private and non-private channels alike, and
+    not otherwise (so not to a grantee or a plain member); a refusal the stub returns for a control it forces visible
+    is shown with nothing changed. `LastChannelDeletionForbidden` is shown. No access read is made for a non-private
+    channel. *Determinable* (P11, P15, P16; Q9c, SRV-2, SRV-3, UI-2, UI-6).
 24. **T24 — Private-channel access (UI-2).** The stub holds a private channel with creator C, grantee G, and server
-    administrator A, and a member M who is not a grantee. (a) As C with access, the host requests the access read
+    administrator A, and a member M who is not a grantee; the channel views carry UI-6's flag (true for C with access
+    and A, false for G). (a) As C with access, the host requests the access read
     and shows G, C, and the creator-access state, with add (from the roster) and remove controls and no
     creator-access control. (b) As A, the same list plus revoke or restore of C's access; when C counts as a server
     administrator, no revoke is offered (SRV-7). (c) As G, the host makes no access-read request and offers no
@@ -567,7 +570,7 @@ Docker or the image. Tooling is H6.
     listed, and a forced read is answered `NotFound`. (e) As C after A revokes C's access, the channel leaves C's
     list and a forced read is answered `NotFound`. (f) After A adds or removes a grantee, or a
     `channel_access.granted` or `channel_access.removed` event arrives, the list is re-read. No access read is made
-    for a non-private channel. *Determinable* (P16; UI-2, SRV-5 to SRV-7, ADR 0020 R6h).
+    for a non-private channel. *Determinable* (P16; UI-2, UI-6, SRV-5 to SRV-7, ADR 0020 R6h).
 25. **T25 — Direct messages (`01` T72).** The list shows peer and last activity; a start by unknown username shows
     `NotFound`. Every conversation header shows the R6e text. With `dm_notice_acknowledged` false, the first send
     shows the notice and makes no send request; cancelling keeps the draft; acknowledging calls
@@ -619,6 +622,10 @@ Docker or the image. Tooling is H6.
     `Forbidden`. After A revokes C's access, C gets `NotFound`, and N gets `NotFound`. A non-private channel gets
     the delegated refusal recorded in `05`. No read writes an audit record. *Determinable* (UI-2; SRV-5 to SRV-7;
     ADR 0020 R6h).
+38. **T38 — UI-6's flag (backend).** Every channel view carries the caller's can-manage flag: true for a server
+    administrator (a member instance administrator included, R6m) and for the creator while their access stands,
+    false for a grantee and any other member, false for a revoked creator (who no longer sees the channel) and true
+    again once restored; it never names the creator. *Determinable* (UI-6; Q9c; SRV-6, SRV-7).
 
 ## Acceptance criteria
 
@@ -760,19 +767,23 @@ channel, send, and receive live in a second window.
    invitations, appoint and demote with confirmation, member removal, server and channel rename and delete,
    administrator message deletion and previous versions (P15, P17), and private-channel access with UI-2's read once
    it lands in `05` (P16), adding UI-2's read to the backend as this stage's prerequisite. Tests T12, T21 to T24, T27
-   (server part), T37.
-   Progress (2026-11-29), part 1 of 2: UI-2's read is built as `GET /api/v1/channels/{channel}/access`
-   (`readChannelAccess`), with T37 passing. Invitations are built: any member issues one from the server's actions
-   and sees the link and the bare code once, each copyable; `/join` takes the code from the fragment into memory
-   before the router exists (so no URL, history entry, or history state ever holds it), removes the fragment from
-   the address bar, lets a signed-out visitor sign in or register in place, then accepts with the code in the body
-   and opens the server, showing each refusal by identifier. Channel creation sends the private flag, and leaving
-   shows `ServerRequiresAdministrator`. T21 passes, with T23's creation flag and T22's leave refusal; a manual
-   headless Brave check, scripted against a real backend and not part of the test suite, issued an invitation as the
-   administrator and, in a second signed-out context, opened the link, registered in place, and joined. Still to
-   come (part 2): the administration controls (outstanding invitations, appoint and demote, removal, server and
-   channel rename and delete, administrator message deletion and previous versions), private-channel access
-   management on UI-2's read, and T12, the rest of T22 to T24, and T27's server part.
+   (server part), T37, T38.
+   **Completed 2026-11-29.** UI-2's read is `GET /api/v1/channels/{channel}/access` (`readChannelAccess`, T37), and
+   every channel view carries UI-6's can-manage flag (ADR 0026, decided during this stage when the host proved
+   unable to tell a non-administrator creator). Invitations: any member issues one and sees the link and the bare
+   code once, each copyable; `/join` (or `/join/`) takes the code from the fragment into memory before the router
+   exists, so no URL, history entry, or history state ever holds it, lets a signed-out visitor sign in or register
+   in place, accepts with the code in the body, and shows each refusal by identifier; a code a restricted session
+   cannot use is dropped. Channel creation sends the private flag; leaving shows `ServerRequiresAdministrator`.
+   Server administrators get server settings (rename, deletion with the typed name, and the outstanding invitations
+   with revoke, never a code) and roster actions (appoint, demote including stepping down, and removal, each after a
+   confirmation step). Channel rename, delete, and (for a private channel) the access panel are offered exactly when
+   the flag is set; the panel reads UI-2's list, adds from the roster, removes grantees, offers creator-access
+   revoke and restore to server administrators unless the creator counts as one, and re-reads after each change and
+   on `channel_access.*` events. A server administrator deletes another member's server message and reads its
+   previous versions only on request. T12, T21 to T24, T27's server part, T37, and T38 pass; manual headless Brave
+   checks, scripted against a real backend and not part of the test suite, joined through an issued link and managed
+   a private channel's access.
 6. **Direct messages.** Conversation list, start by username, the header notice and acknowledgement gate, read-only
    conversations, and the read-position divider when its operation lands (P18, P19). Tests T25.
 7. **Instance administration.** The P20 pages, offered by UI-1's flag (stage 1), each as its operation lands; the

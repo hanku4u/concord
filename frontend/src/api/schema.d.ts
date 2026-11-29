@@ -844,6 +844,8 @@ export interface components {
         };
         /** ChannelView */
         ChannelView: {
+            /** Can Manage */
+            can_manage: boolean;
             /**
              * Created At
              * Format: date-time

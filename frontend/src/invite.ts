@@ -6,7 +6,7 @@ let pending: string | null = null;
 
 /** Call before the router is created. Strips the fragment first, then decodes, so a malformed one cannot linger. */
 export function captureInvitation(): void {
-  if (window.location.pathname !== "/join" || !window.location.hash) return;
+  if (!/^\/join\/?$/.test(window.location.pathname) || !window.location.hash) return; // `/join` or `/join/`
   const fragment = window.location.hash.slice(1);
   window.history.replaceState(null, "", "/join");
   try {
@@ -21,4 +21,9 @@ export function takeInvitation(): string | null {
   const code = pending;
   pending = null;
   return code;
+}
+
+/** Forget a captured code the visitor will not use (sent elsewhere, as a restricted session is). */
+export function dropInvitation(): void {
+  pending = null;
 }

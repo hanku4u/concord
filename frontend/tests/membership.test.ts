@@ -149,6 +149,16 @@ describe("T21 — the code leaves no trace in history", () => {
     expect(leaks(requests, logged)).toEqual([]);
   });
 
+  it("a hand-edited /join/ is captured the same way", async () => {
+    arriveAtJoin();
+    window.history.replaceState(null, "", `/join/#${CODE}`);
+    written = [];
+    const requests = backend();
+    await start("/join");
+    expect(requests.find((r) => r.url === "/api/v1/invitation-acceptances")?.body).toEqual({ code: CODE });
+    expect(leaks(requests, logged)).toEqual([]);
+  });
+
   it("a malformed fragment is still removed from the address bar", async () => {
     window.history.replaceState(null, "", "/join#%E0%A4%A");
     backend();

@@ -44,6 +44,10 @@ class ChannelView(BaseModel):
     name: str
     private: bool
     created_at: datetime
+    # Whether the caller may rename, delete, and (for a private channel) manage access to it: a server administrator,
+    # or the creator while their access stands (UI-6; Q9c; SRV-6, SRV-7). The caller's own authority only; it never
+    # says who the creator is.
+    can_manage: bool
 
 
 class ChannelList(BaseModel):
@@ -51,11 +55,18 @@ class ChannelList(BaseModel):
     channels: list[ChannelView]
 
 
-def _view(connection: Connection, channel_id: str) -> ChannelView:
-    row = connection.execute(text("SELECT id, server_id, name, private, created_at FROM channels WHERE id = :c"),
-                             {"c": channel_id}).one()
+def _channel_view(row, held) -> ChannelView:  # noqa: ANN001
+    """UI-6's flag is ``access.can_manage`` itself (Q9c; SRV-6, SRV-7), so the rule stays in one place."""
+    found = Channel(row.id, row.server_id, row.name, row.private, row.creator_account_id, row.creator_access_revoked)
     return ChannelView(id=row.id, server_id=row.server_id, name=row.name, private=row.private,
-                       created_at=row.created_at)
+                       created_at=row.created_at, can_manage=held is not None and can_manage(found, held))
+
+
+def _view(connection: Connection, channel_id: str, current: CurrentSession) -> ChannelView:
+    row = connection.execute(text(
+        "SELECT id, server_id, name, private, created_at, creator_account_id, creator_access_revoked FROM channels"
+        " WHERE id = :c"), {"c": channel_id}).one()
+    return _channel_view(row, membership(connection, row.server_id, current.account_id))
 
 
 def _name_taken(exc: sqlalchemy.exc.IntegrityError) -> bool:
@@ -87,7 +98,7 @@ def create_channel(server: str, body: ChannelCreate, current: SessionDep, reques
             raise
         control(connection, server, "channel.created", state.clock.now(), current.account_id, {"channel": channel},
                 current.instance, {"private": body.private})
-        view = _view(connection, channel)
+        view = _view(connection, channel, current)
         connection.commit()
     return view
 
@@ -99,21 +110,21 @@ def list_channels(server: str, current: SessionDep, request: Request) -> Channel
     with request.app.state.engine.connect() as connection:
         held = member_of(connection, server, current)
         rows = connection.execute(text(
-            "SELECT c.id, c.server_id, c.name, c.private, c.created_at FROM channels c WHERE c.server_id = :s AND ("
+            "SELECT c.id, c.server_id, c.name, c.private, c.created_at, c.creator_account_id, c.creator_access_revoked"
+            " FROM channels c WHERE c.server_id = :s AND ("
             " NOT c.private OR :admin OR (c.creator_account_id = :a AND NOT c.creator_access_revoked)"
             " OR (c.creator_account_id IS DISTINCT FROM :a AND EXISTS"
             " (SELECT 1 FROM channel_grants g WHERE g.channel_id = c.id AND g.account_id = :a)))"
             " ORDER BY c.name COLLATE \"C\""),
             {"s": server, "a": current.account_id, "admin": held.is_server_administrator}).all()
-    return ChannelList(channels=[ChannelView(id=r.id, server_id=r.server_id, name=r.name, private=r.private,
-                                             created_at=r.created_at) for r in rows])
+    return ChannelList(channels=[_channel_view(r, held) for r in rows])
 
 
 @router.get("/channels/{channel}", operation_id="readChannel", response_model=ChannelView, responses=_REFUSALS)
 def read_channel(channel: str, current: SessionDep, request: Request) -> ChannelView:
     with request.app.state.engine.connect() as connection:
         visible_channel(connection, channel, current)
-        return _view(connection, channel)
+        return _view(connection, channel, current)
 
 
 @router.patch("/channels/{channel}", operation_id="renameChannel", response_model=ChannelView, responses=_REFUSALS)
@@ -131,7 +142,7 @@ def rename_channel(channel: str, body: ChannelRename, current: SessionDep, reque
             if _name_taken(exc):
                 raise DomainError.named("ChannelNameTaken") from None
             raise
-        view = _view(connection, channel)
+        view = _view(connection, channel, current)
         connection.commit()
     return view
 

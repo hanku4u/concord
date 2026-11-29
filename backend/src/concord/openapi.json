@@ -277,6 +277,10 @@
       "ChannelView": {
         "additionalProperties": false,
         "properties": {
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -304,7 +308,8 @@
           "server_id",
           "name",
           "private",
-          "created_at"
+          "created_at",
+          "can_manage"
         ],
         "title": "ChannelView",
         "type": "object"
