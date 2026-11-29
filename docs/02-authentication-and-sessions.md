@@ -871,8 +871,8 @@ implementation's pinned dependencies.
   chosen at `05` stage 1.
 - **A14 — closed at stage 5:** expired rows are deleted when presented, before the cap counts, and in a startup
   sweep; revoked rows are already gone (A21a).
-- **A15f — Known-password change operation shape.** The HTTP operation and request fields (with area 5), within
-  AUTH-9, AUTH-11, and the error names above.
+- **A15f — closed at stage 8:** `POST /api/v1/account/password` with `current_password` and `new_password`,
+  answered `204` with the replacement cookie.
 - **A19d — closed at stage 7:** `Forbidden`, with a "denied" audit record.
 - **A20a — closed at stage 3:** 32 CSPRNG bytes, base64url without padding (256 bits), no lookup prefix.
 - **A21a — closed at stage 3:** revocation deletes the session row, so a revoked session is simply absent and
@@ -996,6 +996,21 @@ documented process. No amendments to earlier specs are required.
    closure is stage 6; the administration page's confirmation step is `07`'s.
 8. Known-password change: current-password re-entry under the sign-in limit, per-account serialization, row
    replacement, audit, and the ledger entry before commit; no reset or recovery path (P46, P48; T22, T56, T57, T59).
+   **Completed 2026-11-28.** A15f's shape: `POST /api/v1/account/password` with `current_password` and
+   `new_password`, answered `204` with the replacement cookie and `no-store`; the client re-reads the session for
+   its new token. The session and its CSRF token come first, then the re-entry limit for the username, then the new
+   password's policy, then one verification and the new hash outside any transaction. Under the account lock the
+   current password is re-verified only if another change committed meanwhile, so a racing change is refused with
+   `CurrentPasswordIncorrect` (T57). One transaction then replaces the hash and clears any one-time state, ends
+   every other session, replaces this session's row (same creation time and absolute deadline, idle window reset),
+   and writes the audit record, committing through the ledger writer with a password-change entry (account only).
+   Delegated choices (DOC-2): the changing session's row is locked too, and a session ended meanwhile, or an account
+   deactivated or restore-locked meanwhile, is `SessionRequired`; refusals and successes are logged as
+   `password_change_refused` and `password_changed`; a cookie's expiry is formatted in UTC whatever time zone
+   PostgreSQL returns. Still to come: the revoked sessions' and the replaced row's WebSocket closures (revoked and
+   "session renewed" close codes) are stage 6; the change that completes an operator one-time password, including
+   refusing an expired one as the current password, is stage 9; the racing sign-in that takes the lock after a
+   change is covered by stage 4's P46 test.
 9. Operator-assisted recovery: `concord account reset-password` with ADR 0021's one-time password, the
    password-change-required session, restore-lock release, no reactivation, ledger entry, and audit (P38; T51, T54,
    T55). No in-product administrator credential reset exists (AUTH-12).

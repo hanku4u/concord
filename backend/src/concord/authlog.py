@@ -30,6 +30,8 @@ class AuthEvent(StrEnum):
     HANDSHAKE_REFUSED = "handshake_refused"
     SOURCE_FALLBACK = "source_fallback"
     SESSION_REFUSED = "session_refused"
+    PASSWORD_CHANGED = "password_changed"
+    PASSWORD_CHANGE_REFUSED = "password_change_refused"
 
 
 class AuthCause(StrEnum):
