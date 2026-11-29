@@ -136,7 +136,7 @@ implementation's pinned dependencies. No M question below may be reclassified as
 
 | # | Choice | Constraint it must satisfy | Record |
 | --- | --- | --- | --- |
-| D1 | How the per-stream counter is serialized against concurrent appends — a lock on the stream's control row, a counter row, a single global append lock, or another scheme — and how a rolled-back counter is treated | A lower counter value always committed before a higher one in the same stream; no order claimed across streams | RT-2; DOC-2 |
+| D1 | How the per-stream counter is serialized against concurrent appends — a lock on the stream's control row, a counter row, a single global append lock, or another scheme — and how a rolled-back counter is treated | A lower counter value always committed before a higher one in the same stream; no order claimed across streams | RT-2; DOC-2. Chosen at stage 2: a counter row per stream (`streams`), locked `FOR UPDATE` and incremented in the writing transaction, so a rollback restores it and leaves no hole. |
 | D2 | The maintained sanitizer or allowlist renderer and its exact version | Every MSG-10 property, including receiving security updates | MSG-10; DOC-2 |
 | D3 | How this area's ledgered transactions call the shared ledger writer. Sequence serialization (one exclusive OS lock file for every writer), commit markers, and unknown-commit-outcome handling are no longer this area's choice: they follow ADR 0021 as `06` P53 and P56 specify (P15a) | ADR 0021 write order and commit markers; no cancellation unless rollback is certain; no "target still exists" check | MSG-13; ADR 0021; `06` P53, P56; DOC-2 |
 | D4 | How a cursor names the restore epoch it belongs to (proposed: an epoch identifier inside the opaque cursor, API-3) | A cursor from before a restore, or ahead of its stream's head, is never used for replay (P19) | RT-3; API-3; DOC-2 |
@@ -1052,9 +1052,28 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
 
 1. **Message and event model.** Content containers, one reused conversation per pair including self-conversations
    (Q12a, Q12b), message and version records, the P2 envelope, P3 lifecycle events, and the P4 atomic write path.
+   **Completed 2026-11-29.** Migration 0008 adds streams, events, conversations, messages, and previous versions.
+   The current text lives in the message row and each replaced text in `message_versions`, so T1's "initial version"
+   is the message row (P2 leaves the physical layout to the implementer). A send writes the message, takes its
+   stream's next counter, and writes `message.created` in one transaction; an edit writes the version and
+   `message.edited` the same way (P4). Every earlier access change now emits its P3 control event on the server's
+   control stream (server, channel, private-channel access, membership, role, instance-authority, and recovery
+   events), a new conversation writes `conversation.created` on each participant's account stream, once for a
+   self-conversation, and acknowledging the DM-access notice writes `notice.acknowledged` on the account's stream; a
+   conversation is created by `POST /api/v1/conversations`, so T43's creation happens at that start. Event types are
+   logical names (`membership.joined`, `channel_access.granted`, and so on); their wire form is `05`'s. A
+   conversation whose other participant deleted their account is read-only for edits as well as sends (Q15d read as
+   "read-only"). Still to come: deletion and its tombstone (stage 6); agent replies (`09`); session events on the
+   account stream (`02` stage 6 with stage 7); and the delivery clauses of T3 ("no connection receives it"), T17
+   ("deliverable"), and T43 ("a member of a shared server sees neither"), which need the stage 3 dispatcher.
 2. **Stream order and commit semantics.** RT-2: one stream per channel and per conversation, plus the per-server
    control and per-account streams (M1a), an explicit counter rather than a database sequence, no cross-stream
-   claim, and the concurrent-commit tests. `D1` chosen and recorded.
+   claim, and the concurrent-commit tests. `D1` chosen and recorded. **Completed 2026-11-29.** Stream counter rows
+   are the last locks any transaction takes, after the server, channel, invitation, membership, and account rows
+   (`backend/src/concord/access.py`); T4 holds one stream's counter row and shows a second writer waits on that row,
+   with no channel lock involved, and that no lower counter follows a higher one; sends and edits share-lock the
+   channel, so the counter row alone orders them. T5's contiguity under concurrency is tested here; its
+   delivery-order and no-watermark clauses need the stage 3 dispatcher, which reads streams in counter order.
 3. **Dispatcher and live fan-out.** The in-process dispatcher, post-commit wake-up and safety-net read, per-stream
    read order, bounded queues closing with "resync required" on overflow (M2c), RT-5 delivery-time authorization
    with subscribe and reconnect checks (M5a), and RT-3 delivery. M2b, M2d, M2h delegated.

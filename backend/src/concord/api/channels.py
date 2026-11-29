@@ -18,6 +18,7 @@ from concord.audit import AuditAction, AuditEvent, TargetType, record
 from concord.auth import CurrentSession, require_session
 from concord.domain import membership
 from concord.errors import DomainError, error_responses, forbidden, not_found
+from concord.events import control
 from concord.ids import new_id
 from concord.ledger.entry import LedgerAction
 
@@ -84,6 +85,8 @@ def create_channel(server: str, body: ChannelCreate, current: SessionDep, reques
             if _name_taken(exc):
                 raise DomainError.named("ChannelNameTaken") from None
             raise
+        control(connection, server, "channel.created", state.clock.now(), current.account_id, {"channel": channel},
+                current.instance)
         view = _view(connection, channel)
         connection.commit()
     return view
@@ -119,6 +122,9 @@ def rename_channel(channel: str, body: ChannelRename, current: SessionDep, reque
         managed_channel(connection, channel, current, lock=True)
         try:
             connection.execute(text("UPDATE channels SET name = :n WHERE id = :c"), {"n": body.name, "c": channel})
+            found = connection.execute(text("SELECT server_id FROM channels WHERE id = :c"), {"c": channel}).scalar()
+            control(connection, found, "channel.renamed", request.app.state.clock.now(), current.account_id,
+                    {"channel": channel}, current.instance)
         except sqlalchemy.exc.IntegrityError as exc:
             connection.rollback()
             if _name_taken(exc):
@@ -153,6 +159,8 @@ def delete_channel(channel: str, current: SessionDep, request: Request) -> Respo
             connection.rollback()
             raise DomainError.named("LastChannelDeletionForbidden")
         connection.execute(text("DELETE FROM channels WHERE id = :c"), {"c": channel})
+        control(connection, found.server_id, "channel.deleted", state.clock.now(), current.account_id,
+                {"channel": channel}, current.instance)
         record(connection, AuditEvent(AuditAction.CHANNEL_DELETE, TargetType.CHANNEL, channel, current.account_id,
                                       server_id=found.server_id), state.clock)
         state.ledger_writer.write(connection, LedgerAction.CHANNEL_DELETE, {"channel": channel,
@@ -189,7 +197,9 @@ def _target_member(connection: Connection, found: Channel, account: str) -> None
 
 
 def _audit_access(connection: Connection, request: Request, current: CurrentSession, found: Channel,
-                  account: str) -> None:
+                  account: str, event: str) -> None:
+    control(connection, found.server_id, event, request.app.state.clock.now(), current.account_id,
+            {"channel": found.id, "account": account}, current.instance)
     record(connection, AuditEvent(AuditAction.PRIVATE_CHANNEL_ACCESS_CHANGE, TargetType.ACCOUNT, account,
                                   current.account_id, server_id=found.server_id), request.app.state.clock)
 
@@ -208,7 +218,7 @@ def grant_access(channel: str, account: str, current: SessionDep, request: Reque
             " ON CONFLICT DO NOTHING RETURNING account_id"),
             {"c": channel, "s": found.server_id, "a": account, "t": request.app.state.clock.now()}).first()
         if added:
-            _audit_access(connection, request, current, found, account)
+            _audit_access(connection, request, current, found, account, "channel_access.granted")
         connection.commit()
     return Response(status_code=204)
 
@@ -223,7 +233,7 @@ def remove_access(channel: str, account: str, current: SessionDep, request: Requ
         removed = connection.execute(text("DELETE FROM channel_grants WHERE channel_id = :c AND account_id = :a"
                                           " RETURNING account_id"), {"c": channel, "a": account}).first()
         if removed:
-            _audit_access(connection, request, current, found, account)
+            _audit_access(connection, request, current, found, account, "channel_access.removed")
         connection.commit()
     return Response(status_code=204)
 
@@ -252,7 +262,8 @@ def _set_creator_access(channel: str, current: CurrentSession, request: Request,
         if found.creator_access_revoked != revoked:
             connection.execute(text("UPDATE channels SET creator_access_revoked = :r WHERE id = :c"),
                                {"r": revoked, "c": channel})
-            _audit_access(connection, request, current, found, found.creator_account_id)
+            _audit_access(connection, request, current, found, found.creator_account_id,
+                          "channel_access.creator_revoked" if revoked else "channel_access.creator_restored")
         connection.commit()
 
 

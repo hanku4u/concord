@@ -518,8 +518,7 @@ implementation's pinned dependencies.
 - **Q7l — closed at stage 5:** a rate-limited acceptance is the generic `RateLimited` (`rate_limited`). The loser of
   a concurrent acceptance is not delegated: it fails with `InvitationAlreadyUsed` (ADR 0020 Q7f).
 - **Q9d — closed at stage 3:** a lock on the server row before the at-least-one-channel count.
-- **Q13a — Late-edit error transport.** The transport representation of `EditWindowExpired`, within area 5's
-  error envelope.
+- **Q13a — closed at `04` stage 1:** `EditWindowExpired` is category `conflict` (409) under `05` S2b.
 - **Q16a — History-retention configuration key.** The key name for the MSG-3 retention period.
 
 Three questions from this document's earliest draft, numbered before the current Q-IDs, were answered by ADR 0016:
@@ -1128,11 +1127,14 @@ area 2's limiter, and T92 with area 9. The agent entities are built in `09` stag
    before the limit, not a malformed code; the accepting account must still be usable under its own lock; Q7k and
    Q7l are closed below. Still to come: T64's browser-side clauses (the page's requests and `Referer`) are the
    frontend's; the membership events these actions emit are `04`'s.
-6. Enforce the edit window, the message length limit, previous-version retention and visibility, deletion scope
-   and placeholder, administrator and agent-reply deletion, audit durability and coupling, the DM disclosure,
-   MSG-10 rendering, and 1:1 direct messages with no blocking, the conversation-start limit, and read-only
-   conversations with a deleted account (MSG-1 to MSG-6, MSG-10, DM-1, DM-2, AUD-1 to AUD-5, AGT-12; T9, T12,
-   T42–T54, T66–T68, T70–T72, T74, T77, T87, T92, T97, T99).
+6. Enforce the edit window, the message length limit, previous-version retention and visibility, deletion scope and
+   placeholder, administrator and agent-reply deletion, audit durability and coupling, the DM disclosure, MSG-10
+   rendering, and 1:1 direct messages with no blocking, the conversation-start limit, and read-only conversations
+   with a deleted account (MSG-1 to MSG-6, MSG-10, DM-1, DM-2, AUD-1 to AUD-5, AGT-12; T9, T12, T42–T54, T66–T68,
+   T70–T72, T74, T77, T87, T92, T97, T99). Progress: the 24-hour edit window, the 4,000-code-point limit,
+   previous-version rows, the "Deleted account" attribution, conversation start with its limit, one conversation per
+   pair including a self-conversation, the DM-access notice gate, and read-only DMs (T97) are built with `04` stages
+   1 and 2; MSG-3 retention, previous-version reads, deletion, and rendering are still to come.
 7. Wire every ledgered action through the ledger adapter in the ADR 0021 write order, and the backup exception,
    restore gate, and restore-required start (MSG-5, MSG-7 to MSG-9, MSG-12, MSG-13; T55, T56, T78, T95, T96).
 8. Record every DOC-2 choice this document makes (Open questions, part 2) and those of part 3 with the

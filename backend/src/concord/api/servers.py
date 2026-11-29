@@ -16,6 +16,7 @@ from concord.access import audited, member_of
 from concord.audit import AuditAction, AuditEvent, TargetType, record
 from concord.auth import CurrentSession, require_session
 from concord.errors import DomainError, error_responses, forbidden
+from concord.events import control
 from concord.ids import new_id
 from concord.ledger.entry import LedgerAction
 
@@ -85,6 +86,8 @@ def create_server(body: ServerCreate, current: SessionDep, request: Request) -> 
         connection.execute(text("INSERT INTO channels (id, server_id, name, private, creator_account_id, created_at)"
                                 " VALUES (:c, :s, :n, false, :a, :t)"),
                            {"c": channel, "s": server, "n": body.first_channel, "a": current.account_id, "t": now})
+        control(connection, server, "server.created", now, current.account_id, {}, current.instance)
+        control(connection, server, "channel.created", now, current.account_id, {"channel": channel}, current.instance)
     return ServerSummary(id=server, name=body.name)
 
 
@@ -123,6 +126,8 @@ def rename_server(server: str, body: ServerRename, current: SessionDep, request:
         if not held.is_server_administrator:
             raise forbidden()
         connection.execute(text("UPDATE servers SET name = :n WHERE id = :s"), {"n": body.name, "s": server})
+        control(connection, server, "server.renamed", request.app.state.clock.now(), current.account_id, {},
+                current.instance)
     return ServerSummary(id=server, name=body.name)
 
 
@@ -145,6 +150,7 @@ def delete_server(server: str, body: ServerDelete, current: SessionDep, request:
             connection.rollback()
             raise DomainError.named("ServerNameConfirmationMismatch")
         connection.execute(text("DELETE FROM servers WHERE id = :s"), {"s": server})
+        control(connection, server, "server.deleted", state.clock.now(), current.account_id, {}, current.instance)
         record(connection, AuditEvent(AuditAction.SERVER_DELETE, TargetType.SERVER, server, current.account_id,
                                       server_id=server), state.clock)
         state.ledger_writer.write(connection, LedgerAction.SERVER_DELETE, {"server": server})

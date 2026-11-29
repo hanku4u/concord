@@ -82,9 +82,16 @@ def delete_account(body: AccountDeletion, request: Request,
             connection.rollback()
             raise DomainError.named("ServerRequiresAdministrator")
         now = state.clock.now()
-        for server in connection.execute(text("SELECT server_id FROM memberships WHERE account_id = :a"),
-                                         {"a": current.account_id}).scalars().all():
+        from concord.events import control
+
+        servers = connection.execute(text("SELECT server_id FROM memberships WHERE account_id = :a"
+                                          " ORDER BY server_id COLLATE \"C\""),
+                                     {"a": current.account_id}).scalars().all()
+        for server in servers:
             depart(connection, server, current.account_id, now)
+        for server in servers:  # stream rows last, in a stable order
+            control(connection, server, "membership.left", now, current.account_id, {"account": current.account_id},
+                    current.instance)
         connection.execute(text("DELETE FROM sessions WHERE account_id = :a"), {"a": current.account_id})
         connection.execute(text("DELETE FROM credentials WHERE account_id = :a"), {"a": current.account_id})
         connection.execute(text("UPDATE accounts SET state = 'deleted', display_name = NULL WHERE id = :a"),

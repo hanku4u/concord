@@ -52,6 +52,10 @@ def _lock_servers_first(connection: Connection, username: str) -> None:
         lock_servers_of(connection, account)
 
 
+def _instance(connection: Connection) -> str:
+    return connection.execute(text("SELECT identity FROM instance WHERE id = 1")).scalar_one()
+
+
 def _account(connection: Connection, username: str):  # noqa: ANN202
     if connection.execute(text("SELECT count(*) FROM instance")).scalar_one() == 0:
         raise OperatorRefusal("SetupRequired")
@@ -65,8 +69,9 @@ def _account(connection: Connection, username: str):  # noqa: ANN202
 def set_instance_administrator(engine: Engine, writer: LedgerWriter, clock: Clock, username: str, *,
                                grant: bool) -> Outcome:
     with engine.connect() as connection:
-        if not grant:  # the global lock order: the account's servers first, then the account row
-            _lock_servers_first(connection, username)
+        # The global lock order: the account's servers first, then the account row. Both directions change the
+        # account's server-administrator status on each server it belongs to, so each gets a control event.
+        _lock_servers_first(connection, username)
         row = _account(connection, username)
         if row.instance_administrator == grant:
             connection.rollback()
@@ -78,6 +83,13 @@ def set_instance_administrator(engine: Engine, writer: LedgerWriter, clock: Cloc
                            {"g": grant, "id": row.id})
         action = AuditAction.INSTANCE_ADMINISTRATOR_GRANT if grant else AuditAction.INSTANCE_ADMINISTRATOR_REVOKE
         record(connection, AuditEvent(action, TargetType.ACCOUNT, row.id, actor_id=None), clock)
+        from concord.events import control
+
+        now = clock.now()
+        for server in connection.execute(text("SELECT server_id FROM memberships WHERE account_id = :a"
+                                              " ORDER BY server_id COLLATE \"C\""), {"a": row.id}).scalars().all():
+            control(connection, server, "role.instance_authority_changed", now, None,
+                    {"account": row.id}, _instance(connection))
         ledgered = LedgerAction.INSTANCE_ADMINISTRATOR_GRANT if grant else LedgerAction.INSTANCE_ADMINISTRATOR_REVOKE
         writer.write(connection, ledgered, {"account": row.id})  # anchors, appends, commits, and marks the entry
     log.info("instance administrator authority %s for account %s by the operator",

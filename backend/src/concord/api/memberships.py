@@ -15,6 +15,7 @@ from concord.audit import AuditAction, AuditEvent, TargetType, record
 from concord.auth import CurrentSession, require_session
 from concord.domain import membership
 from concord.errors import DomainError, error_responses, forbidden, not_found
+from concord.events import control
 from concord.memberships import administrators, depart, leaves_none, lock_server
 
 router = APIRouter(tags=["memberships"])
@@ -73,6 +74,8 @@ def leave_server(server: str, current: SessionDep, request: Request) -> Response
             connection.rollback()
             raise DomainError.named("ServerRequiresAdministrator")
         depart(connection, server, current.account_id, state.clock.now())
+        control(connection, server, "membership.left", state.clock.now(), current.account_id,
+                {"account": current.account_id}, current.instance)
         connection.commit()
     return Response(status_code=204)
 
@@ -97,6 +100,8 @@ def remove_member(server: str, account: str, current: SessionDep, request: Reque
             connection.rollback()
             raise DomainError.named("ServerRequiresAdministrator")
         depart(connection, server, account, state.clock.now())
+        control(connection, server, "membership.removed", state.clock.now(), current.account_id, {"account": account},
+                current.instance)
         record(connection, AuditEvent(AuditAction.MEMBER_REMOVE, TargetType.ACCOUNT, account, current.account_id,
                                       server_id=server), state.clock)
         connection.commit()
@@ -120,6 +125,8 @@ def appoint(server: str, body: Appointment, current: SessionDep, request: Reques
             "UPDATE memberships SET position = 'administrator' WHERE server_id = :s AND account_id = :a"
             " AND position <> 'administrator' RETURNING account_id"), {"s": server, "a": body.account}).first()
         if changed:
+            control(connection, server, "role.appointed", state.clock.now(), current.account_id,
+                    {"account": body.account}, current.instance)
             record(connection, AuditEvent(AuditAction.ROLE_APPOINT, TargetType.ACCOUNT, body.account,
                                           current.account_id, server_id=server), state.clock)
         connection.commit()
@@ -146,6 +153,8 @@ def demote(server: str, account: str, current: SessionDep, request: Request) -> 
             "UPDATE memberships SET position = 'member' WHERE server_id = :s AND account_id = :a"
             " AND position = 'administrator' RETURNING account_id"), {"s": server, "a": account}).first()
         if changed:
+            control(connection, server, "role.demoted", state.clock.now(), current.account_id, {"account": account},
+                    current.instance)
             record(connection, AuditEvent(AuditAction.ROLE_DEMOTE, TargetType.ACCOUNT, account,
                                           current.account_id, server_id=server), state.clock)
         connection.commit()
@@ -245,6 +254,8 @@ def recover(server: str, body: RecoveryPick, current: SessionDep, request: Reque
                 raise DomainError.named("RecoveryTargetUnusable")
             connection.execute(text("UPDATE memberships SET position = 'administrator' WHERE server_id = :s"
                                     " AND account_id = :a"), {"s": server, "a": body.account})
+        control(connection, server, "server.recovered", now, current.account_id, {"account": body.account},
+                current.instance)
         record(connection, AuditEvent(AuditAction.SERVER_RECOVERY, TargetType.SERVER, server, current.account_id,
                                       server_id=server), state.clock)
         connection.commit()

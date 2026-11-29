@@ -33,8 +33,7 @@ class SessionRead(BaseModel):
 
     account: Account
     csrf_token: str
-    # Whether the account acknowledged the DM-access notice (ADR 0020 R6e). No operation records it until `03`'s
-    # stage for the notice, so it is false until then.
+    # Whether the account acknowledged the DM-access notice (ADR 0020 R6e).
     dm_notice_acknowledged: bool
     # A session opened with an operator one-time password: only this read, sign-out, and the password change (P38).
     password_change_required: bool
@@ -57,6 +56,12 @@ class SessionList(BaseModel):
     sessions: list[SessionSummary]
 
 
+def _acknowledged(request: Request, current: CurrentSession) -> bool:
+    with request.app.state.engine.connect() as connection:
+        return connection.execute(text("SELECT dm_notice_acknowledged_at IS NOT NULL FROM accounts WHERE id = :a"),
+                                  {"a": current.account_id}).scalar_one()
+
+
 @router.get("/session", operation_id="readSession", response_model=SessionRead,
             responses=error_responses("unauthenticated", "unavailable", "internal"))
 def read_session(current: AnySessionDep, request: Request, response: Response) -> SessionRead:
@@ -64,7 +69,7 @@ def read_session(current: AnySessionDep, request: Request, response: Response) -
     return SessionRead(
         account=Account(id=current.account_id, username=current.username, display_name=current.display_name),
         csrf_token=csrf_token(request.app.state.csrf_secret, current.session_id),
-        dm_notice_acknowledged=False,
+        dm_notice_acknowledged=_acknowledged(request, current),
         password_change_required=current.password_change_required,
         release_version=__version__,
     )

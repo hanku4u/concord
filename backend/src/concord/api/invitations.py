@@ -225,5 +225,9 @@ def _accept(state, current: CurrentSession, digest: bytes) -> tuple[str, str]:  
             raise DomainError.named("AlreadyMember") from None
         connection.execute(text("UPDATE invitations SET accepted_by = :a, accepted_at = :t WHERE id = :i"),
                            {"a": current.account_id, "t": now, "i": row.id})
+        from concord.events import control
+
+        control(connection, server, "membership.joined", now, current.account_id, {"account": current.account_id},
+                current.instance)
         connection.commit()
     return server, row.id
