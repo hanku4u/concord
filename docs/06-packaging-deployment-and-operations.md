@@ -7,21 +7,23 @@ description: Specifies the proposed first-release packaging, configuration, secr
 
 ## Purpose
 
-This document covers area 6 of the planned specification set, "Packaging and operations": how the backend PyPI
-package and the deployable frontend npm package are built and distributed, how an operator configures an instance
-and supplies secrets, where TLS and WebSocket proxying sit, which operator commands exist, how migrations and
-upgrades run, what an operator can observe, how backups, the deletion ledger, and restore mode avoid exposing
-deleted content, and what capacity the first release targets. It applies
+This document covers area 6 of the planned specification set, "Packaging and operations": how the one PyPI
+package, carrying the backend and the prebuilt default frontend, is built and distributed, how an operator
+configures an instance and supplies secrets, where TLS and WebSocket proxying sit, which operator commands exist,
+how migrations and upgrades run, what an operator can observe, how backups, the deletion ledger, and restore mode
+avoid exposing deleted content, and what capacity the first release targets. It applies
 `docs/adr/0016-consolidated-first-release-decisions.md` and the answers in
 `docs/adr/0020-answers-to-remaining-first-release-questions.md` as corrected by
-`docs/adr/0021-review-decisions-and-corrections.md` (which wins over ADR 0020 M4b and M4c), and builds on the
-proposed `01` to `05` and `09`. It authorizes no implementation or deployment (DOC-1).
+`docs/adr/0021-review-decisions-and-corrections.md` (which wins over ADR 0020 M4b and M4c) and
+`docs/adr/0023-single-pypi-package-with-prebuilt-frontend.md` (which wins over ADR 0020 O1a to O1c), and builds
+on the proposed `01` to `05` and `09`. It authorizes no implementation or deployment (DOC-1).
 
 The operator commands named here (`concord setup`, `concord admin grant|revoke`, `concord account …`,
-`concord restore`, `concord ledger prune`) come from ADR 0020; `concord agents list` is this area's (`P57`,
-delegated, DOC-2). Taking, encrypting, storing, and expiring backups is external operator tooling, not a `concord`
-command (`P39`). No registry account or image is selected here. The configuration keys, chosen at stage 2 (`O2a`), are
-recorded in "Configuration", and the dependency manifests, lockfiles, and pins in "Additional dependencies".
+`concord restore`, `concord ledger prune`) come from ADR 0020; `concord agents list` (`P57`) and
+`concord frontend export` (`P62`) are this area's (delegated, DOC-2). Taking, encrypting, storing, and expiring
+backups is external operator tooling, not a `concord` command (`P39`). No registry account or image is selected
+here. The configuration keys, chosen at stage 2 (`O2a`), are recorded in "Configuration", and the dependency
+manifests, lockfiles, and pins in "Additional dependencies".
 
 ### How statements are classified
 
@@ -32,7 +34,7 @@ delegated choice (DOC-2). `Q`, `A`, `R`, `M`, and `S` IDs belong to `01` to `05`
 
 ## Scope
 
-In scope: building and distributing the two packages; the configuration surface's shape, precedence, validation,
+In scope: building and distributing the one package; the configuration surface's shape, precedence, validation,
 and secret handling; the deployment topology, the proxy contract, the CSP, and the TLS and WebSocket boundary; the
 operator command-line surface; PostgreSQL migrations and the schema-version contract; logging, health, metrics, and
 audit placement; backup scope and retention, the deletion ledger, restore mode and its pre-exposure steps; capacity;
@@ -45,8 +47,8 @@ out-of-scope list is under "Out of scope".
 
 | Term | Meaning |
 | --- | --- |
-| **Backend package** | The FastAPI backend distributed as a PyPI package (`concord-server`, working name); PyPI is not the only way it is run (OPS-1; ADR 0020 O1a). |
-| **Frontend package** | The Vue frontend published as a deployable npm package (`@concord-chat/web`, working name) the operator may extend (OPS-1; ADR 0020 O1a). |
+| **Backend package** | The one PyPI package (`concord-server`, working name), carrying the FastAPI backend and the bundled frontend; PyPI is not the only way it is run (OPS-1; ADR 0020 O1a as revised by ADR 0023). |
+| **Bundled frontend** | The prebuilt default Vue frontend and its build manifest, carried inside the backend package; no frontend source or build scaffold is included (ADR 0020 O1c / E1a as revised by ADR 0023). |
 | **Deployment** | One instance: one backend process, its PostgreSQL database, the frontend build served to users, the deletion ledger, and the operator's configuration and secrets. |
 | **Operator** | The person who controls a deployment: supplies configuration and secrets, runs the `concord` commands and migrations, takes backups, and decides when to restore or roll back. Not an in-product role. |
 | **Service user** | A person or client using the running instance through its HTTP and WebSocket surface. |
@@ -64,17 +66,18 @@ out-of-scope list is under "Out of scope".
 | **Pending entry** | The trailing ledger entry that has neither a commit marker nor a cancellation; at most one exists at a time (ADR 0021; `P53`). |
 | **Restore receipt** | The record of what a restore applied: per-step counts and the ledger sequence range, stored in the restored database (ADR 0020 M4c, O6g). |
 | **Development mode** | An explicitly enabled, loopback-only mode that permits plain `http` for loopback origins (ADR 0020 O3d). Never a supported deployment. |
-| **Delegated choice** | An implementation choice under DOC-2. This area owns `D1` and `D2` ("Delegated choices"). |
+| **Delegated choice** | An implementation choice under DOC-2. This area owns `D1` to `D3` ("Delegated choices"). |
 | **Readiness** | Whether the deployment can serve: database reachable, schema at the expected version, ledger reachable, not in restore mode or restore-required mode. |
-| **Upgrade** | Replacing the backend and frontend packages of one release, with or without a migration. |
+| **Upgrade** | Installing the backend package of a new release and deploying that release's frontend, with or without a migration. |
 
 ## Governing decisions
 
 - Architecture: ARCH-1 (repository split), ARCH-2 (one process, no broker or cache), ARCH-3 (PostgreSQL plus the
   ledger exception), ARCH-4, ARCH-5, ARCH-6 (scope), ARCH-7 (later work).
-- Packaging and contract: OPS-1 (PyPI and npm), API-1 (generated TypeScript, CI drift), API-2 (`/api/v1`
-  additive), API-3 (cursor pagination), EXT-1 to EXT-3 and EXT-5 (build-time extensibility, frontend v1 floor, backend agent
-  interface as the only backend exception), AGT-6, AGT-11, AGT-17, AGT-19, AGT-20 (agent operator configuration).
+- Packaging and contract: OPS-1 (one PyPI package with the prebuilt frontend), API-1 (generated TypeScript, CI drift),
+  API-2 (`/api/v1` additive), API-3 (cursor pagination), EXT-1 to EXT-3 and EXT-5 (build-time extensibility, frontend v1
+  floor, backend agent interface as the only backend exception), AGT-6, AGT-11, AGT-17, AGT-19, AGT-20 (agent operator
+  configuration).
 - Sessions and credentials: AUTH-2 to AUTH-8, AUTH-10 to AUTH-14, ADM-8, ADM-9, ADM-15.
 - Invitations: SRV-11 to SRV-14.
 - Messages and restore: MSG-3, MSG-5, MSG-7, MSG-8, MSG-9 as narrowed by MSG-12, MSG-10, MSG-11, MSG-13; ADR 0021
@@ -82,9 +85,9 @@ out-of-scope list is under "Out of scope".
 - Real time: RT-1, RT-3, RT-4 (body-free event rows), RT-5, RT-6, RT-8 (event rows in backups).
 - Audit: AUD-1 to AUD-5; DM-2 (disclosure).
 - Process: DOC-1, DOC-2 (delegation), DOC-3.
-- ADR 0020 answers owned here: O1a–d, O2c, O3a, O3d, O3e, O3g, O4c, O4e, O5a–f, O6a–j, O7b, O7d, O7i, O8a, O8b,
-  O8d, O8e, O9a–c, O9e–i; used here: A8b–f, A9a, A10a–e, A18a–e, A22a–c, A23a, M2a, M2c, M3a–d, M4a–i, Q7d,
-  Q15a, Q16b–d, G19.
+- ADR 0020 answers owned here: O1a–d (O1a–c as revised by ADR 0023), O2c, O3a, O3d, O3e, O3g, O4c, O4e, O5a–f, O6a–j,
+  O7b, O7d, O7i, O8a, O8b, O8d, O8e, O9a–c, O9e–i; used here: A8b–f, A9a, A10a–e, A18a–e, A22a–c, A23a, M2a, M2c, M3a–d,
+  M4a–i, Q7d, Q15a, Q16b–d, G19.
 
 ### Deployment topology and transport security
 
@@ -115,29 +118,38 @@ are ADR 0020 O8a (`P46`).
 
 ### Build and publication
 
-**P1 — Both artifacts build from one clean checkout without contacting a public registry.** A backend build
-produces the installable package and the OpenAPI schema artifact; a frontend build consumes that artifact and
-produces the deployable package. Dependency resolution uses a pre-populated local cache or an operator-controlled
+**P1 — The package builds from one clean checkout without contacting a public registry.** The backend produces
+the OpenAPI schema artifact; the frontend build consumes it and produces the prebuilt assets; the package build then
+includes those assets, so the frontend build runs first. Node is therefore needed to build the package, never to
+install or run it (ADR 0023). Dependency resolution uses a pre-populated local cache or an operator-controlled
 index. No build tool or pin is selected.
 
 **P2 — The backend package carries everything a deployment needs to run, migrate, and operate:** application code,
-schema migrations, the deterministic schema artifact (`05` P16), and the `concord` command-line entry point
-(`P52`); no test fixtures, development credentials, example secrets, or environment-specific configuration.
+schema migrations, the deterministic schema artifact (`05` P16), the bundled frontend (`P3`), and the `concord`
+command-line entry point (`P52`); no test fixtures, development credentials, example secrets, or
+environment-specific configuration.
 
-**P3 — The frontend package carries both prebuilt assets and the source with a build scaffold** (decided, ADR 0020
-O1c), so a deployment without extensions uses the assets and one with extensions rebuilds (EXT-2). It also carries
-the committed generated output (`05` P17); whether that output records a schema version or hash is `05` S4's.
+**P3 — The backend package carries the prebuilt frontend assets only** (decided, ADR 0020 O1c / E1a as revised by ADR
+0023): the bundled frontend and its build manifest (`07` P12), without the frontend source or a build scaffold. Which
+frontend a deployment serves follows `07` P10 and `P62`. The committed generated output (`05` P17) stays in the
+repository's frontend source; whether it records a schema version or hash is `05` S4's. What the source distribution
+carries for the frontend is `D3`'s.
 
 **P4 — Generated types are checked in CI, and runtime compatibility is additive.** API-1 and API-2 apply (`05`
 P14, P18). The deployment does not reject a client because its generated schema differs. The generator is `D1`;
 output location is `05` S4's.
 
 **P5 — Publication is an explicit CI action, never a build side effect.** Building does not publish. The project's
-CI publishes both packages through trusted publishing (OIDC) with provenance attestations; no long-lived publish
-token exists (decided, ADR 0020 O1a, O1d). Names are confirmed available at first publication.
+CI publishes the backend package to PyPI through trusted publishing (OIDC) with provenance attestations; no
+long-lived publish token exists, and nothing is published to npm (decided, ADR 0020 O1a, O1d; ADR 0023). The name is
+confirmed available at first publication.
 
-**P5a — Both packages share one release version; the API contract version (API-2) is separate** (decided, ADR 0020
-O1b). The backend reports its release version (`P48`).
+**P5a — The backend package has one release version, which the bundled frontend shares because it is part of the same
+artifact; the API contract version (API-2) is separate** (decided, ADR 0020 O1b as revised by ADR 0023). No check that
+two packages' versions match exists. The backend reports its release version (`P48`), and the bundled frontend's build
+manifest records the same release (`07` P12). The frontend build reads that version from the single source,
+`backend/src/concord/_version.py`, or from a file generated from it; `frontend/package.json` either carries no version
+or one tied to that source, and a copy that diverges fails T1.
 
 **P6 — Build-time extensions are included where the operator builds, not loaded later.** Trusted code is added to
 the build inputs (EXT-1, EXT-5); frontend extensions use the v1 manifest and navigation point (EXT-2). The build
@@ -207,8 +219,9 @@ to authenticate (AUTH-3).
 ### Operator commands
 
 **P52 — The backend package's `concord` CLI is the only operator command surface,** running against the configured
-database with the migration or runtime credentials as each needs. Every command below is decided by the ADR 0020
-answer cited; this area owns their packaging, input handling, and refusal reporting.
+database with the migration or runtime credentials as each needs; `frontend export` needs no database. Every command
+below is decided by the ADR 0020 answer cited, or is this area's where the row says so; this area owns their packaging,
+input handling, and refusal reporting.
 
 | Command | Behaviour | Source |
 | --- | --- | --- |
@@ -221,6 +234,7 @@ answer cited; this area owns their packaging, input handling, and refusal report
 | `concord ledger prune` | Keeps the newest entry older than backup retention plus 7 days and every entry after it, removing only whole segments that hold none of those (`P53`); run as the separate ledger operator account. | ADR 0020 M4b, O5f |
 | `concord audit prune` | Deletes audit records older than `retention.audit_days`, under the migration credential (the runtime role cannot delete them). Run on the operator's schedule. Logged operationally, not itself audited. Built at stage 7 | `P38`; ADR 0020 A18c (delegated, DOC-2) |
 | `concord agents list` | Lists the agents registered in this build: identifier, display name, interface version, model provider, service destinations, and whether each is external (AGT-13, AGT-20); never a credential. Reads only (`P57`). | AGT-2, AGT-6, AGT-20; delegated, DOC-2 |
+| `concord frontend export <dir>` | Writes the installed package's bundled frontend, build manifest included, into `<dir>` for the proxy to serve (`P62`). Needs no database, secret, or Node. | OPS-2; ADR 0023; delegated, DOC-2 |
 
 Flag names other than those ADR 0020 fixes are delegated (DOC-2). Every command that writes a ledgered action uses the
 same ledger writer as the backend (`P56`). A lost bootstrap credential is recovered with `reset-password` or by
@@ -259,6 +273,13 @@ form-action 'self'; frame-ancestors 'none'`. `<origin-host>` is the approved ori
 port is not 443, so `wss:` matches the origin exactly. Because fonts fall under `default-src 'self'`, the frontend build
 emits fonts and other assets as files from the origin, never as `data:` URIs other than images. No extension may relax
 it (ADR 0020 E5b); the sample configuration sets it.
+
+**P62 — The proxy serves an exported or operator-built frontend directory (OPS-2; ADR 0023).** The proxy serves
+the frontend from a directory it can read (`P20` item 1); the backend does not serve it. Without extensions, the
+operator fills that directory with `concord frontend export` (`P52`), whose output is byte-for-byte the bundled
+frontend and never mixes files from two releases; with extensions, the operator deploys the directory their own
+build produced (`07` P10, P14). At each upgrade the operator exports or rebuilds again (`P48`). The command's name,
+flags, and handling of a non-empty directory are delegated (DOC-2) within those constraints.
 
 **P21 — Proxy timeouts do not silently kill an idle authenticated WebSocket.** The idle timeout exceeds the client
 keepalive interval or is paired with a keepalive both sides implement. Values are `O3c` with area 4. A proxy
@@ -563,7 +584,7 @@ M2c).
 
 **P48 — The frontend and backend of one release are deployed together, after a backup and any migration (revised to
 ADR 0020 O8d).** The operator takes and verifies a backup, stops the backend, migrates, starts the new backend,
-verifies readiness, and deploys the matching frontend. The backend reports its release version; a frontend whose
+verifies readiness, and deploys the matching frontend (`P62`). The backend reports its release version; a frontend whose
 release differs shows a "please reload" banner, and nothing is refused. An older generated client keeps working
 (API-2; `P4`).
 
@@ -658,13 +679,12 @@ Risks the decided mechanisms must still be shown to meet. None is a guarantee.
     hours, is shown only to the operator, and is never logged (ADR 0021).
 - **Owner:** this area, with `02` A9, A10, A19.
 
-### Risk 6 — Package names may be unavailable
+### Risk 6 — The package name may be unavailable
 
-- **Fixed:** OPS-1, EXT-1; working names and trusted publishing (ADR 0020 O1a–d).
+- **Fixed:** OPS-1, EXT-1; working name and trusted publishing (ADR 0020 O1a–d as revised by ADR 0023).
 - **Requirements:**
   - No name is reserved, registered, or published as part of this specification.
-  - Availability of `concord-server` and `@concord-chat/web` is confirmed at first publication; a substitute needs a
-    new decision.
+  - Availability of `concord-server` is confirmed at first publication; a substitute needs a new decision.
   - No publication credential is committed or embedded (`P5`).
 - **Owner:** this area.
 
@@ -808,10 +828,12 @@ dependencies, and keeps tests hermetic.
 | --- | --- | --- | --- |
 | D1 | OpenAPI-to-TypeScript generator, its exact version, and the command. **Chosen at stage 1:** `openapi-typescript` 7.13.0 (types only), run as `npm run api:generate` and checked by `npm run api:check` in `frontend/` | API-1: schema is the source; output committed, deterministic, not hand-edited; CI regenerates and fails on drift naming the files | DOC-2; API-1 |
 | D2 | Migration tool, its invocation, and whether migrations run automatically or as an explicit operator step (`P26` proposes the explicit step). **Chosen at stage 3:** Alembic, as the explicit operator step `concord migrate up` under the migration credential; the serving process never migrates | OPS-3: forward-only, no down-migration, rollback is a restore through MSG-8 | DOC-2; OPS-3 |
+| D3 | What the source distribution carries for the frontend: its source, or the prebuilt assets | A backend package built from the source distribution carries the same bundled frontend as one built from the checkout; the supported source for extension builds stays the repository at the release tag (`07` P10) | DOC-2; ADR 0023 |
 
 The ledger segment cadence, the commit-marker entry's format, the flag file, the lock file's placement, the
 object-storage layout (`P53`, `P56`; commit markers and the single lock file themselves are ADR 0021), the
-`--verify-only` and `--backup` flags (`P58`, `P42`), `concord agents list` (`P57`), forward-proxy support for agent
+`--verify-only` and `--backup` flags (`P58`, `P42`), `concord agents list` (`P57`), `concord frontend export`'s
+name and flags (`P62`), forward-proxy support for agent
 egress (`P59`), an agent tracing key (`P60`), the failed-restore audit rule (`P34`), and the backup credential
 (`P15`) are this document's delegated choices (DOC-2), recorded with the implementation.
 
@@ -830,7 +852,7 @@ Markdown renderer (MSG-10; `04`), cursor encoding (API-3; `05` D2), and counter 
 | `04-messaging-and-realtime.md` | Event log not the archive, event retention, tombstones and deleter kind, message and channel ledger entries, delivery lag, overflow | M1 to M6 |
 | `09-backend-agents.md` | Agent configuration rows and their defaults, external classification (AGT-13, AGT-20), `AgentRegistrationInvalid`, agent egress (`P59`), the run log rule (`P60`), and agent state in backups (`P61`) | Registration, runs, tools, disclosure, run-record contents |
 | `05-api-surface-and-generated-types.md` | Schema artifact, committed types, additive compatibility, CI drift check, version report, no backup or audit-read route | S1, S3, S4, S6; transport shapes |
-| `07-frontend-extensibility.md` | Build-time extension packaging boundary and build manifest (EXT-1 to EXT-3) | Manifest, navigation contract, distribution |
+| `07-frontend-extensibility.md` | Build-time extension packaging boundary, build manifest, and the extension-build source (EXT-1 to EXT-3; `07` P10) | Manifest, navigation contract, distribution |
 | `08-federation-boundaries-and-coherence.md` | Instance-qualified state to back up and restore | Federation protocol, discovery, trust |
 
 ## Testing
@@ -847,11 +869,13 @@ user's data or configuration directory, calls PyPI or npm, sends email, or start
 Every case below is *determinable*. The agent rules here are tested in `09`: `AgentRegistrationInvalid` (`09` T1),
 destination enforcement behind `P59` (`09` T11), the `P60` log rule (`09` T21), and `P61` (`09` T26, T27).
 
-1. **T1 — Both packages build offline and contain no credential.** Given a clean checkout and a pre-populated
-   cache, when both packages build, then neither makes a registry request, the backend package contains the
-   application, migrations, schema artifact, and `concord` entry point, the frontend package contains prebuilt
-   assets and buildable source, both carry the same release version, and a scan of artifacts and build logs finds no
-   fixture value marked as a potential secret (ADR 0020 O1b, O1c).
+1. **T1 — The package builds offline, carries the bundled frontend, and contains no credential.** Given a clean checkout
+   and a pre-populated cache, when the frontend and then the backend package build, then neither makes a registry
+   request; the backend package contains the application, migrations, schema artifact, `concord` entry point, and the
+   bundled frontend with its build manifest, and no frontend source or build scaffold; the build manifest records the
+   release version from `backend/src/concord/_version.py`, and a version copy elsewhere that differs from it fails the
+   test; and a scan of artifacts and build logs finds no fixture value marked as a potential secret (ADR 0020 O1b, O1c
+   as revised by ADR 0023; `P1` to `P3`, `P5a`).
 2. **T2 — Generated TypeScript is deterministic, committed, and reproducible.** Given a schema artifact, when types
    are generated twice, then the outputs are identical and equal the committed artifact, and a changed schema
    changes the output (API-1; `D1`).
@@ -1095,15 +1119,22 @@ destination enforcement behind `P59` (`09` T11), the `P60` log rule (`09` T21), 
     parallelism 5, startup stops with `ConfigurationInvalid`; given a started backend, its database session runs as the
     runtime role, and with an automatic migration mode the migration step has exited before the serving process opens
     its listener (ADR 0020 A6a, O9c; `P15`).
+54. **T54 — The bundled frontend is exported for the proxy.** Given the backend package installed in a temporary
+    environment with no database configured and no Node executable on the path, when `concord frontend export`
+    writes to an empty temporary directory, then the directory holds exactly the bundled frontend's files, byte for
+    byte, including its build manifest with the package's release version. Given a directory holding another
+    release's files, the command replaces them or refuses with nothing changed, as its delegated handling chooses,
+    and never leaves files of both releases (ADR 0023; `P62`).
 
 ## Acceptance criteria
 
-- [ ] Both packages build from one clean checkout, offline given a prepared cache; neither artifact nor its build log
-  contains a credential, test secret marker, or deployment configuration; both share one release version.
-- [ ] The backend package carries the application, the migration chain, the schema artifact, and the `concord` CLI;
-  the frontend package carries prebuilt assets and buildable source; generated TypeScript meets API-1.
-- [ ] Publishing is a CI action through trusted publishing with provenance; no package name is reserved or published
-  by this specification.
+- [ ] The backend package builds from one clean checkout, frontend first, offline given a prepared cache; neither the
+  artifact nor a build log contains a credential, test secret marker, or deployment configuration; the bundled
+  frontend's build manifest records the package's release version.
+- [ ] The backend package carries the application, the migration chain, the schema artifact, the `concord` CLI, and
+  the bundled frontend without its source; `concord frontend export` meets `P62`; generated TypeScript meets API-1.
+- [ ] Publishing is a CI action through trusted publishing to PyPI with provenance, and nothing is published to npm;
+  no package name is reserved or published by this specification.
 - [ ] Configuration validates as a whole; unknown and malformed values are reported; an invalid origin stops the
   process; a missing security-relevant value never widens access; secrets come only from named files or environment
   variables and are redacted in inspection output; every key is recorded in "Configuration" when named.
@@ -1138,7 +1169,7 @@ destination enforcement behind `P59` (`09` T11), the `P60` log rule (`09` T21), 
 - [ ] Upgrades are operator-initiated, deploy frontend and backend of one release together after a verified backup,
   drain WebSockets, and show the version-mismatch banner; no auto-update.
 - [ ] Operational failures are reported without secrets or internal detail, and a refused operation changes no state.
-- [ ] `D1` and `D2` are chosen within their constraints and recorded with pinned dependencies; the agent
+- [ ] `D1` to `D3` are chosen within their constraints and recorded with pinned dependencies; the agent
   configuration rows and `concord agents list` behave as `P57` states; agent egress, run logging, and agent state
   in backups follow `P59` to `P61`.
 
@@ -1163,9 +1194,10 @@ destination enforcement behind `P59` (`09` T11), the `P60` log rule (`09` T21), 
 
 ### Needs the user
 
-None. ADR 0021 settled the last item: audit records written after a backup are lost by its restore, an accepted
-residual whose span the restore's audit record makes visible (Risk 1). Answered by ADR 0020: O1a–d, O2c, O3a, O3d, O3e, O3g, O4c, O4e, O5a–f, O6a–j, O7b, O7d, O7e (by A18c,
-A18d), O7f (by A18e), O7i, O8a, O8b, O8d, O8e, O9a–c, O9e–i.
+None. ADR 0021 settled the last item: audit records written after a backup are lost by its restore, an accepted residual
+whose span the restore's audit record makes visible (Risk 1). Answered by ADR 0020: O1a–d (O1a–c as revised by ADR
+0023), O2c, O3a, O3d, O3e, O3g, O4c, O4e, O5a–f, O6a–j, O7b, O7d, O7e (by A18c, A18d), O7f (by A18e), O7i, O8a, O8b,
+O8d, O8e, O9a–c, O9e–i.
 
 ### Deferred until after the first release
 
@@ -1176,6 +1208,7 @@ None of this document's questions is deferred. ADR 0020's deferred items (A24, S
 
 - **D1** — OpenAPI-to-TypeScript generator, version, and command, within API-1.
 - **D2** — Migration tool and whether migrations run automatically or as an explicit operator step, within OPS-3.
+- **D3** — What the source distribution carries for the frontend, within the "Delegated choices" constraint.
 
 ### Delegated by ADR 0017
 
@@ -1214,6 +1247,20 @@ Stages are sequential; each states its tests.
    package at stage 3. T3's runtime-additivity half is exercised against more than the health operations at `05`
    stage 8. The build manifest records only the release, the host interface version, and the build list; `07` stage
    2 completes it. T1 builds in an offline environment rather than asserting that no request was made.
+   **Amendment for ADR 0023 (not yet completed).** This work was built for two packages and is changed to one:
+   - the backend package build runs the frontend build first and includes its output, build manifest included, as
+     the bundled frontend, without the frontend source (`P1` to `P3`); `D3` is chosen and recorded;
+   - `concord frontend export` (`P52`, `P62`), its name, flags, and non-empty-directory handling recorded;
+   - `publish.yml` loses its npm job and publishes only to PyPI (`P5`);
+   - `frontend/package.json` is marked private so it cannot be published, and the build test comparing its version
+     with the backend's is replaced by T1's check that the bundled build manifest records the package's release
+     version (`P5a`);
+   - the frontend build reads the release version from `backend/src/concord/_version.py` or a file generated from
+     it, and `frontend/package.json`'s `version` is dropped or tied to that source (`P5a`), the choice recorded;
+   - the `-m build` tests build the frontend and then the backend package offline, and inspect the result as T1
+     states; `ci.yml` keeps both drift checks (API-1) and the frontend build.
+
+   Tests T1 and T54; T2 and T3 stand unchanged. T1 as rewritten passes only once this amendment is completed.
 2. **Configuration and startup validation.** Single validation path, file and environment secret sources, the
    inline-secret refusal, precedence and unknown-key rules, redacted inspection, origin normalization and process stop,
    the trusted-proxy list and startup refusal, development mode, rate-limit defaults, fixed values, agent

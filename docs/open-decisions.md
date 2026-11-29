@@ -29,7 +29,8 @@ mechanism for ADM-9 and SRV-2 is delegated.
 
 None. On 2026-11-28 the user delegated every remaining question, and ADR 0020 answers G1–G20 by question ID. G21
 (agents) was settled by ADRs 0018, 0019, and 0021 (AG15), and ADR 0022 settled the points `09` stage 1 raised
-(AGT-21 to AGT-24). To revisit an answer, record a new ADR that names the question ID.
+(AGT-21 to AGT-24). ADR 0023 then replaced the two-package distribution with one PyPI package (OPS-1). To revisit an
+answer, record a new ADR that names the question ID.
 
 ### Deferred until after the first release
 
@@ -57,6 +58,11 @@ Those are recorded in the owning spec and are reviewed with it; they are not rep
 - Safe default rate-limit thresholds, which the operator can override (AUTH-14; `02` A8a).
 - Agent run concurrency cap and timeout defaults, and in-process run queueing (AGT-19; `09`); the pinned
   `pydantic-ai` version and provider client libraries.
+
+### Named in ADR 0023
+
+- The name, flags, and non-empty-directory handling of the operator command that writes the bundled frontend into
+  the directory the proxy serves, within the constraints of `06` P62 (OPS-2).
 
 ### Mechanism and naming choices (ADR 0017)
 

@@ -7,10 +7,11 @@ description: Defines the first-release frontend extension boundary — the trust
 
 ## Purpose
 
-Area 7 of the planned specification set. It defines how the deployable Vue frontend package is extended with
-trusted operator code, where extensions sit relative to the browser, the session, the backend API, and message
-content, and how an extension's interface version is recorded and checked. It builds on ADR 0016, ADR 0020, and
-the proposed `01` to `06`, and authorizes no implementation (DOC-1).
+Area 7 of the planned specification set. It defines how the Vue frontend, shipped prebuilt inside the backend
+package (OPS-1), is extended with trusted operator code, where extensions sit relative to the browser, the
+session, the backend API, and message content, and how an extension's interface version is recorded and checked.
+It builds on ADR 0016, ADR 0020, ADR 0023, and the proposed `01` to `06`, and authorizes no implementation
+(DOC-1).
 
 Decisions are cited by ADR 0016 ID or by ADR 0020 question ID ("ADR 0020 E6a"). `P<n>` is this document's
 proposal; `E<n>` is this document's question ID. `Q`, `A`, `R`, `M`, `S`, `O`, and `D` identifiers belong to `01`
@@ -30,7 +31,8 @@ permission, migration, or server-side hook (EXT-5).
   origin check, or the rendering policy.
 - EXT-5 — backend extensibility is source-level only, with no compatibility promise, apart from the agent
   interface (AGT-2), which frontend extensions cannot use to define agents.
-- ARCH-1, OPS-1 — separate frontend build artifact; Vue frontend as an extendable npm package.
+- ARCH-1, OPS-1 — separate frontend build artifact; the prebuilt default frontend ships inside the one PyPI
+  package, and Concord publishes no npm package (ADR 0023).
 - API-1, API-2 — generated, committed, CI-checked TypeScript; `/api/v1` with additive changes only, so builds
   not produced together stay compatible within one contract version (`05`, "Versioning and compatibility").
 - OPS-2 — single public origin behind a TLS-terminating proxy; no split-origin or CORS deployment.
@@ -76,7 +78,8 @@ process, marketplace, or discovery (none exists, ADR 0020 E5a).
 | --- | --- |
 | **Host** | The Concord frontend application and its build, before any extension is added. |
 | **Extension** | Trusted code compiled into the host artifact at build time; never fetched or installed at run time. |
-| **Extension package** | An npm package or a local directory, listed in the build configuration (ADR 0020 E1b). |
+| **Extension package** | An npm package or a local directory, listed in the build configuration (ADR 0020 E1b, unchanged by ADR 0023). |
+| **Release source** | Concord's git repository checked out at the tag of the release a deployment runs; the supported starting point for a build with extensions (P10). |
 | **Build-time composition** | Resolving, checking, and compiling extensions into the artifact; the only supported composition point. |
 | **Public extension API** | The documented, versioned surface an extension may import and call: a narrow set of host services with typed extension points (ADR 0020 E2a); everything else is internal. |
 | **Extension point** | A named contract where the host invokes extension code. v1 has only the navigation point (ADR 0020 E6b). |
@@ -95,7 +98,7 @@ process, marketplace, or discovery (none exists, ADR 0020 E5a).
 | --- | --- | --- | --- | --- |
 | Extension model | EXT-1, EXT-2, EXT-5 | Build is the only composition point; rebuild required (P6, P7) | E2d | E1b, E2a, E2b, E4a, E6b |
 | Trust | EXT-1, EXT-3 | No isolation claimed; provenance recorded (P1, P2) | — | E5a, E5c, E9d |
-| Distribution | OPS-1 | Source plus scaffold and prebuilt assets (P10) | E4b | E1a; O1a |
+| Distribution | OPS-1 | Prebuilt assets in the backend package; extension builds from the release source (P10) | E4b; `06` D3 | E1a, O1a as revised by ADR 0023 |
 | API boundary | API-1, API-2, EXT-3 | Host request service only; no new operations or events (P27, P36, P37) | Generator (API-1); E8c; `05` S2, S4 | E2c, E6d, E8a |
 | Compatibility | EXT-2, API-2 | Declared integer major; additive minors; checked at build (P40, P41, P46) | `interfaceVersion` format (P40); schema record (`05` S4c) | E3a, E3b; S1c |
 | Lifecycle | EXT-1 | Install, upgrade, remove, disable by rebuild (P14) | E4b | E4a, E9a |
@@ -159,18 +162,20 @@ and `eval`/`new Function` loading code from outside the artifact defeat the mode
 them at run time (P30), and the build rejects output that needs them with `ExtensionCspIncompatible` (P30
 detection rules).
 
-**P10 — The supported extension path needs build inputs.** The published npm package carries both the source
-with a build scaffold, needed for extensions, and prebuilt assets, for deployments without extensions (ADR 0020
-E1a / O1c; working name `@concord-chat/web`, O1a).
+**P10 — The supported extension path builds from the release source.** The backend package carries only the
+prebuilt default frontend, and no frontend package is published (ADR 0020 E1a / O1c as revised by ADR 0023; `06`
+P3). An operator who adds extensions builds the frontend from the release source with their build list and deploys
+the built directory in place of the bundled one (`06` P62). The source distribution is not a supported starting
+point, whatever `06` D3 places in it. Extensions themselves still come from npm or a local directory (E1b).
 
 **P11 — The extension build is offline-capable and locked.** Resolution uses a lockfile or pre-populated cache,
 not a public registry. Package manager, lockfile, and scaffold are delegated (E4b).
 
-**P12 — The artifact records what it contains** in its build manifest: host package version, host interface
-version (`major.minor`), each extension's `id`, `version`, and declared `interfaceVersion`, generated-output
-provenance (`05` P14, P17; `06` P4), and the API schema record if `05` S4c records one. The build checks the
-manifest against the build list and the host's supported interface before emitting the artifact (P46); nothing is
-checked at deployment, and a backend version difference is never refused.
+**P12 — The artifact records what it contains** in its build manifest: host release version (`06` P5a), host interface
+version (`major.minor`), each extension's `id`, `version`, and declared `interfaceVersion`, generated-output provenance
+(`05` P14, P17; `06` P4), and the API schema record if `05` S4c records one. The build checks the manifest against the
+build list and the host's supported interface before emitting the artifact (P46); nothing is checked at deployment, and
+a backend version difference is never refused.
 
 **P13 — The build carries no secrets or user data.** Artifacts, logs, and metadata contain no database or
 bootstrap credential, session value, customer content, deployment origin list, or extension secret (`06` P7).
@@ -187,8 +192,8 @@ rebuild and cannot be inventoried by the host, except that the host clears the w
 removed extensions' keys included, at the next session end (P49; ADR 0020 E7a).
 
 **P16 — An extension is upgraded with the frontend.** It creates no separate deployment channel; the frontend and
-backend of one release are deployed together (ADR 0020 O8d). The upgrade guide lists every interface change (ADR
-0020 E9d).
+backend of one release are deployed together (ADR 0020 O8d), so a release upgrade means rebuilding from the new release
+source (P10). The upgrade guide lists every interface change (ADR 0020 E9d).
 
 **P17 — Invalid or incompatible extensions fail the build** with `ExtensionInterfaceIncompatible`,
 `ExtensionManifestInvalid`, `ExtensionSchemaMismatch` (only where a schema record exists, P46),
@@ -207,7 +212,8 @@ contained. There is no performance budget in v1 (ADR 0020 E9b).
 **P19 — One documented, versioned public API.** Imports from host internals, private modules, or generated
 internals are unsupported: the build rejects any import that resolves into the host package outside the public
 API entry with `ExtensionImportForbidden`. Undocumented DOM selectors cannot be detected and are unsupported
-without a build check. Import specifier and package layout are delegated (E2d).
+without a build check. Import specifier and package layout are delegated (E2d); the specifier resolves inside a
+build from the release source (P10), since no host package is published.
 
 **P20 — The public API is narrow (ADR 0020 E2a).** The complete v1 catalogue is:
 
@@ -402,7 +408,7 @@ surface, not an extension point. Filters and layout are delegated (DOC-2).
 
 | Version | Identifies | Owner |
 | --- | --- | --- |
-| Host version | The deployed frontend package/build; shared with the backend release (O1b) | `06` |
+| Host version | The deployed frontend build, bundled or built from the release source; the backend package's release version (O1b as revised by ADR 0023) | `06` P5a |
 | Extension interface version | The public API major targeted (`interfaceVersion`); the compatibility key; first v1 | ADR 0020 E3a |
 | API schema record (if any) | The OpenAPI contract the generated client came from; exists only if `05` S4c records one | `05` S4c (delegated) |
 | Extension version | The extension's own release (`version`), not the API it targets | ADR 0020 E2b |
@@ -438,7 +444,8 @@ supported major and that the build manifest lists every extension in the build l
 S4c records a schema record, the build also checks that the record matches the committed output. An unsupported
 interface version is `ExtensionInterfaceIncompatible`, a recorded schema record contradicting the committed output
 is `ExtensionSchemaMismatch`, and a missing or mismatched provenance entry is `ExtensionArtifactMissing`; none is a
-warning. Nothing is checked or refused at deployment. A frontend/backend version difference is not refused: the
+warning. These checks run in every frontend build: the bundled one and an operator's build from the release source
+(P10). Nothing is checked or refused at deployment. A frontend/backend version difference is not refused: the
 backend reports its version and the frontend shows a "please reload" banner when the two differ (ADR 0020 S1c /
 O8d). An artifact built against the same contract version works after additive backend changes (API-2).
 
@@ -458,7 +465,7 @@ versions; operators rebuild rather than copy old bundles forward.
 | Markdown and content | Host renderer service only; source-text stored body; no extra rendered copy (P20, P32 to P34) | ADR 0020 M6a–g |
 | Privacy and deletion | Sees what the user sees; extension storage namespace cleared at every session end; deletion cannot reach extension copies (P35, P49) | ADR 0020 E7a, E7b; prefix delegated |
 | Roles and permissions | No client-side permission or role contribution; no capability declarations (P25, P26) | ADR 0020 R1a, R1d, R3a, E2c |
-| Packaging and operations | Build input; build manifest recorded; no secrets in build (P6 to P13) | ADR 0020 E1a, O1a, O2c |
+| Packaging and operations | Build input; built from the release source (P10); build manifest recorded; no secrets in build (P6 to P13; `06` P62) | ADR 0020 E1a, O1a (as revised by ADR 0023), O2c |
 | Federation | Identifiers are opaque; no local-instance assumption, discovery, or cross-instance calls (`05` P3; `08` FDN-13; T21) | E8b deferred; Q4a chosen at `03` stage 1 |
 | Backend agents | The host shows agent replies, badges, agent lists and details, tag suggestions, the first-use notice, the working indicator, and failure notices (P50), and the run-record page (P51); none is an extension point, and extensions cannot define agents (EXT-5) | `09` P3, P14, P16, P17, P19, P21; AGT-22; wording, suggestion matching, and page layout delegated |
 
@@ -486,7 +493,7 @@ listed so no one adds a key for them.
 
 | Property | Policy owner | Settable by | Default when missing | Status |
 | --- | --- | --- | --- | --- |
-| Extension build list (each entry an npm package or local directory) | ADR 0020 E1a, E1b, E4a | operator, at build | empty; no extensions | decided |
+| Extension build list (each entry an npm package or local directory) | ADR 0020 E1a (as revised by ADR 0023), E1b, E4a | operator, at build | empty; no extensions | decided |
 | Build cache and offline resolution | P11; E4b (delegated) | operator, at build | lockfile-pinned local cache only; never a public registry | delegated |
 | Supported extension interface version | ADR 0020 E3a; EXT-2 | no one (host constant) | major 1 only | decided |
 | Enable/disable flag | ADR 0020 E4a | does not exist | — | decided |
@@ -554,10 +561,12 @@ fixed by the stage that chooses them.
    one id; one fixture with no `entry` module; one whose manifest omits `interfaceVersion`: `ExtensionDuplicate`
    (twice), `ExtensionEntryPointMissing`, `ExtensionManifestInvalid`; no partial artifact. *Determinable* (P8;
    ADR 0020 E2b, E6c).
-6. **T6 — The published package is extendable.** Pack the package locally into a tarball in the temporary
-   directory (never published) and inspect it: it carries the source with the build scaffold and the prebuilt
-   assets; serving the prebuilt assets from the in-process server with no extensions works unchanged.
-   *Determinable* (P10; ADR 0020 E1a).
+6. **T6 — The bundled frontend works, and the release source builds with extensions.** Build the backend package
+   in the temporary directory (never published) and inspect it: it carries the prebuilt assets and their build
+   manifest and no frontend source or build scaffold; serving those assets from the in-process server with no
+   extensions works unchanged. From a copy of the repository's frontend source at the same revision, a build with
+   a fixture in the build list succeeds, and its build manifest records the same host release version as the
+   bundled one. *Determinable* (P10, P12; ADR 0020 E1a as revised by ADR 0023).
 7. **T7 — Adding or removing an extension is a rebuild.** Add to the build list and rebuild: new artifact contains
    it; remove and rebuild: old artifact unchanged, new one lacks the entry; no in-product, remote, or flag-based
    enable path exists. *Determinable* (P7, P14; ADR 0020 E4a).
@@ -748,7 +757,7 @@ frames; no agent runs and no model is called.
 
 ## Open questions
 
-Answered by ADR 0020: E1a, E1b, E2a–c, E3a, E3b, E4a, E5a–c, E6a–d, E7a, E7b, E8a, E9a–d.
+Answered by ADR 0020: E1a (as revised by ADR 0023), E1b, E2a–c, E3a, E3b, E4a, E5a–c, E6a–d, E7a, E7b, E8a, E9a–d.
 
 Answered by ADR 0016 (sub-items dropped): E3's starting version (EXT-2), E2's existence of a versioned manifest
 (EXT-2), E8's split-origin/CORS question (OPS-2).
@@ -775,7 +784,8 @@ Delegated under DOC-2 (ADR 0017). Each choice must meet the constraint stated wi
 implementation's pinned dependencies.
 
 - **E2d** — Manifest serialization (file name, JSON versus typed module), entry-module convention, import
-  specifier, and package layout, within ADR 0020 E2a/E2b and P19.
+  specifier, and package layout, within ADR 0020 E2a/E2b and P19; the public-API import specifier must resolve
+  inside a build from the release source without any published host package (ADR 0023).
 - **E4b** — Frontend build tool, package manager, lockfile format, and composition mechanism (the build
   configuration's extension list feeding a scaffold-generated composition root or equivalent), provided P6 to P13
   and P46 hold and the build is offline-capable and locked.
@@ -790,13 +800,15 @@ documented process.
 1. **Trust boundary and interface freeze.** Record the unsandboxed model, the no-backend-extension rule, the public
    API boundary, the five-field manifest and its serialization (E2d), and the navigation point's contract (P22);
    add the build-time-only rule and build-manifest fields.
-2. **Build composition and distribution.** Build-list inputs (npm package or local directory), composition root,
-   offline resolution, manifest validation, unknown-point and internal-import checks, build manifest, committed
-   generated-output boundary, and the source-plus-scaffold-plus-prebuilt package; pin the delegated generator
-   (API-1) and E4b tooling. Tests T1, T5, T6, T9, T19, T33, T35.
+2. **Build composition and distribution.** Build-list inputs (npm package or local directory), composition root, offline
+   resolution, manifest validation, unknown-point and internal-import checks, build manifest, committed generated-output
+   boundary, the prebuilt assets the backend package bundles (`06` stage 1's ADR 0023 amendment), and the documented
+   build from the release source deployed in place of them (P10; `06` P62); pin the delegated generator (API-1) and E4b
+   tooling. Tests T1, T5, T6, T9, T19, T33, T35.
 3. **Compatibility checks at build.** `interfaceVersion` major check, API-1 drift check (and the schema-record
-   check only if `05` S4c records one), the reload banner for version skew, and error identifiers; serve
-   same-contract artifacts after additive backend changes. Tests T2 to T4, T10, T18, T29.
+   check only if `05` S4c records one), run in every frontend build, the operator's build from the release source
+   included (P46), the reload banner for version skew, and error identifiers; serve same-contract artifacts after
+   additive backend changes. Tests T2 to T4, T10, T18, T29.
 4. **Public API and the navigation point.** The P20 catalogue, the host request service, the contribution context,
    ordering, the visibility predicate, per-contribution error boundaries, and accessibility. Tests T11, T17, T20,
    T21, T25 to T28, T36 (renderer case after stage 5).
