@@ -108,7 +108,7 @@ def test_t7_t8_t9_failures_are_identical_and_create_nothing(ready) -> None:
 
 
 # T61, P8
-@pytest.mark.parametrize("case", ["unknown", "locked", "deactivated", "deleted", "one_time", "wrong"])
+@pytest.mark.parametrize("case", ["unknown", "locked", "deactivated", "deleted", "one_time", "spent", "wrong"])
 def test_t61_every_refusal_costs_one_verification(ready, monkeypatch: pytest.MonkeyPatch, case: str) -> None:
     application, client = ready
     password = PASSWORD
@@ -119,8 +119,11 @@ def test_t61_every_refusal_costs_one_verification(ready, monkeypatch: pytest.Mon
         sql(application, "UPDATE accounts SET restore_locked = true WHERE username = 'alice'")
     elif case in ("deactivated", "deleted"):
         sql(application, "UPDATE accounts SET state = :s WHERE username = 'alice'", s=case)
-    elif case == "one_time":  # an expired operator one-time password (stage 9 builds the valid path)
+    elif case == "one_time":  # an expired operator one-time password
         sql(application, "UPDATE credentials SET one_time = true, expires_at = :t", t=START - timedelta(hours=1))
+    elif case == "spent":  # an unexpired one already used for a sign-in
+        sql(application, "UPDATE credentials SET one_time = true, one_time_spent = true, expires_at = :t",
+            t=START + timedelta(hours=1))
     else:
         password = "a different long password"
     reference = sign_in(client, username="nobody-at-all", password="anything at all here")

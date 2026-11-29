@@ -9,8 +9,11 @@ the database on every check, so it takes effect without a new sign-in, and a rev
 
 from __future__ import annotations
 
+import base64
 import logging
+import secrets
 from dataclasses import dataclass
+from datetime import timedelta
 
 from sqlalchemy import Connection, Engine, text
 
@@ -20,6 +23,9 @@ from concord.errors import OperatorRefusal
 from concord.inputs import fold
 from concord.ledger.entry import LedgerAction
 from concord.ledger.writer import LedgerWriter
+from concord.passwords import PasswordHashing
+
+ONE_TIME_LIFETIME = timedelta(hours=24)  # ADR 0021
 
 log = logging.getLogger("concord.operator")
 
@@ -66,3 +72,33 @@ def set_instance_administrator(engine: Engine, writer: LedgerWriter, clock: Cloc
     log.info("instance administrator authority %s for account %s by the operator",
              "granted" if grant else "revoked", row.id)
     return Outcome(row.id, changed=True)
+
+
+def new_one_time_password() -> str:
+    """128 bits from the CSPRNG as 26 characters of unpadded base32 (ADR 0021; encoding delegated, DOC-2)."""
+    return base64.b32encode(secrets.token_bytes(16)).decode("ascii").rstrip("=")
+
+
+def reset_password(engine: Engine, writer: LedgerWriter, hashing: PasswordHashing, clock: Clock,
+                   username: str) -> str:
+    """``concord account reset-password`` (P38; ADR 0020 A9a, M4i; ADR 0021). Returns the one-time password, which
+    only the operator sees. In one transaction: the credential becomes the one-time password (replacing any unused
+    one), every session ends, a restore lock is cleared, the audit record is written, and the ledger entry commits
+    it. A deactivated account stays deactivated."""
+    one_time = new_one_time_password()
+    stored = hashing.hash(one_time)
+    with engine.connect() as connection:
+        row = _account(connection, username)
+        now = clock.now()
+        connection.execute(text(
+            "INSERT INTO credentials (account_id, kind, hash, one_time, one_time_spent, expires_at, created_at)"
+            " VALUES (:a, 'password', :h, true, false, :exp, :now) ON CONFLICT (account_id, kind) DO UPDATE"
+            " SET hash = EXCLUDED.hash, one_time = true, one_time_spent = false, expires_at = EXCLUDED.expires_at"),
+            {"a": row.id, "h": stored, "exp": now + ONE_TIME_LIFETIME, "now": now})
+        connection.execute(text("DELETE FROM sessions WHERE account_id = :a"), {"a": row.id})
+        connection.execute(text("UPDATE accounts SET restore_locked = false WHERE id = :a"), {"a": row.id})
+        record(connection, AuditEvent(AuditAction.PASSWORD_RESET_BY_OPERATOR, TargetType.ACCOUNT, row.id,
+                                      actor_id=None), clock)
+        writer.write(connection, LedgerAction.PASSWORD_CHANGE, {"account": row.id})
+    log.info("one-time password issued by the operator for account %s", row.id)
+    return one_time

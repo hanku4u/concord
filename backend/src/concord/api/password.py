@@ -20,7 +20,7 @@ from sqlalchemy import text
 
 from concord import inputs
 from concord.audit import AuditAction, AuditEvent, TargetType, record
-from concord.auth import CurrentSession, require_session
+from concord.auth import CurrentSession, require_any_session
 from concord.authlog import AuthEvent, auth_event
 from concord.client_source import from_request
 from concord.errors import DomainError, error_responses
@@ -35,7 +35,7 @@ class PasswordChange(inputs.RequestModel):
     new_password: Annotated[str, AfterValidator(inputs.new_password)]
 
 
-def _gate(request: Request, current: Annotated[CurrentSession, Depends(require_session)]) -> CurrentSession:
+def _gate(request: Request, current: Annotated[CurrentSession, Depends(require_any_session)]) -> CurrentSession:
     request.app.state.rate_limits.password_reentry(current.username)  # before the body's policy and any hashing
     return current
 
@@ -50,9 +50,17 @@ def change_password(body: PasswordChange, request: Request,
         auth_event(AuthEvent.PASSWORD_CHANGE_REFUSED, source=from_request(request), account_id=current.account_id)
         raise incorrect
     with state.engine.connect() as connection:
-        stored = connection.execute(text("SELECT hash FROM credentials WHERE account_id = :a AND kind = 'password'"),
-                                    {"a": current.account_id}).scalar_one_or_none()
-    if stored is None or not state.hashing.verify(stored, body.current_password):
+        credential = connection.execute(text(
+            "SELECT hash, one_time, expires_at FROM credentials WHERE account_id = :a AND kind = 'password'"),
+            {"a": current.account_id}).one_or_none()
+    stored = credential.hash if credential else None
+    # A one-time password is the current password until it expires (P38); after that it matches nothing.
+    expired = credential is not None and credential.one_time and state.clock.now() >= credential.expires_at
+    if stored is None or expired:
+        state.hashing.dummy_verify(body.current_password)
+        auth_event(AuthEvent.PASSWORD_CHANGE_REFUSED, source=from_request(request), account_id=current.account_id)
+        raise incorrect
+    if not state.hashing.verify(stored, body.current_password):
         auth_event(AuthEvent.PASSWORD_CHANGE_REFUSED, source=from_request(request), account_id=current.account_id)
         raise incorrect
     new_hash = state.hashing.hash(body.new_password)
@@ -74,8 +82,9 @@ def change_password(body: PasswordChange, request: Request,
         if live is None or not usable:  # ended meanwhile, or the account was deactivated or restore-locked
             connection.rollback()
             raise DomainError.named("SessionRequired")
-        connection.execute(text("UPDATE credentials SET hash = :h, one_time = false, expires_at = NULL"
-                                " WHERE account_id = :a AND kind = 'password'"), {"h": new_hash, "a": current.account_id})
+        connection.execute(text("UPDATE credentials SET hash = :h, one_time = false, one_time_spent = false,"
+                                " expires_at = NULL WHERE account_id = :a AND kind = 'password'"),
+                           {"h": new_hash, "a": current.account_id})
         connection.execute(text("DELETE FROM sessions WHERE account_id = :a AND id <> :s"),
                            {"a": current.account_id, "s": current.session_id})
         issued = replace(connection, current.session_id, now)

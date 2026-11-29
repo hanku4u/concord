@@ -56,7 +56,8 @@ def digest(credential: str) -> bytes:
 
 
 def issue(connection: Connection, account_id: str, instance: str, clock: Clock, *,
-          now: datetime | None = None, client: str | None = None) -> IssuedSession:
+          now: datetime | None = None, client: str | None = None,
+          password_change_required: bool = False) -> IssuedSession:
     """Create a session row in the caller's transaction; the caller commits. A revoked session's row is deleted
     (A21a, delegated, DOC-2), so revocation needs no state beyond the row's absence."""
     # Lock the account row: concurrent issues for one account queue here, so the cap holds (A6a).
@@ -77,9 +78,10 @@ def issue(connection: Connection, account_id: str, instance: str, clock: Clock, 
     deadline = now + ABSOLUTE_LIFETIME
     connection.execute(text(
         "INSERT INTO sessions (id, instance, account_id, credential_digest, created_at, absolute_deadline,"
-        " last_used_at, client) VALUES (:id, :i, :a, :d, :now, :deadline, :now, :client)"),
+        " last_used_at, client, password_change_required)"
+        " VALUES (:id, :i, :a, :d, :now, :deadline, :now, :client, :restricted)"),
         {"id": session_id, "i": instance, "a": account_id, "d": digest(credential), "now": now,
-         "deadline": deadline, "client": client})
+         "deadline": deadline, "client": client, "restricted": password_change_required})
     return IssuedSession(session_id, credential, deadline, revoked)
 
 
@@ -93,7 +95,8 @@ def replace(connection: Connection, session_id: str, now: datetime) -> IssuedSes
     credential, new = new_credential(), new_id()
     connection.execute(text(
         "INSERT INTO sessions (id, instance, account_id, credential_digest, created_at, absolute_deadline,"
-        " last_used_at, client) VALUES (:id, :i, :a, :d, :created, :deadline, :now, :client)"),
+        " last_used_at, client, password_change_required)"
+        " VALUES (:id, :i, :a, :d, :created, :deadline, :now, :client, false)"),  # the change ends any restriction
         {"id": new, "i": old.instance, "a": old.account_id, "d": digest(credential), "created": old.created_at,
          "deadline": old.absolute_deadline, "now": now, "client": old.client})
     return IssuedSession(new, credential, old.absolute_deadline, ())

@@ -1,6 +1,6 @@
 """The ``concord`` operator command line (`06` P52).
 
-Later stages add ``account``, ``restore``, and ``agents``.
+Later stages add ``restore`` and ``agents``.
 """
 
 import sys
@@ -256,6 +256,50 @@ def admin_grant(config_path: Path | None, username: str) -> None:
 def admin_revoke(config_path: Path | None, username: str) -> None:
     """Remove an account's instance-administrator authority (refused under ADM-9)."""
     _set_authority(config_path, username, grant=False)
+
+
+@main.group()
+def account() -> None:
+    """Operator recovery for an account (ADR 0020 A9a)."""
+
+
+@account.command("reset-password")
+@config_option
+@click.option("--username", required=True)
+def account_reset_password(config_path: Path | None, username: str) -> None:
+    """Issue a one-time password, shown only here, and end every session of the account."""
+    from concord.clock import SystemClock
+    from concord.db.engine import make_engine
+    from concord.errors import DomainError, OperatorRefusal
+    from concord.ledger import make_writer
+    from concord.ledger.writer import LedgerWriterStopped
+    from concord.operator import reset_password
+    from concord.passwords import PasswordHashing
+
+    loaded = _load_or_exit(config_path)
+    clock = SystemClock()
+    engine = make_engine(loaded.settings.database, "runtime")
+    hashing = PasswordHashing(loaded.settings.passwords)
+    try:
+        one_time = reset_password(engine, make_writer(loaded.settings.ledger, clock), hashing, clock, username)
+    except OperatorRefusal as exc:
+        click.echo(f"{exc.code}: reset refused; nothing changed", err=True)
+        sys.exit(1)
+    except DomainError as exc:
+        click.echo(f"{exc.domain_error}: reset failed; nothing changed", err=True)
+        sys.exit(1)
+    except LedgerWriterStopped:
+        click.echo("DeletionLedgerUnavailable: the reset commit outcome is unknown; the next start resolves it",
+                   err=True)
+        sys.exit(1)
+    except sqlalchemy.exc.SQLAlchemyError:
+        click.echo("DatabaseUnavailable: reset failed; nothing changed", err=True)
+        sys.exit(1)
+    finally:
+        hashing.close()
+        engine.dispose()
+    click.echo(f"one-time password for {username} (valid for 24 hours, one sign-in, then a password change):")
+    click.echo(one_time)
 
 
 @main.group()

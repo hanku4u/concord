@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 from concord import __version__
 from concord.api.registration import Account
-from concord.auth import CurrentSession, authenticate, require_session
+from concord.auth import CurrentSession, authenticate, require_any_session, require_session
 from concord.authlog import AuthEvent, auth_event
 from concord.client_source import from_request
 from concord.errors import error_responses, not_found
@@ -24,6 +24,7 @@ from concord.sessions import IDLE_TIMEOUT, clearing_cookie_header
 
 router = APIRouter(tags=["session"])
 SessionDep = Annotated[CurrentSession, Depends(require_session)]
+AnySessionDep = Annotated[CurrentSession, Depends(require_any_session)]
 _LIVE = " AND absolute_deadline > :now AND last_used_at + :idle > :now"  # past either deadline is no session
 
 
@@ -35,7 +36,7 @@ class SessionRead(BaseModel):
     # Whether the account acknowledged the DM-access notice (ADR 0020 R6e). No operation records it until `03`'s
     # stage for the notice, so it is false until then.
     dm_notice_acknowledged: bool
-    # A session opened with an operator one-time password (P31); `02` stage 9 creates those.
+    # A session opened with an operator one-time password: only this read, sign-out, and the password change (P38).
     password_change_required: bool
     release_version: str
 
@@ -58,13 +59,13 @@ class SessionList(BaseModel):
 
 @router.get("/session", operation_id="readSession", response_model=SessionRead,
             responses=error_responses("unauthenticated", "unavailable", "internal"))
-def read_session(current: SessionDep, request: Request, response: Response) -> SessionRead:
+def read_session(current: AnySessionDep, request: Request, response: Response) -> SessionRead:
     response.headers["Cache-Control"] = "no-store"
     return SessionRead(
         account=Account(id=current.account_id, username=current.username, display_name=current.display_name),
         csrf_token=csrf_token(request.app.state.csrf_secret, current.session_id),
         dm_notice_acknowledged=False,
-        password_change_required=False,
+        password_change_required=current.password_change_required,
         release_version=__version__,
     )
 

@@ -1013,6 +1013,18 @@ documented process. No amendments to earlier specs are required.
    change is covered by stage 4's P46 test.
 9. Operator-assisted recovery: `concord account reset-password` with ADR 0021's one-time password, the
    password-change-required session, restore-lock release, no reactivation, ledger entry, and audit (P38; T51, T54,
-   T55). No in-product administrator credential reset exists (AUTH-12).
+   T55). No in-product administrator credential reset exists (AUTH-12). **Completed 2026-11-28.** `concord account
+   reset-password --username` issues the one-time password, prints it only to the operator, and in one transaction
+   replaces the credential (and any unused one-time password), ends every session, clears a restore lock, and writes
+   the audit record (actor "operator"), committing through the ledger writer with a password-change entry; a
+   deactivated account stays deactivated. A sign-in with it spends it and creates a password-change-required session
+   (migration 0006). That session may read itself, sign out, and change the password, with the one-time password as
+   the current password until it expires; everything else is `PasswordChangeRequired`. The change ends the
+   restriction with a replacement row. Delegated choices (DOC-2): the encoding is uppercase base32 without padding;
+   an expired one-time password costs one dummy verification and is `CurrentPasswordIncorrect`; the command uses the
+   runtime credential; operations that need no session (the instance read, registration, sign-in) ignore the
+   restriction, and sign-in still replaces the restricted session (P47); a one-time credential must carry an expiry
+   (a constraint). Still to come: the handshake refusal for a restricted session and the WebSocket closures are
+   stage 6; P39's disclosure text is `07`'s pages.
 10. OIDC-compatibility guard: verify P25 and P26 and that nothing links on a username match alone (A24). No OIDC
     endpoint, configuration key, or dependency is added.
