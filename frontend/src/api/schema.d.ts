@@ -200,6 +200,29 @@ export interface paths {
         patch: operations["renameChannel"];
         trace?: never;
     };
+    "/api/v1/channels/{channel}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Access
+         * @description The creator while their access stands, or a server administrator of the channel's server (UI-2; SRV-6, SRV-7).
+         *     A caller who cannot see the channel gets ``NotFound``, one who can but may not manage it ``Forbidden`` (R6h).
+         *     A non-private channel has no access list and gets ``NotFound``, as its management operations do, so the refusal
+         *     discloses no more than the channel's visibility (delegated, DOC-2). A read: not audited (AUD-1).
+         */
+        get: operations["readChannelAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channels/{channel}/access/{account}": {
         parameters: {
             query?: never;
@@ -737,6 +760,26 @@ export interface components {
         Accepted: {
             /** Server Id */
             server_id: string;
+        };
+        /**
+         * AccessList
+         * @description A private channel's access list (UI-2): no content, only who may see the channel.
+         */
+        AccessList: {
+            creator: components["schemas"]["AccessMember"] | null;
+            /** Creator Access Revoked */
+            creator_access_revoked: boolean;
+            /** Grantees */
+            grantees: components["schemas"]["AccessMember"][];
+        };
+        /** AccessMember */
+        AccessMember: {
+            /** Account Id */
+            account_id: string;
+            /** Display Name */
+            display_name: string;
+            /** Username */
+            username: string;
         };
         /** Account */
         Account: {
@@ -2171,6 +2214,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelView"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    readChannelAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessList"];
                 };
             };
             /** @description unauthenticated */

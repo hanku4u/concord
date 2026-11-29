@@ -9,6 +9,14 @@ const BY_IDENTIFIER: Record<string, string> = {
   OriginNotApproved: "This page's address isn't approved for this deployment.",
   MessageTooLong: "That message is too long.",
   UsernameAlreadyTaken: "That username is taken.",
+  InvitationExpired: "That invitation has expired. Ask for a new one.",
+  InvitationAlreadyUsed: "That invitation has already been used.",
+  InvitationRevoked: "That invitation was revoked.",
+  InvitationNotFound: "That invitation isn't valid.",
+  AlreadyMember: "You're already a member of that server.",
+  ChannelNameInvalid: "Use 1 to 80 characters: a–z, 0–9, dashes, and underscores.",
+  ChannelNameTaken: "There's already a channel with that name.",
+  InvitationIssuanceLimitReached: "You've created a lot of invitations recently. Try again later.",
   UsernameInvalid: "Use 3 to 32 lowercase letters, digits, dots, dashes, or underscores.",
   UsernameReserved: "That username is reserved.",
   DisplayNameInvalid: "That display name isn't allowed.",
@@ -62,9 +70,9 @@ export function formError(error: unknown, fields: Record<string, string>): strin
 export function describe(error: unknown): string {
   if (!(error instanceof ApiError)) return "Something went wrong.";
   if (error.category === "rate_limited") {
-    return error.retryAfter
-      ? `Too many attempts. Try again in ${error.retryAfter} seconds.`
-      : "Too many attempts. Try again later.";
+    const when = error.retryAfter ? `Try again in ${error.retryAfter} seconds.` : "Try again later.";
+    const named = error.domainError ? BY_IDENTIFIER[error.domainError] : undefined;
+    return named ? `${named.replace(/ Try again later\.$/, "")} ${when}` : `Too many attempts. ${when}`;
   }
   if (error.category === "internal") {
     return `Something went wrong on the server${error.requestId ? ` (reference ${error.requestId})` : ""}.`;

@@ -152,6 +152,11 @@ a {
   background: var(--surface-1);
 }
 
+.panel h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
 .panel h2 {
   margin: 0;
   font-size: 1rem;
@@ -188,6 +193,51 @@ button.danger {
 
 .account {
   flex-wrap: wrap;
+}
+
+.server-actions {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+  font-size: 0.9rem;
+}
+
+.server-actions a,
+.server-actions button.link {
+  justify-self: start;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.server-actions a:hover,
+.server-actions button.link:hover {
+  color: var(--accent);
+}
+
+.copy-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.copy-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+label.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.embedded .card {
+  width: 100%;
+  padding: 0;
+  background: none;
+}
+
+.join {
+  width: min(100%, 440px);
 }
 
 .sessions button {

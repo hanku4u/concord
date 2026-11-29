@@ -29,6 +29,64 @@
         "title": "Accepted",
         "type": "object"
       },
+      "AccessList": {
+        "additionalProperties": false,
+        "description": "A private channel's access list (UI-2): no content, only who may see the channel.",
+        "properties": {
+          "creator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccessMember"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "creator_access_revoked": {
+            "title": "Creator Access Revoked",
+            "type": "boolean"
+          },
+          "grantees": {
+            "items": {
+              "$ref": "#/components/schemas/AccessMember"
+            },
+            "title": "Grantees",
+            "type": "array"
+          }
+        },
+        "required": [
+          "grantees",
+          "creator",
+          "creator_access_revoked"
+        ],
+        "title": "AccessList",
+        "type": "object"
+      },
+      "AccessMember": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "username",
+          "display_name"
+        ],
+        "title": "AccessMember",
+        "type": "object"
+      },
       "Account": {
         "additionalProperties": false,
         "properties": {
@@ -2390,6 +2448,109 @@
           }
         },
         "summary": "Rename Channel",
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/api/v1/channels/{channel}/access": {
+      "get": {
+        "description": "The creator while their access stands, or a server administrator of the channel's server (UI-2; SRV-6, SRV-7).\nA caller who cannot see the channel gets ``NotFound``, one who can but may not manage it ``Forbidden`` (R6h).\nA non-private channel has no access list and gets ``NotFound``, as its management operations do, so the refusal\ndiscloses no more than the channel's visibility (delegated, DOC-2). A read: not audited (AUD-1).",
+        "operationId": "readChannelAccess",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel",
+            "required": true,
+            "schema": {
+              "title": "Channel",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "internal"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unavailable"
+          }
+        },
+        "summary": "Read Access",
         "tags": [
           "channels"
         ]

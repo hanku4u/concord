@@ -13,7 +13,7 @@ const route = useRoute();
 watch(
   () => session.phase,
   (phase) => {
-    if (phase === "signed-out" && route.name !== "sign-in" && route.name !== "register") {
+    if (phase === "signed-out" && route.name !== "sign-in" && route.name !== "register" && route.name !== "join") {
       void router.replace({ name: "sign-in" });
     }
     if (phase === "restricted" && route.name !== "restricted") void router.replace({ name: "restricted" });

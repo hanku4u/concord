@@ -6,6 +6,7 @@ import { useRouter } from "vue-router";
 import { fieldErrors, formError } from "../errors";
 import { signIn } from "../session";
 
+const props = defineProps<{ embedded?: boolean }>(); // inside another page (`/join`): stay on it
 const router = useRouter();
 const username = ref("");
 const password = ref("");
@@ -20,7 +21,7 @@ async function submit(): Promise<void> {
   try {
     await signIn(username.value, password.value);
     password.value = "";
-    await router.replace({ name: "home" });
+    if (!props.embedded) await router.replace({ name: "home" });
   } catch (refusal) {
     fields.value = fieldErrors(refusal); // credential refusals stay one generic form-level message (A5)
     error.value = formError(refusal, fields.value);
@@ -31,7 +32,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <main class="centered">
+  <component :is="embedded ? 'div' : 'main'" :class="embedded ? 'embedded' : 'centered'">
     <form class="card" aria-labelledby="sign-in-title" @submit.prevent="submit">
       <h1 id="sign-in-title">Sign in to Concord</h1>
       <label>
@@ -50,7 +51,9 @@ async function submit(): Promise<void> {
       <p v-if="fields.password" id="password-error" class="error">{{ fields.password }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <button type="submit" :disabled="busy">Sign in</button>
-      <p class="muted">New here? <RouterLink :to="{ name: 'register' }">Create an account</RouterLink></p>
+      <p v-if="!embedded" class="muted">
+        New here? <RouterLink :to="{ name: 'register' }">Create an account</RouterLink>
+      </p>
     </form>
-  </main>
+  </component>
 </template>
