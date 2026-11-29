@@ -65,6 +65,13 @@ def audited(request, action: AuditAction, target_type: TargetType, target_id: st
         raise
 
 
+def is_instance_administrator(connection: Connection, current: CurrentSession) -> bool:
+    """Read under a share lock on every check, so a concurrent revoke waits for this transaction or is seen
+    (ADM-8)."""
+    return bool(connection.execute(text("SELECT instance_administrator FROM accounts WHERE id = :a FOR SHARE"),
+                                   {"a": current.account_id}).scalar_one())
+
+
 def member_of(connection: Connection, server_id: str, current: CurrentSession, *, lock: bool = False) -> Membership:
     """The caller's membership of a server on its own instance, or ``NotFound`` (R6h)."""
     exists = connection.execute(text("SELECT 1 FROM servers WHERE id = :s AND instance = :i"),

@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Connection, text
 
 from concord import inputs
-from concord.access import audited, member_of
+from concord.access import audited, is_instance_administrator, member_of
 from concord.audit import AuditAction, AuditEvent, TargetType, record
 from concord.auth import CurrentSession, require_session
 from concord.domain import membership
@@ -163,11 +163,6 @@ def demote(server: str, account: str, current: SessionDep, request: Request) -> 
 
 # Recovery (ADM-11, ADM-14, ADM-15, ADM-15a).
 
-def _is_instance_administrator(connection: Connection, current: CurrentSession) -> bool:
-    return bool(connection.execute(text("SELECT instance_administrator FROM accounts WHERE id = :a FOR SHARE"),
-                                   {"a": current.account_id}).scalar_one())
-
-
 def _recovery_caller(connection: Connection, server: str, current: CurrentSession) -> None:
     """An instance administrator, member or not. Anyone else gets ``NotFound`` if not a member, else ``Forbidden``
     (R6h)."""
@@ -175,7 +170,7 @@ def _recovery_caller(connection: Connection, server: str, current: CurrentSessio
                                 {"s": server, "i": current.instance}).first()
     if not exists:
         raise not_found()
-    if _is_instance_administrator(connection, current):
+    if is_instance_administrator(connection, current):
         return
     if membership(connection, server, current.account_id) is None:
         raise not_found()
@@ -192,7 +187,7 @@ def _usable(connection: Connection, account: str) -> bool:
 def servers_needing_recovery(current: SessionDep, request: Request) -> ServersNeedingRecovery:
     """Servers with no usable member administrator, by name and identifier only (R2c; ADM-15)."""
     with request.app.state.engine.connect() as connection:
-        if not _is_instance_administrator(connection, current):
+        if not is_instance_administrator(connection, current):
             raise forbidden()
         rows = connection.execute(text(
             "SELECT s.id, s.name FROM servers s WHERE s.instance = :i AND NOT EXISTS ("

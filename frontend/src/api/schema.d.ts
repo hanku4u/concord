@@ -136,6 +136,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/direct-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * View Direct Messages
+         * @description An instance administrator only (DM-2; R6b). Audited, including refusals (A18e).
+         */
+        get: operations["viewDirectMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/servers-needing-recovery": {
         parameters: {
             query?: never;
@@ -419,11 +439,12 @@ export interface paths {
         };
         /**
          * Read Versions
-         * @description A server administrator of the message's server, a member instance administrator included (MSG-2; R6m),
-         *     audited (A18a); a member who is not one gets ``Forbidden`` with a denied record, a non-member ``NotFound``.
-         *     The message row is share-locked, so a deletion cannot commit between the check and the read. A version past
-         *     edit-history retention is never returned, purged or not (MSG-3; Q16b). Direct-message versions are an instance
-         *     administrator's separate read (`04` stage 9).
+         * @description A server message's versions: a server administrator of its server, a member instance administrator included
+         *     (MSG-2; R6m); a member who is not one gets ``Forbidden``, a non-member ``NotFound``. A direct message's versions:
+         *     an instance administrator only (MSG-2; `01` T47); a participant who is not one gets ``Forbidden``, anyone else
+         *     ``NotFound``. Every read is audited (A18a), and every refusal writes a denied record (`03` R6p). The message row
+         *     is share-locked, so a deletion cannot commit between the check and the read. A version past edit-history
+         *     retention is never returned, purged or not (MSG-3; Q16b).
          */
         get: operations["readMessageVersions"];
         put?: never;
@@ -730,6 +751,17 @@ export interface components {
         AccountDeletion: {
             /** Password */
             password: string;
+        };
+        /** AdminConversationView */
+        AdminConversationView: {
+            /** Conversation Id */
+            conversation_id: string;
+            /** Messages */
+            messages: components["schemas"]["MessageView"][];
+            /** Next Before */
+            next_before: number | null;
+            /** Participants */
+            participants: components["schemas"]["Peer"][];
         };
         /** Appointment */
         Appointment: {
@@ -1728,6 +1760,85 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description internal */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    viewDirectMessages: {
+        parameters: {
+            query: {
+                /** @description The two account identifiers, comma-separated */
+                accounts: string;
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminConversationView"];
+                };
             };
             /** @description unauthenticated */
             401: {

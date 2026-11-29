@@ -1123,8 +1123,8 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
    concurrent deletion cannot slip between its check and its read. The audited previous-version read for server
    messages, `GET /api/v1/messages/{message}/versions`, is built with it. Still to come: restore (F9, with `06`
    stage 8), which must also make sure no retention purge is still in flight when it sets
-   `deployment_state.restore_in_progress` (stage 5 reads the flag without a lock), the agent-reply deleter kind
-   (`09`), and the instance administrator's DM reads (stage 9).
+   `deployment_state.restore_in_progress` (stage 5 reads the flag without a lock), and the agent-reply deleter kind
+   (`09`); the instance administrator's DM reads are built with stage 9.
 7. **Live authorization enforcement with area 3.** Subject-scoped control and personal events (P16), dequeue-time
    RT-5 checks (P17), RT-6 resource filtering with `stream_ended` triggered by control-event processing (P18) that
    never closes the socket (M5c), transient agent frames (P20); WS-8 immediate closure on revocation, A23a expiry
@@ -1151,6 +1151,15 @@ Stages are provisional. Implementation starts only when the user asks (DOC-1), a
 9. **Administrator audit records and the direct-message access notice.** Durable, content-free A18e records written
    with each AUD-1 action this area owns (DM view, previous-version view, administrator deletion), including denied
    attempts, the action failing if the record cannot be written, and the R6e notice. R6k is one PostgreSQL transaction.
+   **Completed 2026-11-29.** `GET /api/v1/admin/direct-messages?accounts={a},{b}` returns the named pair's
+   conversation and a page of its current messages to an instance administrator only, over HTTP with no live
+   subscription (F8, M5d), with one record in the read's transaction. A caller without the authority gets
+   `Forbidden`, and a pair with no conversation gets `NotFound`; each refusal writes denied records (`03` R6p). The
+   previous-version read now covers direct messages: an instance administrator only, `Forbidden` for a participant
+   who is not one, and `NotFound` for anyone else (`01` T47), audited like the server read. The administrator
+   deletion's record is stage 6's, and the R6e acknowledgement and send gate are stage 1's; the notice in each DM
+   header belongs to the frontend's direct-message view, not yet specified. A refused view writes one denied record
+   per named account, the exception `03` R6p records.
 10. **Integration and acceptance.** The session-cookie handshake and origin checks (A22a to A22c), F10, the
     30-second safety net, SRV-7's creator rule with R4d, ADM-6 authority, the end-to-end flows, and T1 to T49.
     This pass does not itself authorize implementation.

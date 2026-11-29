@@ -67,6 +67,48 @@
         "title": "AccountDeletion",
         "type": "object"
       },
+      "AdminConversationView": {
+        "additionalProperties": false,
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/MessageView"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/Peer"
+            },
+            "title": "Participants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "participants",
+          "messages",
+          "next_before"
+        ],
+        "title": "AdminConversationView",
+        "type": "object"
+      },
       "Appointment": {
         "additionalProperties": false,
         "properties": {
@@ -1821,6 +1863,130 @@
           }
         },
         "summary": "End Account Session",
+        "tags": [
+          "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/direct-messages": {
+      "get": {
+        "description": "An instance administrator only (DM-2; R6b). Audited, including refusals (A18e).",
+        "operationId": "viewDirectMessages",
+        "parameters": [
+          {
+            "description": "The two account identifiers, comma-separated",
+            "in": "query",
+            "name": "accounts",
+            "required": true,
+            "schema": {
+              "description": "The two account identifiers, comma-separated",
+              "title": "Accounts",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConversationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_failed"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "internal"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unavailable"
+          }
+        },
+        "summary": "View Direct Messages",
         "tags": [
           "administration"
         ]
@@ -3955,7 +4121,7 @@
     },
     "/api/v1/messages/{message}/versions": {
       "get": {
-        "description": "A server administrator of the message's server, a member instance administrator included (MSG-2; R6m),\naudited (A18a); a member who is not one gets ``Forbidden`` with a denied record, a non-member ``NotFound``.\nThe message row is share-locked, so a deletion cannot commit between the check and the read. A version past\nedit-history retention is never returned, purged or not (MSG-3; Q16b). Direct-message versions are an instance\nadministrator's separate read (`04` stage 9).",
+        "description": "A server message's versions: a server administrator of its server, a member instance administrator included\n(MSG-2; R6m); a member who is not one gets ``Forbidden``, a non-member ``NotFound``. A direct message's versions:\nan instance administrator only (MSG-2; `01` T47); a participant who is not one gets ``Forbidden``, anyone else\n``NotFound``. Every read is audited (A18a), and every refusal writes a denied record (`03` R6p). The message row\nis share-locked, so a deletion cannot commit between the check and the read. A version past edit-history\nretention is never returned, purged or not (MSG-3; Q16b).",
         "operationId": "readMessageVersions",
         "parameters": [
           {
