@@ -21,6 +21,8 @@ const BY_IDENTIFIER: Record<string, string> = {
   MemberRemovalForbidden: "You can't remove that member.",
   LastChannelDeletionForbidden: "A server needs at least one channel, so its last channel can't be deleted.",
   NotAMember: "That account isn't a member of this server.",
+  RecoveryNotRequired: "That server has an administrator again, so it no longer needs recovery.",
+  RecoveryTargetUnusable: "That account can't be made Administrator right now. Pick another way to recover the server.",
   ConversationReadOnly: "This conversation is read-only: the other account was deleted.",
   DirectMessageNoticeNotAcknowledged: "Please acknowledge the notice about direct messages first.",
   InvitationIssuanceLimitReached: "You've created a lot of invitations recently. Try again later.",

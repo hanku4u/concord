@@ -299,6 +299,39 @@ select {
   margin: var(--space-3) 0;
 }
 
+/* Without a member list (DMs, settings, administration), the main pane takes its column too. */
+.shell:not(:has(.members)) .pane {
+  grid-column: 3 / 5;
+}
+
+.admin-links {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.audit {
+  max-width: none;
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.audit-table th,
+.audit-table td:last-child {
+  white-space: nowrap;
+}
+
+.audit-table th,
+.audit-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--surface-3);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 .sessions button {
   white-space: nowrap;
 }

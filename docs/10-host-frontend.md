@@ -48,11 +48,12 @@ security and accessibility constraints that follow from existing decisions and U
 local development; tests and dev plan.
 
 Out of scope: the Markdown renderer and its pin (`04` stage 8; MSG-10); the extension build, manifest, navigation
-contract, "About" page, and reload banner (`07` stages 1 to 6); the agent surfaces and the run-record page (`07` P50,
-P51; `09` stage 8), for which this document provides only the places they mount; backend behaviour, except UI-1's
-session-read field, UI-2's access read, and the development seed script (Local development, step 4); mobile or
-desktop applications; push notifications, presence, typing indicators, search, and unread counts in lists (`05`,
-"Actions with no first-release contract").
+contract, "About" page, and reload banner (`07` stages 1 to 6); the agent surfaces and the run-record page (`07`
+P50, P51; `09` stage 8), for which this document provides only the places they mount; backend behaviour, except
+UI-1's session-read field, UI-2's access read, UI-6's channel flag, UI-7's username resolution, the audit read for
+P20, and the development seed script (Local development, step 4); mobile or desktop applications; push
+notifications, presence, typing indicators, search, and unread counts in lists (`05`, "Actions with no first-release
+contract").
 
 ## Terms
 
@@ -247,16 +248,17 @@ divider on opening a view. No list shows unread counts.
 ### Administration
 
 **P20 — Instance administration (ADR 0020 R6b).** The host offers these pages only when UI-1's flag in the
-current-account read (pending, `10` stage 1) is set. Each page also shows the backend's refusal on a direct
-visit.
+current-account read is set. Each page also shows a refusal on a direct visit: the backend's, for a page that loads
+on opening, or, for a page that first resolves usernames (UI-7), the same refusal shown without spending a
+resolution when UI-1's flag is unset.
 
 | Page | Operations | Governing rules |
 | --- | --- | --- |
 | Servers needing recovery | `listServersNeedingRecovery`, `listRecoveryMembers`, `recoverServer` | ADM-11, ADM-14, ADM-15; names and members only, no content; pick a member or self-join; `RecoveryNotRequired`, `RecoveryTargetUnusable`, `NotAMember` shown |
-| Account sessions | Peer resolution (Pending, `05`), `listAccountSessions`, `endAccountSession`, `endAccountSessions` | ADR 0020 A19a–c: the account is named by exact username; a confirmation step before ending one or all |
-| Audit records | Audit read (Pending, `05`; `03` stage 8, `04` stage 9) | A18d, A18e: read-only, cursor-paged, content-free |
-| View a DM | Administrator DM read (Pending, `05`) | R6b, DM-2: names two usernames; an explicit request, because every attempt is audited |
-| DM previous versions | DM version read (Pending, `05`) | MSG-2; explicit request only |
+| Account sessions | `resolveAccount` (UI-7), `listAccountSessions`, `endAccountSession`, `endAccountSessions` | ADR 0020 A19a–c: the account is named by exact username; a confirmation step before ending one or all |
+| Audit records | `listAuditRecords` (`03` stage 8, `04` stage 9) | A18d, A18e: read-only, cursor-paged, content-free |
+| View a DM | `resolveAccount` (UI-7), `viewDirectMessages` | R6b, DM-2: names two usernames; an explicit request, because every attempt is audited |
+| DM previous versions | `readMessageVersions` | MSG-2; explicit request only |
 | Agent run records | — | `07` P51 owns the page; the host links it beside the audit page |
 
 **P21 — Server administrators reach their controls in the server view (P15 to P17).** There is no separate server
@@ -799,6 +801,16 @@ channel, send, and receive live in a second window.
    (P18), which waits for `05`'s read-position operation.
 7. **Instance administration.** The P20 pages, offered by UI-1's flag (stage 1), each as its operation lands; the
    link to `07` P51's run-record page. Tests T26, T27.
+   Progress (2026-11-29): the P20 pages are built and offered from an "Admin" link when UI-1's flag is set; each
+   shows a refusal on a direct visit as P20 says. Two operations were added for them: UI-7's `resolveAccount` (ADR
+   0027, approved by the user this stage) and the audit read `listAuditRecords` (ADR 0020 A18d, A18e; newest first
+   with the identifier as tie-break, cursor-paged, not itself audited). Servers needing recovery lists names and
+   members only and sends a pick or a self-join; account sessions resolve the exact username, list the sessions, and
+   end one or all after a confirmation step; the audit page pages content-free records; the DM view resolves two
+   usernames and reads the conversation and any previous versions only on an explicit request. T26 and T27 pass,
+   with the backend reads tested; a manual headless Brave check, scripted against a real backend and not part of the
+   test suite, refused a DM view of a pair with no conversation and showed its denied records on the audit page.
+   Still to come: the link to `07` P51's run-record page, once `09` builds the run records.
 8. **Rendering, security, accessibility, and acceptance.** Wire `04` stage 8's renderer into every body path (P32),
    the storage, CSP, and asset-licence checks, the P2 fallback check, the P34 baseline (UI-4), and the acceptance
    pass. The `07` P50 agent surfaces and `07` stages 4 to 6 build on this host. Tests T28 to T32, T35, and the

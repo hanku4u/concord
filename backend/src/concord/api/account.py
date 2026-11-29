@@ -14,7 +14,7 @@ from concord.api.registration import Account
 from concord.auth import CurrentSession, require_session
 from concord.authlog import AuthEvent, auth_event
 from concord.client_source import from_request
-from concord.errors import DomainError, error_responses
+from concord.errors import DomainError, error_responses, not_found
 from concord.ledger.entry import LedgerAction
 from concord.memberships import depart, servers_left_without_administrator
 from concord.sessions import clearing_cookie_header
@@ -101,3 +101,22 @@ def delete_account(body: AccountDeletion, request: Request,
     response.headers["Set-Cookie"] = clearing_cookie_header()
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+@router.get("/accounts/by-username/{username}", operation_id="resolveAccount", response_model=Account,
+            responses=error_responses("unauthenticated", "not_found", "rate_limited", "unavailable", "internal"))
+def resolve_account(username: str, request: Request,
+                    current: Annotated[CurrentSession, Depends(require_session)]) -> Account:
+    """One exact username, after Q2a's folding, to its account (UI-7; ADR 0027): no prefix, partial, or bulk lookup,
+    no content, no authority. An unknown or deleted account is ``NotFound``. Every resolution counts against the
+    conversation-start limit (ADR 0021), so it enumerates no faster than starting conversations."""
+    state = request.app.state
+    state.rate_limits.conversation_start(current.account_id)
+    with state.engine.connect() as connection:
+        row = connection.execute(text(
+            "SELECT id, username, COALESCE(display_name, username) AS display_name FROM accounts"
+            " WHERE username = :u AND instance = :i AND state <> 'deleted'"),
+            {"u": inputs.fold(username), "i": current.instance}).one_or_none()
+    if row is None:
+        raise not_found()
+    return Account(id=row.id, username=row.username, display_name=row.display_name)

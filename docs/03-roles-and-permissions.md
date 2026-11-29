@@ -1033,3 +1033,6 @@ through the documented process.
 8. Administrator read surfaces and the direct-message notice: the read-only audit page (A18d; its UI is `10`'s,
    P20), run-record reads (AGT-17; records are `09`'s), and the notice in each conversation header (DM-2;
    R6e).
+   Progress (2026-11-29): the audit read (`listAuditRecords`, instance administrators only, not itself audited) and
+   its page are built with `10` stage 7, and the DM-header notice with `10` stage 6. Still to come: run-record reads
+   (AGT-17, with `09`).
