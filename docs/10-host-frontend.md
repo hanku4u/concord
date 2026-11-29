@@ -743,6 +743,18 @@ channel, send, and receive live in a second window.
    open their streams at stage 6; body-fetch batching (H8).
 4. **Registration and account settings.** Registration with the setup-state read when it lands (P12), display name,
    password change with 4002 renewal, session list, account deletion, and the A9b text (P14). Tests T6 to T8.
+   **Completed 2026-11-29.** Registration (`/register`, linked from sign-in) shows its refusals by identifier beside
+   each field, `SetupRequired` as registration being unavailable until the setup-state read lands, and the A9b text,
+   and a success signs in. Account settings (`/settings`, from the account bar) change the display name (sent as
+   typed: empty restores the username default, and the server judges anything else, `DisplayNameInvalid` shown
+   beside the field), change the password (the session is re-read and the server's 4002 renews the connection with
+   positions, the page staying signed in), list the sessions with the current one marked, end one or every other
+   session (ending the current one is sign-out, P9), and delete the account with the password re-entered (a success
+   runs P9), with the A9b text. T6 to T8 pass in `npm test`, with the display-name cases, and a headless Brave run
+   against a real backend registered an account, showed a field-level refusal, signed in, and opened settings. Stage
+   3's carry-over is closed: a read in flight when access to its container is lost writes nothing (P29). Still to
+   come: request bodies are not yet typed against the generated schema (P5 types the responses only so far), which
+   is how this stage's review found a display-name body the backend refused; typing them is the first follow-up.
 5. **Membership and server administration.** Invitations and `/join` (P13), channel creation, leave, outstanding
    invitations, appoint and demote with confirmation, member removal, server and channel rename and delete,
    administrator message deletion and previous versions (P15, P17), and private-channel access with UI-2's read once

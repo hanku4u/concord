@@ -20,14 +20,16 @@ interface History {
 
 const histories = reactive({} as Record<string, History>);
 
-// Bumped at every session end: a read that started before it must not write its result afterwards (P9).
+// Bumped at every session end: a read that started before it must not write its result afterwards (P9). Each
+// container has its own generation too, bumped when access to it is lost (P29), for the same reason.
 let epoch = 0;
+const generations: Record<string, number> = {};
 
-/** Await `read`, then return its result only if the session that started it is still the current one. */
-async function current<T>(read: Promise<T>): Promise<T | undefined> {
-  const started = epoch;
+/** Await `read`, then return its result only if neither the session nor the container's access changed meanwhile. */
+async function current<T>(container: string, read: Promise<T>): Promise<T | undefined> {
+  const started = [epoch, generations[container] ?? 0];
   const result = await read;
-  return started === epoch ? result : undefined;
+  return started[0] === epoch && started[1] === (generations[container] ?? 0) ? result : undefined;
 }
 
 onSessionEnd(() => {
@@ -86,7 +88,7 @@ export function registerContainer(id: string, kind: Container): void {
 
 /** P28: replace the container's state with the newest page, keeping anything newer that arrived live meanwhile. */
 export async function reloadNewest(container: string): Promise<void> {
-  const page = await current(request<Schemas["MessagePage"]>("GET", path(container)));
+  const page = await current(container, request<Schemas["MessagePage"]>("GET", path(container)));
   if (!page) return;
   const target = history(container);
   const newest = page.messages.reduce((top, m) => Math.max(top, m.stream_sequence), 0);
@@ -102,7 +104,7 @@ export async function reloadNewest(container: string): Promise<void> {
 /** P26: one message by its creation counter, `before` = sequence + 1 and `limit` = 1. */
 export async function fetchOne(container: string, sequence: number): Promise<void> {
   const one = `${path(container)}?before=${sequence + 1}&limit=1`;
-  const page = await current(request<Schemas["MessagePage"]>("GET", one));
+  const page = await current(container, request<Schemas["MessagePage"]>("GET", one));
   if (!page) return;
   for (const message of page.messages) upsert(container, message);
 }
@@ -125,12 +127,13 @@ export function tombstone(container: string, id: string): void {
 
 /** P29: lost access drops the container's bodies from memory. */
 export function drop(container: string): void {
+  generations[container] = (generations[container] ?? 0) + 1;
   delete histories[container];
 }
 
 /** The newest page (API-3). */
 export async function loadNewest(channel: string): Promise<void> {
-  const page = await current(request<Schemas["MessagePage"]>("GET", path(channel)));
+  const page = await current(channel, request<Schemas["MessagePage"]>("GET", path(channel)));
   if (!page) return;
   const target = history(channel);
   for (const message of page.messages) upsert(channel, message);
@@ -142,7 +145,8 @@ export async function loadNewest(channel: string): Promise<void> {
 export async function loadOlder(channel: string): Promise<void> {
   const target = history(channel);
   if (target.nextBefore === null) return;
-  const page = await current(request<Schemas["MessagePage"]>("GET", `${path(channel)}?before=${target.nextBefore}`));
+  const older = `${path(channel)}?before=${target.nextBefore}`;
+  const page = await current(channel, request<Schemas["MessagePage"]>("GET", older));
   if (!page) return;
   for (const message of page.messages) upsert(channel, message);
   target.nextBefore = page.next_before;
@@ -170,7 +174,7 @@ export function deletable(message: Message, me: string | undefined): boolean {
 }
 
 export async function edit(channel: string, id: string, body: string): Promise<void> {
-  const edited = await current(request<Message>("PATCH", `/messages/${encodeURIComponent(id)}`, { body }));
+  const edited = await current(channel, request<Message>("PATCH", `/messages/${encodeURIComponent(id)}`, { body }));
   if (edited) upsert(channel, edited);
 }
 

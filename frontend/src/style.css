@@ -122,6 +122,83 @@ button:disabled {
   color: var(--danger);
 }
 
+.notice {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+a {
+  color: var(--accent);
+}
+
+.settings {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 640px;
+  overflow-y: auto;
+}
+
+.settings h1 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-l);
+  background: var(--surface-1);
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.panel > button {
+  justify-self: start;
+}
+
+.sessions {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sessions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+button.danger {
+  background: var(--danger);
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.account {
+  flex-wrap: wrap;
+}
+
+.sessions button {
+  white-space: nowrap;
+}
+
+.settings-link {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
 .banner {
   padding: var(--space-2) var(--space-4);
   background: var(--danger);

@@ -8,6 +8,13 @@ const BY_IDENTIFIER: Record<string, string> = {
   PasswordTooCommon: "That password is too common. Choose another.",
   OriginNotApproved: "This page's address isn't approved for this deployment.",
   MessageTooLong: "That message is too long.",
+  UsernameAlreadyTaken: "That username is taken.",
+  UsernameInvalid: "Use 3 to 32 lowercase letters, digits, dots, dashes, or underscores.",
+  UsernameReserved: "That username is reserved.",
+  DisplayNameInvalid: "That display name isn't allowed.",
+  PasswordTooLong: "That password is too long.",
+  ServerRequiresAdministrator: "A server would be left without an administrator. Appoint another one first.",
+  InstanceAdministratorDeletionForbidden: "An instance administrator's account can't be deleted.",
   EditWindowExpired: "The edit window for that message has closed.",
 };
 

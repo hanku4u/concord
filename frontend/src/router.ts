@@ -5,6 +5,7 @@ import { createRouter, createWebHistory, type RouteLocationRaw } from "vue-route
 import { session } from "./session";
 import Restricted from "./views/Restricted.vue";
 import Shell from "./views/Shell.vue";
+import Register from "./views/Register.vue";
 import SignIn from "./views/SignIn.vue";
 
 export function makeRouter() {
@@ -16,14 +17,19 @@ export function makeRouter() {
       { path: "/servers/:server", name: "server", component: Shell },
       { path: "/servers/:server/channels/:channel", name: "channel", component: Shell },
       { path: "/sign-in", name: "sign-in", component: SignIn },
+      { path: "/register", name: "register", component: Register },
+      { path: "/settings", name: "settings", component: Shell },
       { path: "/password-change", name: "restricted", component: Restricted },
       { path: "/:rest(.*)*", redirect: "/" },
     ],
   });
+  const signedOutPages = new Set(["sign-in", "register"]);
   router.beforeEach((to): RouteLocationRaw | true => {
-    const wanted = { "signed-out": "sign-in", restricted: "restricted", ready: null, loading: null }[session.phase];
-    if (wanted && to.name !== wanted) return { name: wanted };
-    if (session.phase === "ready" && (to.name === "sign-in" || to.name === "restricted")) return { name: "home" };
+    if (session.phase === "signed-out" && !signedOutPages.has(String(to.name))) return { name: "sign-in" };
+    if (session.phase === "restricted" && to.name !== "restricted") return { name: "restricted" };
+    if (session.phase === "ready" && (signedOutPages.has(String(to.name)) || to.name === "restricted")) {
+      return { name: "home" };
+    }
     return true;
   });
   return router;

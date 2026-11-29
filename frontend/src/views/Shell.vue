@@ -9,6 +9,7 @@ import { session, signOut } from "../session";
 import { loadServer, loadServers, servers } from "../stores/servers";
 import ChannelPane from "./ChannelPane.vue";
 import CreateServer from "./CreateServer.vue";
+import Settings from "./Settings.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -116,6 +117,7 @@ async function leave(): Promise<void> {
     <main class="pane">
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <CreateServer v-if="route.name === 'new-server'" />
+      <Settings v-else-if="route.name === 'settings'" />
       <ChannelPane v-else-if="channel" :key="channel.id" :channel="channel" />
       <!-- P29: a channel lost while open may also have left the list; the notice stays either way. -->
       <p v-else-if="channelId && isLost({ kind: 'channel', id: channelId })" class="empty" role="status">
@@ -140,7 +142,10 @@ async function leave(): Promise<void> {
     <header class="account">
       <span title="Your account">{{ session.account?.display_name }}
         <span class="muted">@{{ session.account?.username }}</span></span>
-      <button type="button" class="secondary" @click="leave">Sign out</button>
+      <span class="account-actions">
+        <RouterLink :to="{ name: 'settings' }" class="settings-link" title="Account settings">Settings</RouterLink>
+        <button type="button" class="secondary" @click="leave">Sign out</button>
+      </span>
     </header>
   </div>
 </template>
