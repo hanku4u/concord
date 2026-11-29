@@ -72,9 +72,14 @@ complete and their tests pass.
 
 ### Commands
 
-- Backend tests: `cd backend && uv run pytest`. The build tests (`-m build`) copy each package to a temporary
-  directory and build it offline. They and the generated-TypeScript tests need `frontend/node_modules` (`cd frontend
-  && npm ci`); without it they are skipped, not failed, so a plain `uv run pytest` can pass without running them.
+- Backend tests: `cd backend && uv run pytest` (a local full run goes through the script in the next entry). The
+  build tests (`-m build`) copy each package to a temporary directory and build it offline. They and the
+  generated-TypeScript tests need `frontend/node_modules` (`cd frontend && npm ci`); without it they are skipped,
+  not failed, so a plain `uv run pytest` can pass without running them.
+- Full suite, locally: `cd backend && uv run python scripts/full_suite.py`. It skips the run when this exact tree
+  and test environment already passed, and records a pass only if the tree is unchanged after the run; `--force`
+  runs anyway. Its docstring lists what the fingerprint covers. CI runs a bare `uv run pytest`, and targeted runs
+  (`uv run pytest tests/test_x.py`) are unaffected.
 - Schema artifact: `cd backend && uv run concord schema export -o src/concord/openapi.json`. Check it with
   `--check src/concord/openapi.json`.
 - Generated TypeScript: `cd frontend && npm run api:generate`, checked with `npm run api:check`. Both read the
@@ -108,8 +113,8 @@ complete and their tests pass.
 
 ## Repository rules
 
-The global agent rules in `~/.config/opencode/AGENTS.md` apply here, including the documentation pass before
-every commit and the rule that commands requiring root are handed to the user to run. In a Claude Code session,
-which has no `DocsWriter` agent, the user chose an equivalent pass. Before every commit, an independent read-only
-reviewer runs the `docs/README.md` review checklist over the exact staged changes and must report clear or updated.
-Blocked findings go to the user.
+The global agent rules in `~/.config/opencode/AGENTS.md` apply here, including the documentation pass before every
+commit and the rule that commands requiring root are handed to the user to run. In a Claude Code session, which has
+no `DocsWriter` agent, the user chose an equivalent pass. Before every commit, an independent read-only reviewer
+runs the `docs/README.md` review checklist over the exact staged changes and must report clear or updated; it does
+not run the full suite, which the agent that made the change runs. Blocked findings go to the user.
