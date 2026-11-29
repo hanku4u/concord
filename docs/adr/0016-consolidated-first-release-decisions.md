@@ -6,7 +6,8 @@
   superseded by EXT-5); 0019 (adds AGT-7 to AGT-19; AGT-5 superseded by
   AGT-7); 0020 (answers the remaining spec questions by question ID; adds ADM-14, MSG-12); 0021 (adds MSG-13,
   SRV-14, ADM-15 including ADM-15a, AGT-20; narrows AUTH-11 and MSG-1; revises ADR 0020 A1d, Q9c, M4b, M4c, M4i);
-  0022 (adds AGT-21 to AGT-24); 0023 (supersedes OPS-1 with a revised OPS-1; revises ADR 0020 O1a, O1b, O1c / E1a)
+  0022 (adds AGT-21 to AGT-24); 0023 (supersedes OPS-1 with a revised OPS-1; revises ADR 0020 O1a, O1b, O1c / E1a);
+  0024 (adds UI-1 to UI-4)
 
 ## Context
 
@@ -15,7 +16,7 @@ changed a clause of an earlier one. To know what was decided, a reader had to ap
 user approved merging them into this one record.
 
 This record lists the end state of every decision in those fifteen records, grouped by topic. As first written it
-**changed no policy and resolved no open question**. Later records (0017–0023) amend it in place, and each amended
+**changed no policy and resolved no open question**. Later records (0017–0024) amend it in place, and each amended
 or added entry carries that record's number in its source tag. It holds the decisions only. The superseded records
 are kept unchanged apart from their status line; their context, options considered, and consequences remain the
 rationale for the decisions here, and the source tag after each decision names the record to read for it.
@@ -492,6 +493,20 @@ later decision that changes one of them supersedes this record or the affected I
   the notice showed. If the agent's current external set differs, the backend refuses with `AgentDisclosureChanged`
   and the frontend shows the updated notice again. (0022)
 
+### UI — Host frontend
+
+- **UI-1** The current-account read carries an additive boolean for the caller's own instance-administrator
+  authority, read from the database on each request; the host uses it to offer server creation and the
+  administration pages, and the server still authorizes every action. (0024)
+- **UI-2** A private channel's grantees, creator, and creator-access state are readable only by its creator while
+  their access stands and by server administrators of its server; any other caller is refused under R6h. (0024)
+- **UI-3** The layout follows Discord-style community chat conventions (server rail, channel and conversation list,
+  message view, optional member list; dense and dark-first), with a Samsung One UI-style colour scheme (light and
+  dark, one blue accent, soft neutrals, rounded containers). Concord copies no other product's name, logo, artwork,
+  icons, or proprietary assets. Concrete styles come from Mobbin reference research; a plain default following
+  this direction stands until then. (0024)
+- **UI-4** No named accessibility conformance standard is adopted; the host meets `10`'s baseline. (0024)
+
 ### DOC — How decisions and documents are handled
 
 - **DOC-1** Implementation waits until the full specification set is complete and reviewed, and then starts only
@@ -532,5 +547,5 @@ ADR 0020 Q2a). Those answers are accepted decisions. They are not repeated here,
 - The superseded records remain as rationale. Read them for why a decision was made, never for what it is.
 - Every open item lives in `docs/open-decisions.md`, so the questions that need the user are no longer scattered
   across sixteen records and eight specifications.
-- A future decision is recorded as ADR 0022 or later. It names the decision IDs it adds or changes, and it updates
+- A future decision is recorded as ADR 0025 or later. It names the decision IDs it adds or changes, and it updates
   this record's IDs only by superseding them explicitly.

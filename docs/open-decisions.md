@@ -2,15 +2,15 @@
 
 This file lists every open item in the specification set. Decisions already made are in
 `adr/0016-consolidated-first-release-decisions.md`. Each item carries the question ID its owning spec uses: `Q` =
-`01`, `A` = `02`, `R` = `03`, `M` = `04`, `S` = `05`, `O` = `06`, `E` = `07`, `F` = `08`, `AG` = `09`. The spec
-holds the detail. Where several specs ask the same question, the owning spec's ID comes first and the others are
-given as "also".
+`01`, `A` = `02`, `R` = `03`, `M` = `04`, `S` = `05`, `O` = `06`, `E` = `07`, `F` = `08`, `AG` = `09`, `H` = `10`.
+The spec holds the detail. Where several specs ask the same question, the owning spec's ID comes first and the others
+are given as "also".
 
 It has three parts:
 
 1. **Interpretations to confirm.** None remain; ADR 0017 confirmed I-1 to I-4.
-2. **Needs the user.** None for the first release. ADRs 0020 and 0021 answered them all. Only the deferred
-   post-release items remain.
+2. **Needs the user.** ADRs 0020 and 0021 answered every question `01` to `09` raised. `10`, added on 2026-11-29,
+   raised H1 to H4, which ADR 0024 answered. The deferred post-release items remain.
 3. **Delegated to the implementer.** Choices delegated under DOC-2, either by ADR 0016 itself or by ADR 0017's
    approval of the mechanism and naming list.
 
@@ -27,10 +27,14 @@ mechanism for ADM-9 and SRV-2 is delegated.
 
 ### Before the first release
 
-None. On 2026-11-28 the user delegated every remaining question, and ADR 0020 answers G1–G20 by question ID. G21
-(agents) was settled by ADRs 0018, 0019, and 0021 (AG15), and ADR 0022 settled the points `09` stage 1 raised
-(AGT-21 to AGT-24). ADR 0023 then replaced the two-package distribution with one PyPI package (OPS-1). To revisit an
-answer, record a new ADR that names the question ID.
+None from `01` to `09`. On 2026-11-28 the user delegated every remaining question, and ADR 0020 answers G1–G20 by
+question ID. G21 (agents) was settled by ADRs 0018, 0019, and 0021 (AG15), and ADR 0022 settled the points `09`
+stage 1 raised (AGT-21 to AGT-24). ADR 0023 then replaced the two-package distribution with one PyPI package (OPS-1).
+To revisit an answer, record a new ADR that names the question ID.
+
+`10` (the host frontend, drafted 2026-11-29) raised H1 to H4, and ADR 0024 answered them on 2026-11-29 (UI-1 to
+UI-4). H3's direction is decided; choosing concrete styles from Mobbin reference research stays with `10` as its
+delegated H10 (UI-3).
 
 ### Deferred until after the first release
 
@@ -43,8 +47,10 @@ These are not decided. Each will be answered in the specification for its later 
 ## 3. Delegated to the implementer (DOC-2)
 
 This section lists the delegations that ADRs name. Specs also make smaller mechanism and naming choices, marked
-"(delegated, DOC-2)" in the text, such as `04` D3 and D4, `05` D7–D9, `03` R6p, and `06`'s ledger segment format.
-Those are recorded in the owning spec and are reviewed with it; they are not repeated here.
+"(delegated, DOC-2)" in the text, such as `04` D3 and D4, `05` D7–D9, `03` R6p, `06`'s ledger segment format, and
+`10` H5 to H10 (router, state, and component library; test tooling; wording; client cache and subscriptions;
+reconnect backoff; style tokens). Those are recorded in the owning spec and are reviewed with it; they are not
+repeated here.
 
 ### Named in ADR 0016
 
@@ -77,8 +83,9 @@ apply.
 - **`03`:** R5e refusal message shape; R6i the remaining denial identifiers (`AuditWriteFailed` is chosen); R6l
   concurrency for ADM-9 and SRV-2. Closed: R1b and R6k at `03` stage 1; R5c at `02` stage 6 (as A23b and A23c).
 - **`04`:** M4h how a restore carries out MSG-8 steps 2–5 (the evidence it produces stays with `06` O6g); M5e push
-  invalidation beyond RT-5; M6h renderer proof tests; M2g a client's handling of unknown event types (with `07`).
-  Closed: M2b, M2d, M2e, and M2h at `04` stages 3 and 4 (each stage's note records the choice).
+  invalidation beyond RT-5; M6h renderer proof tests; M2g a client's handling of unknown event types (with `07`;
+  `10` P30 proposes the rule). Closed: M2b, M2d, M2e, and M2h at `04` stages 3 and 4 (each stage's note records the
+  choice).
 - **`05`:** S1b WebSocket version signalling; S4a a typed fetch helper over the types-only output; S4c schema hash
   recorded in the output; S4d a separate schema for WebSocket frames; S6e proxy timeouts. (S6d and S6f are decided
   by ADR 0020 O3a and O7b.) Closed: S2a, S2b, and S3b to S3d at `05` stage 1; S3a at `06` stage 2; S4b at `06` stage

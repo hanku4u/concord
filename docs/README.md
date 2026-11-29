@@ -36,10 +36,10 @@ rules below apply to `NN-short-description.md` files.
   has a stable ID (`ARCH-3`, `AUTH-6`, `ADM-9`, …). Read it before drafting; a spec must not contradict it.
 - `0001` to `0015` are superseded by `0016` and kept unchanged apart from their status line, as the rationale for
   the decisions `0016` lists. Read them for why a decision was made, never for what it is.
-- An ADR records a user-approved decision and is written after approval, not before. ADRs `0017` to `0023` amend
+- An ADR records a user-approved decision and is written after approval, not before. ADRs `0017` to `0024` amend
   `0016`: `0020` answers the remaining spec questions by question ID, `0021` records the pre-implementation
-  review's decisions, `0022` settles four agent points left by `09` stage 1, and `0023` ships the prebuilt frontend
-  in the one PyPI package. The next ADR is `0024`.
+  review's decisions, `0022` settles four agent points left by `09` stage 1, `0023` ships the prebuilt frontend
+  in the one PyPI package, and `0024` answers `10` H1 to H4 for the host frontend. The next ADR is `0025`.
 - A new decision names the `0016` IDs it adds or changes. In the same change, `0016` is updated: an added decision
   gets a new ID; a changed one is marked superseded by the new record, with its replacement stated in full. IDs are
   never reused or renumbered. `open-decisions.md` and the affected specs are updated in the same change.
@@ -157,7 +157,9 @@ drafting starts. Status is documentation progress only; nothing here authorizes 
 | 7 | Frontend extensibility | proposed — `07-frontend-extensibility.md` |
 | 8 | Federation boundaries and coherence | proposed — `08-federation-boundaries-and-coherence.md` |
 | 9 | Backend agents (added 2026-11-28, ADR 0018) | proposed — `09-backend-agents.md` |
+| 10 | Host frontend (added 2026-11-29 at the user's request) | proposed — `10-host-frontend.md` |
 
 Every area has a `proposed` spec. On 2026-11-28 the specs were condensed against ADR 0016, and ADRs 0020 and 0021
-then answered every first-release question. A spec stays `proposed` until its implementation stages are complete and
-its tests pass, and the documented process then flips it to `active`.
+then answered every first-release question. Area 10 was drafted on 2026-11-29; ADR 0024 answered its H1 to H4. A
+spec stays `proposed` until its implementation stages are complete and its tests pass, and the documented process
+then flips it to `active`.
