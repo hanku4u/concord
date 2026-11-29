@@ -11,7 +11,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict
 from sqlalchemy import Connection, text
 
 from concord import inputs
-from concord.access import audited, member_of, visible_channel
+from concord.access import audited, is_instance_administrator, member_of, visible_channel
 from concord.auth import CurrentSession, require_session
 from concord.audit import AuditAction, AuditEvent, TargetType, record
 from concord.errors import DomainError, error_responses, forbidden, not_found
@@ -226,23 +226,36 @@ def delete_message(message: str, current: SessionDep, request: Request) -> Respo
 @router.get("/messages/{message}/versions", operation_id="readMessageVersions", response_model=VersionList,
             responses=_REFUSALS)
 def read_versions(message: str, current: SessionDep, request: Request) -> VersionList:
-    """A server administrator of the message's server, a member instance administrator included (MSG-2; R6m),
-    audited (A18a); a member who is not one gets ``Forbidden`` with a denied record, a non-member ``NotFound``.
-    The message row is share-locked, so a deletion cannot commit between the check and the read. A version past
-    edit-history retention is never returned, purged or not (MSG-3; Q16b). Direct-message versions are an instance
-    administrator's separate read (`04` stage 9)."""
+    """A server message's versions: a server administrator of its server, a member instance administrator included
+    (MSG-2; R6m); a member who is not one gets ``Forbidden``, a non-member ``NotFound``. A direct message's versions:
+    an instance administrator only (MSG-2; `01` T47); a participant who is not one gets ``Forbidden``, anyone else
+    ``NotFound``. Every read is audited (A18a), and every refusal writes a denied record (`03` R6p). The message row
+    is share-locked, so a deletion cannot commit between the check and the read. A version past edit-history
+    retention is never returned, purged or not (MSG-3; Q16b)."""
     state = request.app.state
     with state.engine.connect() as connection:
-        channel, server = _channel_of(connection, message)
-    if channel is None:
+        located = connection.execute(text(
+            "SELECT m.channel_id, ch.server_id, m.conversation_id FROM messages m LEFT JOIN channels ch"
+            " ON ch.id = m.channel_id LEFT JOIN conversations cv ON cv.id = m.conversation_id"
+            " WHERE m.id = :m AND (ch.id IS NOT NULL OR cv.instance = :i)"),
+            {"m": message, "i": current.instance}).one_or_none()
+    if located is None:
         raise not_found()
+    channel, server, conversation = located
     with audited(request, AuditAction.PREVIOUS_VERSION_VIEW, TargetType.MESSAGE, message, current, server), \
             state.engine.connect() as connection:
-        _, held = visible_channel(connection, channel, current)
-        if not held.is_server_administrator:
-            raise forbidden()
+        # The message row before any account row (the global lock order, `concord.access`).
         deleted = connection.execute(text("SELECT deleted_at FROM messages WHERE id = :m FOR SHARE"),
                                      {"m": message}).scalar()
+        if channel is not None:
+            _, held = visible_channel(connection, channel, current)
+            if not held.is_server_administrator:
+                raise forbidden()
+        elif not is_instance_administrator(connection, current):
+            participant = connection.execute(text(
+                "SELECT 1 FROM conversations WHERE id = :c AND :a IN (account_low, account_high)"),
+                {"c": conversation, "a": current.account_id}).first()
+            raise forbidden() if participant else not_found()
         if deleted is not None:
             raise not_found()
         rows = connection.execute(text("SELECT version, body, replaced_at FROM message_versions WHERE message_id = :m"

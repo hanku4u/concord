@@ -1134,8 +1134,9 @@ area 2's limiter, and T92 with area 9. The agent entities are built in `09` stag
    T70–T72, T74, T77, T87, T92, T97, T99). Progress: the 24-hour edit window, the 4,000-code-point limit,
    previous-version rows, the "Deleted account" attribution, conversation start with its limit, one conversation per
    pair including a self-conversation, the DM-access notice gate, and read-only DMs (T97) are built with `04` stages
-   1 and 2; deletion and the server-message previous-version read are built with `04` stage 6; MSG-3 retention, DM
-   version reads, and rendering are still to come.
+   1 and 2; deletion and the server-message previous-version read are built with `04` stage 6; MSG-3 retention with
+   `04` stage 5; the instance administrator's DM view and DM version reads with `04` stage 9. Still to come: MSG-10
+   rendering (`04` stage 8) and agent-reply deletion (AGT-12, `09`).
 7. Wire every ledgered action through the ledger adapter in the ADR 0021 write order, and the backup exception,
    restore gate, and restore-required start (MSG-5, MSG-7 to MSG-9, MSG-12, MSG-13; T55, T56, T78, T95, T96).
 8. Record every DOC-2 choice this document makes (Open questions, part 2) and those of part 3 with the

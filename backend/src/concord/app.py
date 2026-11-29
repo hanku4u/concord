@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, Request, Response
 
-from concord.api import (account, admin_sessions, channels, conversations, health, invitations, memberships, messages,
-                         password, registration, servers, session, signin)
+from concord.api import (account, admin_dm, admin_sessions, channels, conversations, health, invitations,
+                         memberships, messages, password, registration, servers, session, signin)
 from concord.contract import API_PREFIX, CONTRACT_VERSION
 from concord import errors
 from concord.errors import error_response
@@ -172,6 +172,7 @@ def create_app(config: LoadedConfig | None = None) -> FastAPI:
     app.include_router(signin.router, prefix=API_PREFIX)
     app.include_router(session.router, prefix=API_PREFIX)
     app.include_router(admin_sessions.router, prefix=API_PREFIX)
+    app.include_router(admin_dm.router, prefix=API_PREFIX)
     app.include_router(password.router, prefix=API_PREFIX)
     app.include_router(account.router, prefix=API_PREFIX)
     app.include_router(servers.router, prefix=API_PREFIX)

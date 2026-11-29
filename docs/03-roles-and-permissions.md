@@ -125,7 +125,9 @@ Authentication, session validity, handshake origin, and session-revocation mecha
   record with outcome `denied`: the refusals `Forbidden`, `NotFound`, `NotAMember`, `MemberRemovalForbidden`,
   `ServerRequiresAdministrator`, `LastChannelDeletionForbidden`, `RecoveryNotRequired`, `RecoveryTargetUnusable`,
   and `ServerNameConfirmationMismatch`. A request refused before an action is identified (no valid session, CSRF
-  failure, malformed request) writes none, and a refusal of an unaudited action writes none. The `denied` record
+  failure, malformed request) writes none, and a refusal of an unaudited action writes none. One exception: a refused
+  instance-administrator DM view (DM-2) names two accounts and, when refused, may have no conversation to target, so
+  it writes one `denied` record per named account (one for a self-pair) (`04` stage 9). The `denied` record
   is written after the refused transaction rolls back, so the refusal still changes no other state; if it cannot
   be written the refusal is still returned and the failure is logged operationally without content. An
   idempotent no-op appointment or demotion is a success, not a refusal, and writes nothing.
@@ -377,8 +379,8 @@ and the code is not consumed (ADR 0020 Q7j).
 | Delete a server message as a non-member instance administrator | Refused (ADM-6; ADR 0020 R6m) | Server message | `NotFound` (non-member; R6h) | Decided |
 | Delete a direct message as an instance administrator | No one (ADR 0020 Q13d) | Direct message | `Forbidden` | Decided |
 | View current channel messages | Whoever can see the channel | Channel; visibility | See channel rows | Decided |
-| View previous versions of a server message | Any server administrator; audited (MSG-2) | Server message | `Forbidden` | Decided |
-| View previous versions of a direct message | An instance administrator; audited (MSG-2) | Direct message | `Forbidden` | Decided |
+| View previous versions of a server message | Any server administrator; audited (MSG-2) | Server message | `Forbidden` (a member); `NotFound` otherwise (R6h) | Decided |
+| View previous versions of a direct message | An instance administrator; audited (MSG-2) | Direct message | `Forbidden` (a participant); `NotFound` otherwise (R6h) | Decided |
 | View one's own previous versions as a non-administrator | Refused (MSG-2) | Message | `Forbidden` | Decided |
 | Use history access for current content, edit, or delete | Refused (MSG-2) | Message | `Forbidden` | Decided |
 | Read a deleted message or its versions from the active store | No one (MSG-4) | Message; backups are the only exception (MSG-5); a content-free placeholder shows author and time (ADR 0020 Q13e) | `NotFound` | Decided; no cache, replica, or event-log guarantee is approved |
@@ -1016,7 +1018,8 @@ through the documented process.
    deletion. Progress: author-only edit within the window while the message is visible (R7a), sending only where the
    caller can see the container, and the DM-access notice acknowledgement with its send gate (R6e) are built with
    `04` stages 1 and 2; author and administrator deletion and the server-message previous-version read are built
-   with `04` stage 6's deletion; the instance administrator's DM reads are still to come.
+   with `04` stage 6's deletion; the instance administrator's DM view and DM version reads are built with `04` stage
+   9. Still to come: agent reply deletion (AGT-12, with `09`).
 6. Enforcement surfaces: HTTP authorizes against current state with no cache; instance scoping; `NotFound` versus
    `Forbidden` (R6h); client affordances are not authorization; subscription, reconnect, and per-event delivery
    authorization with `stream_ended` filtering (RT-5, RT-6; M5a, M5c); cookie-authenticated handshake, 30-second
