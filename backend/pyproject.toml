@@ -32,7 +32,11 @@ path = "src/concord/_version.py"
 packages = ["src/concord"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/concord", "README.md", "pyproject.toml"]
+include = ["src/concord", "README.md", "pyproject.toml", "hatch_build.py"]
+
+# Builds the frontend first and bundles its output (`06` P1 to P3, D3; ADR 0023): see hatch_build.py.
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

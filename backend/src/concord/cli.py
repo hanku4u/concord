@@ -78,6 +78,28 @@ def schema_export(output: Path | None, check_path: Path | None) -> None:
 
 
 @main.group()
+def frontend() -> None:
+    """Work with the bundled frontend."""
+
+
+@frontend.command("export")
+@click.argument("directory", type=click.Path(path_type=Path))  # export() reports a non-directory by name
+@click.option("--replace", is_flag=True, help="Replace a non-empty directory whole (never mixing two releases).")
+def frontend_export(directory: Path, replace: bool) -> None:
+    """Write the bundled frontend into DIRECTORY for the proxy to serve (`06` P62)."""
+    from concord.frontend_export import FrontendExportError, export
+
+    try:
+        written, warning = export(directory, replace=replace)
+    except FrontendExportError as exc:
+        click.echo(f"{exc.code}: {exc}", err=True)
+        sys.exit(1)
+    click.echo(f"Exported the {__version__} frontend to {written}.")
+    if warning:
+        click.echo(f"warning: {warning}", err=True)
+
+
+@main.group()
 def config() -> None:
     """Validate and inspect the configuration."""
 

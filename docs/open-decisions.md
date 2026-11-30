@@ -68,7 +68,8 @@ repeated here.
 ### Named in ADR 0023
 
 - The name, flags, and non-empty-directory handling of the operator command that writes the bundled frontend into
-  the directory the proxy serves, within the constraints of `06` P62 (OPS-2).
+  the directory the proxy serves, within the constraints of `06` P62 (OPS-2). Closed at `06` stage 1:
+  `concord frontend export <dir> [--replace]`, as the `06` P52 row records.
 
 ### Mechanism and naming choices (ADR 0017)
 
