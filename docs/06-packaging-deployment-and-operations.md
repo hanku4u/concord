@@ -234,7 +234,7 @@ input handling, and refusal reporting.
 | `concord ledger prune` | Keeps the newest entry older than backup retention plus 7 days and every entry after it, removing only whole segments that hold none of those (`P53`); run as the separate ledger operator account. | ADR 0020 M4b, O5f |
 | `concord audit prune` | Deletes audit records older than `retention.audit_days`, under the migration credential (the runtime role cannot delete them). Run on the operator's schedule. Logged operationally, not itself audited. Built at stage 7 | `P38`; ADR 0020 A18c (delegated, DOC-2) |
 | `concord agents list` | Lists the agents registered in this build: identifier, display name, interface version, model provider, service destinations, and whether each is external (AGT-13, AGT-20); never a credential. Reads only (`P57`). | AGT-2, AGT-6, AGT-20; delegated, DOC-2 |
-| `concord frontend export <dir>` | Writes the installed package's bundled frontend, build manifest included, into `<dir>` for the proxy to serve (`P62`). Needs no database, secret, or Node. | OPS-2; ADR 0023; delegated, DOC-2 |
+| `concord frontend export <dir> [--replace]` | Writes the installed package's bundled frontend, build manifest included, into `<dir>` for the proxy to serve (`P62`). Needs no database, secret, or Node; files take the operator's umask. A missing or empty `<dir>` is filled in place, so a bind mount keeps working, and a failed copy is undone. A non-empty one is refused with `ExportTargetNotEmpty` and nothing changed, unless `--replace` is given: the new release is written to a staging directory beside it and renamed into place, so files of two releases never mix; the directory itself is replaced, so the proxy serves it by path rather than holding it as a mount. The path is judged after resolving every symbolic link in it, and a second export started while one runs beside it is refused. Refusals: `FrontendNotBundled`, `ExportTargetInvalid`, `ExportFailed`. | OPS-2; ADR 0023; delegated, DOC-2 |
 
 Flag names other than those ADR 0020 fixes are delegated (DOC-2). Every command that writes a ledgered action uses the
 same ledger writer as the backend (`P56`). A lost bootstrap credential is recovered with `reset-password` or by
@@ -782,6 +782,10 @@ restore mode and restore-required mode answer user traffic with `503` (ADR 0020 
 | `DeletionLedgerUnavailable` | The ledger location is missing or unreachable at startup, the writer lock cannot be taken, a ledgered action's append fails (the action fails), or a restore cannot read the ledger | startup refused or fail closed (MSG-7, MSG-8; `P53`, `P56`) |
 | `RestoreVerificationFailed` | The chain is broken, the anchor is not in the chain, a reapplied target is not in its post-action state, or an entry is left pending | restore refused (`P54`) |
 | `RestoreCorrectionsIncomplete` | Retention, session or invitation invalidation, or the M4i lock cannot be completed | restore refused (`P43`) |
+| `FrontendNotBundled` | `concord frontend export` runs from an installation with no bundled frontend (a source checkout or editable install) | refused, no change (`P62`) |
+| `ExportTargetNotEmpty` | `concord frontend export` names a non-empty directory without `--replace` | refused, no change (`P62`) |
+| `ExportTargetInvalid` | `concord frontend export` names a path that exists and is not a directory, or one inside or containing the installed package | refused, no change (`P62`) |
+| `ExportFailed` | `concord frontend export` cannot write, for example to an unwritable parent or a mount point under `--replace`, or another export into the same parent is running | refused, no change (`P62`); if undoing a failed write itself fails, the message names what is left |
 | `BackupFileInvalid` | `concord restore --backup` names a file that is missing, unreadable, or not a `pg_dump` custom-format file | refused, no change (`P42`) |
 
 Sign-in to an account locked by a restore (M4i) or deactivated is refused externally with `02`'s generic
@@ -831,7 +835,7 @@ dependencies, and keeps tests hermetic.
 | --- | --- | --- | --- |
 | D1 | OpenAPI-to-TypeScript generator, its exact version, and the command. **Chosen at stage 1:** `openapi-typescript` 7.13.0 (types only), run as `npm run api:generate` and checked by `npm run api:check` in `frontend/` | API-1: schema is the source; output committed, deterministic, not hand-edited; CI regenerates and fails on drift naming the files | DOC-2; API-1 |
 | D2 | Migration tool, its invocation, and whether migrations run automatically or as an explicit operator step (`P26` proposes the explicit step). **Chosen at stage 3:** Alembic, as the explicit operator step `concord migrate up` under the migration credential; the serving process never migrates | OPS-3: forward-only, no down-migration, rollback is a restore through MSG-8 | DOC-2; OPS-3 |
-| D3 | What the source distribution carries for the frontend: its source, or the prebuilt assets | A backend package built from the source distribution carries the same bundled frontend as one built from the checkout; the supported source for extension builds stays the repository at the release tag (`07` P10) | DOC-2; ADR 0023 |
+| D3 | What the source distribution carries for the frontend: its source, or the prebuilt assets | A backend package built from the source distribution carries the same bundled frontend as one built from the checkout; the supported source for extension builds stays the repository at the release tag (`07` P10) | DOC-2; ADR 0023. Chosen at stage 1: the prebuilt assets, as `frontend-dist/`, never the frontend source. The package build (`backend/hatch_build.py`) builds the frontend first from a checkout and bundles its output as `concord/frontend/`; built from the source distribution it bundles `frontend-dist/`, byte for byte the same, with no Node. An editable install bundles nothing. |
 
 The ledger segment cadence, the commit-marker entry's format, the flag file, the lock file's placement, the
 object-storage layout (`P53`, `P56`; commit markers and the single lock file themselves are ADR 0021), the
@@ -1211,7 +1215,7 @@ None of this document's questions is deferred. ADR 0020's deferred items (A24, S
 
 - **D1** — OpenAPI-to-TypeScript generator, version, and command, within API-1.
 - **D2** — Migration tool and whether migrations run automatically or as an explicit operator step, within OPS-3.
-- **D3** — What the source distribution carries for the frontend, within the "Delegated choices" constraint.
+- **D3** — closed at stage 1: the source distribution carries the prebuilt assets (the D3 row).
 
 ### Delegated by ADR 0017
 
@@ -1243,27 +1247,27 @@ implementation's pinned dependencies.
 
 Stages are sequential; each states its tests.
 
-1. **Package skeleton and build boundary.** Package definitions with the working names and shared release version,
-   the schema artifact step, committed generated TypeScript and the CI drift check (`D1`), the artifact-content
-   rule, prebuilt assets plus buildable source without `data:` fonts, the frontend extension v1 build input and build
-   manifest, and the CI trusted-publishing job (not run). Tests T1 to T3. **Completed 2026-11-28.** Migrations join the
-   package at stage 3. T3's runtime-additivity half is exercised against more than the health operations at `05`
-   stage 8. The build manifest records only the release, the host interface version, and the build list; `07` stage
-   2 completes it. T1 builds in an offline environment rather than asserting that no request was made.
-   **Amendment for ADR 0023 (not yet completed).** This work was built for two packages and is changed to one:
-   - the backend package build runs the frontend build first and includes its output, build manifest included, as
-     the bundled frontend, without the frontend source (`P1` to `P3`); `D3` is chosen and recorded;
-   - `concord frontend export` (`P52`, `P62`), its name, flags, and non-empty-directory handling recorded;
-   - `publish.yml` loses its npm job and publishes only to PyPI (`P5`);
-   - `frontend/package.json` is marked private so it cannot be published, and the build test comparing its version
-     with the backend's is replaced by T1's check that the bundled build manifest records the package's release
-     version (`P5a`);
-   - the frontend build reads the release version from `backend/src/concord/_version.py` or a file generated from
-     it, and `frontend/package.json`'s `version` is dropped or tied to that source (`P5a`), the choice recorded;
-   - the `-m build` tests build the frontend and then the backend package offline, and inspect the result as T1
-     states; `ci.yml` keeps both drift checks (API-1) and the frontend build.
-
-   Tests T1 and T54; T2 and T3 stand unchanged. T1 as rewritten passes only once this amendment is completed.
+1. **Package skeleton and build boundary.** (Built for two packages; the ADR 0023 amendment below makes it one.)
+   Package definitions with the working names and shared release version, the schema artifact step, committed
+   generated TypeScript and the CI drift check (`D1`), the artifact-content rule, prebuilt assets plus buildable
+   source without `data:` fonts, the frontend extension v1 build input and build manifest, and the CI
+   trusted-publishing job (not run). Tests T1 to T3. **Completed 2026-11-28.** Migrations join the package at
+   stage 3. T3's runtime-additivity half is exercised against more than the health operations at `05` stage 8. The
+   build manifest records only the release, the host interface version, and the build list; `07` stage 2 completes
+   it. T1 builds in an offline environment rather than asserting that no request was made.
+   **Amendment for ADR 0023. Completed 2026-11-29.** The package build runs the frontend build first
+   (`backend/hatch_build.py`, a Hatch build hook) and bundles its output, build manifest included, as
+   `concord/frontend/` in the wheel, with no frontend source or scaffold; `D3` is recorded. The hook refuses a
+   frontend whose manifest records another release, and an unpacked source distribution always uses its own
+   `frontend-dist/`. `concord frontend export <dir> [--replace]` is built, with its directory handling in the `P52`
+   row and four refusals in "Errors". `publish.yml` publishes only to PyPI, installing the frontend's dependencies
+   first because the package build needs Node. `frontend/package.json` is private and carries no version: the
+   frontend build reads the release from `backend/src/concord/_version.py` (`frontend/build/build-manifest.ts`), and
+   a test fails if a version copy ever reappears and differs. The `-m build` tests copy the frontend beside the
+   backend, build both offline, inspect the wheel and source distribution as T1 states (the source distribution's
+   top-level entries included), rebuild the wheel from the source distribution with no Node on the path and compare
+   the bundled files, check the release-mismatch refusal, and run T54 and the export refusals against the built wheel
+   with no configuration and no Node; `ci.yml` is unchanged. Tests T1 and T54.
 2. **Configuration and startup validation.** Single validation path, file and environment secret sources, the
    inline-secret refusal, precedence and unknown-key rules, redacted inspection, origin normalization and process stop,
    the trusted-proxy list and startup refusal, development mode, rate-limit defaults, fixed values, agent

@@ -1,8 +1,8 @@
 # Concord host frontend
 
 The Concord web frontend, the "host" (`docs/10-host-frontend.md`). Under ADR 0023 its build output ships inside the
-`concord-server` wheel, once `06` stage 1's amendment is built; trusted build-time extensions plug into it
-(`docs/07-frontend-extensibility.md`).
+`concord-server` wheel (the package build runs `npm run build` first), and the package is never published to npm;
+trusted build-time extensions plug into it (`docs/07-frontend-extensibility.md`).
 
 - `npm run dev` — the Vite dev server on `http://localhost:5173`, proxying `/api` to a local backend.
 - `npm test` — the host tests (Vitest, Vue Test Utils, happy-dom), against an in-process stub backend.

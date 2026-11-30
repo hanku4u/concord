@@ -68,15 +68,13 @@ on 2026-11-28. Work follows each spec's dev plan one stage at a time, and a comp
   7.13 does not yet accept TypeScript 6.
 - `.github/workflows/` — `ci.yml` (tests, both drift checks, frontend build) and `publish.yml` (trusted publishing to
   PyPI on a GitHub release only; building never publishes; nothing goes to npm).
-- Until `06` stage 1's ADR 0023 amendment is completed, the code still has the two-package layout: the wheel lacks
-  the frontend, `frontend/package.json` is publishable, and `publish.yml` has an npm job.
 
 ### Commands
 
-- Backend tests: `cd backend && uv run pytest` (a local full run goes through the script in the next entry). The
-  build tests (`-m build`) copy each package to a temporary directory and build it offline. They and the
-  generated-TypeScript tests need `frontend/node_modules` (`cd frontend && npm ci`); without it they are skipped,
-  not failed, so a plain `uv run pytest` can pass without running them.
+- Backend tests: `cd backend && uv run pytest` (a local full run goes through the script in the next entry). The build
+  tests (`-m build`) copy `backend/` and `frontend/` side by side into a temporary directory and build the one package
+  offline. They and the generated-TypeScript tests need `frontend/node_modules` (`cd frontend && npm ci`); without it
+  they are skipped, not failed, so a plain `uv run pytest` can pass without running them.
 - Full suite, locally: `cd backend && uv run python scripts/full_suite.py`. It skips the run when this exact tree
   and test environment already passed, and records a pass only if the tree is unchanged after the run; `--force`
   runs anyway. Its docstring lists what the fingerprint covers. CI runs a bare `uv run pytest`, and targeted runs
@@ -101,9 +99,11 @@ on 2026-11-28. Work follows each spec's dev plan one stage at a time, and a comp
   port, with `--pull never`, so the image must be present (`docker pull postgres:17` once). Without Docker or the
   image they are skipped.
 - The release version is the one package's version (ADR 0020 O1b as revised by ADR 0023), kept in
-  `backend/src/concord/_version.py`, the single source. Today `frontend/package.json` carries a copy that the
-  `-m build` tests compare with it; under `06` P5a the frontend build reads the version from that source, the copy
-  is dropped or tied to it, and T1 fails on a diverging copy (`06` stage 1's ADR 0023 amendment).
+  `backend/src/concord/_version.py`, the single source; the frontend build reads it, and `frontend/package.json` is
+  private with no version (`06` P5a).
+- Package build: `cd backend && uv build`. The build hook (`backend/hatch_build.py`) builds the frontend first, so it
+  needs Node and `frontend/node_modules`, and bundles it into the wheel. `uv run concord frontend export <dir>`
+  needs an installed wheel; a checkout's editable install refuses it with `FrontendNotBundled`.
 
 ### Gotchas
 

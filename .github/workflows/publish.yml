@@ -1,4 +1,5 @@
-# Publication through trusted publishing (OIDC) with provenance (ADR 0020 O1a, O1d; `06` P5).
+# Publication through trusted publishing (OIDC) with provenance (ADR 0020 O1a, O1d; `06` P5). One package, to PyPI
+# only: it bundles the prebuilt frontend, so its build needs Node; nothing is published to npm (ADR 0023).
 # Runs only for a published GitHub release; building never publishes. No long-lived token is used.
 name: publish
 
@@ -18,26 +19,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+        working-directory: frontend
       - run: uv build
         working-directory: backend
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: backend/dist
 
-  npm:
-    runs-on: ubuntu-latest
-    environment: npm
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          registry-url: https://registry.npmjs.org
-      # npm trusted publishing (OIDC) needs npm 11.5.1 or later; Node 22 bundles npm 10.
-      - run: npm install -g npm@11.6.2
-      - run: npm ci && npm run build
-        working-directory: frontend
-      - run: npm publish --provenance --access public
-        working-directory: frontend

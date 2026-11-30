@@ -1,6 +1,6 @@
 {
-  "name": "@concord-chat/web",
-  "version": "0.1.0",
+  "name": "concord-frontend",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
